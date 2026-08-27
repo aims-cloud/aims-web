@@ -1,111 +1,47 @@
-:root {
-  --text: #6b6375;
-  --text-h: #08060d;
-  --bg: #fff;
-  --border: #e5e4e7;
-  --code-bg: #f4f3ec;
-  --accent: #aa3bff;
-  --accent-bg: rgba(170, 59, 255, 0.1);
-  --accent-border: rgba(170, 59, 255, 0.5);
-  --social-bg: rgba(244, 243, 236, 0.5);
-  --shadow:
-    rgba(0, 0, 0, 0.1) 0 10px 15px -3px, rgba(0, 0, 0, 0.05) 0 4px 6px -2px;
+@import 'tailwindcss';
 
-  --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --heading: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --mono: ui-monospace, Consolas, monospace;
+/*
+ * 디자인 토큰. 이름과 값은 Figma 변수를 그대로 옮긴 것이다.
+ * 출처: specs/001-common-layout/research.md R-003, R-004
+ */
+@theme {
+  /* light mode/neutral/* — GNB(Header) 계열 */
+  --color-neutral-100: #c1c6cd;
+  --color-neutral-200: #a5abb6;
+  --color-neutral-300: #89919f;
+  --color-neutral-500: #555e6d;
+  --color-neutral-600: #424957;
+  --color-neutral-800: #1f242e;
 
-  font: 18px/145% var(--sans);
-  letter-spacing: 0.18px;
-  color-scheme: light dark;
-  color: var(--text);
-  background: var(--bg);
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+  /* light mode/gray/* — LNB(Navigation) 계열 */
+  --color-gray-50: #e8e8e8;
+  --color-gray-75: #dedede;
+  --color-gray-200: #b8b8b8;
+  --color-gray-300: #999999;
+  --color-gray-500: #666666;
+  --color-gray-600: #525252;
+  --color-gray-900: #1a1a1a;
 
-  @media (max-width: 1024px) {
-    font-size: 16px;
-  }
+  /* brand/tabCloudit/* — 선택 상태 강조 */
+  --color-brand: #a53ff4;
+
+  /* LNB 플랫폼 선택 영역의 상태 점. Figma에 변수 바인딩 없이 raw hex로 정의되어 있다. */
+  --color-platform-active: #17b9ff;
+
+  /*
+   * Pretendard는 아직 프로젝트에 포함되지 않았다(tasks.md T006 보류).
+   * 폰트 파일이 추가되기 전까지는 시스템 폰트로 대체된다.
+   */
+  --font-sans: 'Pretendard', 'Pretendard Variable', system-ui, -apple-system,
+    'Segoe UI', 'Malgun Gothic', sans-serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --text: #9ca3af;
-    --text-h: #f3f4f6;
-    --bg: #16171d;
-    --border: #2e303a;
-    --code-bg: #1f2028;
-    --accent: #c084fc;
-    --accent-bg: rgba(192, 132, 252, 0.15);
-    --accent-border: rgba(192, 132, 252, 0.5);
-    --social-bg: rgba(47, 48, 58, 0.5);
-    --shadow:
-      rgba(0, 0, 0, 0.4) 0 10px 15px -3px, rgba(0, 0, 0, 0.25) 0 4px 6px -2px;
-  }
-
-  #social .button-icon {
-    filter: invert(1) brightness(2);
-  }
-}
-
+html,
+body,
 #root {
-  width: 1126px;
-  max-width: 100%;
-  margin: 0 auto;
-  text-align: center;
-  border-inline: 1px solid var(--border);
-  min-height: 100svh;
-  display: flex;
-  flex-direction: column;
-  box-sizing: border-box;
+  height: 100%;
 }
 
 body {
-  margin: 0;
-}
-
-h1,
-h2 {
-  font-family: var(--heading);
-  font-weight: 500;
-  color: var(--text-h);
-}
-
-h1 {
-  font-size: 56px;
-  letter-spacing: -1.68px;
-  margin: 32px 0;
-  @media (max-width: 1024px) {
-    font-size: 36px;
-    margin: 20px 0;
-  }
-}
-h2 {
-  font-size: 24px;
-  line-height: 118%;
-  letter-spacing: -0.24px;
-  margin: 0 0 8px;
-  @media (max-width: 1024px) {
-    font-size: 20px;
-  }
-}
-p {
-  margin: 0;
-}
-
-code,
-.counter {
-  font-family: var(--mono);
-  display: inline-flex;
-  border-radius: 4px;
-  color: var(--text-h);
-}
-
-code {
-  font-size: 15px;
-  line-height: 135%;
-  padding: 4px 8px;
-  background: var(--code-bg);
+  font-family: var(--font-sans);
 }
