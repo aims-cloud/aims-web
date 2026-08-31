@@ -1,0 +1,11 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="20" height="21" viewBox="0 0 20 21" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Group 40941">
+<path id="Vector" d="M17.3478 6.03429C17.3739 5.88 17.3913 5.72571 17.3913 5.57143C17.3913 3.91714 16.0261 2.57143 14.3478 2.57143C13.9826 2.57143 13.6435 2.64857 13.313 2.76C12.4435 1.12286 10.7043 0 8.69565 0C6.09565 0 3.94783 1.86857 3.54783 4.32C1.55652 4.5 0 6.13714 0 8.14286C0 10.2771 1.74783 12 3.91304 12H16.9565C18.6348 12 20 10.6543 20 9C20 7.47429 18.8435 6.23143 17.3478 6.03429Z" fill="#5096FF"/>
+<g id="Group 40904">
+<rect id="Rectangle 868" x="0.5" y="16" width="5" height="5" fill="#6E7787"/>
+<rect id="Rectangle 869" x="7.5" y="16" width="5" height="5" fill="#6E7787"/>
+<rect id="Rectangle 870" x="14.5" y="16" width="5" height="5" fill="#6E7787"/>
+<path id="Union" d="M10.75 13H17.75V16H16.25V14.5H10.75V16H9.25V14.5H3.75V16H2.25V13H9.25V12H10.75V13Z" fill="#A5ABB6"/>
+</g>
+</g>
+</svg>

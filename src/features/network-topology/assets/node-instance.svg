@@ -1,0 +1,7 @@
+<!-- Figma 1:39638 (instance 노드 아이콘). SVG asset이 제공되지 않아
+     Figma 정의 값(13x13 rect, 4px 오프셋, rx 2)을 그대로 옮겼다. -->
+<svg width="21" height="21" viewBox="0 0 21 21" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <rect x="0" y="0" width="13" height="13" rx="2" fill="#4D3BC2" />
+  <rect x="4" y="4" width="13" height="13" rx="2" fill="#6F5AF4" />
+  <rect x="8" y="8" width="13" height="13" rx="2" fill="#A496FF" />
+</svg>

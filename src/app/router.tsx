@@ -2,6 +2,7 @@ import type { ReactElement } from 'react'
 import { createBrowserRouter } from 'react-router-dom'
 import { flattenLeafItems } from '../features/navigation/model/menuTree'
 import GpuDashboardPage from '../pages/GpuDashboardPage'
+import NetworkTopologyPage from '../pages/NetworkTopologyPage'
 import PlaceholderPage from '../pages/PlaceholderPage'
 import AppLayout from '../shared/components/layout/AppLayout'
 import type { AppRouteHandle } from '../shared/types/route'
@@ -22,6 +23,7 @@ import type { AppRouteHandle } from '../shared/types/route'
  */
 const pageElements: Partial<Record<string, ReactElement>> = {
   '/dashboard/gpu': <GpuDashboardPage />,
+  '/network/topology': <NetworkTopologyPage />,
 }
 
 /**
@@ -30,6 +32,7 @@ const pageElements: Partial<Record<string, ReactElement>> = {
  */
 const pageHandles: Partial<Record<string, AppRouteHandle>> = {
   '/dashboard/gpu': { breadcrumb: ['CMP', '대시보드', 'GPU 대시보드'], title: 'GPU 대시보드' },
+  '/network/topology': { breadcrumb: ['CMP', '네트워크', '토폴로지 관리'], title: '토폴로지 관리' },
 }
 
 const leafRoutes = flattenLeafItems().map((item) => ({

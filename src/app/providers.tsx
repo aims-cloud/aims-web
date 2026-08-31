@@ -23,7 +23,7 @@ const queryClient = new QueryClient()
 export default function Providers({ children }: { children: ReactNode }) {
   return (
     <QueryClientProvider client={queryClient}>
-      <InnogridUIProvider theme="tabcloudit">
+      <InnogridUIProvider theme="cloudit">
         {children}
       </InnogridUIProvider>
     </QueryClientProvider>
