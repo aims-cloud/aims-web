@@ -11,7 +11,7 @@
   },
   "dependencies": {
     "@tanstack/react-query": "^5.102.6",
-    "@innogrid/ui": "^0.0.26",
+    "@innogrid/ui": "file:./innogrid-ui-0.0.54.tgz",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
     "react-router-dom": "^7.18.2",
