@@ -2,7 +2,8 @@
 
 /*
  * 디자인 토큰. 이름과 값은 Figma 변수를 그대로 옮긴 것이다.
- * 출처: specs/001-common-layout/research.md R-003, R-004
+ * 출처: specs/002-layout-redesign/research.md R-001, R-002
+ * (Figma PuiZBVgfA7nUCKunjFessY — GNB 9:11828, LNB 14:179909)
  */
 @theme {
   /* light mode/neutral/* — GNB(Header) 계열 */
@@ -14,6 +15,7 @@
   --color-neutral-800: #1f242e;
 
   /* light mode/gray/* — LNB(Navigation) 계열 */
+  --color-gray-10: #f9f9f9;
   --color-gray-50: #e8e8e8;
   --color-gray-75: #dedede;
   --color-gray-200: #b8b8b8;
@@ -22,11 +24,11 @@
   --color-gray-600: #525252;
   --color-gray-900: #1a1a1a;
 
-  /* brand/tabCloudit/* — 선택 상태 강조 */
-  --color-brand: #a53ff4;
+  /* light mode/cloudit/color/primary/normal — 선택 상태 강조 (research R-002) */
+  --color-brand: #268eff;
 
-  /* LNB 플랫폼 선택 영역의 상태 점. Figma에 변수 바인딩 없이 raw hex로 정의되어 있다. */
-  --color-platform-active: #17b9ff;
+  /* LNB 플랫폼 선택 영역의 CMP 상태 점. Figma에 변수 바인딩 없이 raw hex로 정의되어 있다. */
+  --color-platform-active: #2ae3d4;
 
   /*
    * Pretendard는 아직 프로젝트에 포함되지 않았다(tasks.md T006 보류).
