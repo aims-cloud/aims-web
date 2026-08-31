@@ -1,0 +1,139 @@
+# Implementation Plan: 공통 레이아웃 재구현
+
+**Branch**: `002-layout-redesign` | **Date**: 2026-08-31 | **Spec**: [spec.md](./spec.md)
+
+**Input**: Feature specification from `/specs/002-layout-redesign/spec.md`
+
+## Summary
+
+AIMS Cloud 공통 레이아웃(상단 Header, 좌측 Navigation, 우측 콘텐츠 슬롯)을 최신 Figma(`PuiZBVgfA7nUCKunjFessY` 9:11828 / 14:179909)와 설치본 `@innogrid/ui@0.0.54` 기준으로 재작성한다.
+
+핵심 판단은 세 가지다.
+
+1. **레이아웃 셸은 디자인 시스템 컴포넌트로 교체한다.** 0.0.54는 `MainContainer`/`MainHeader`/`MainNav`/`MainContent`를 실제로 export하며, 내부 그리드가 `248px × 60px`, 내비·본문 각각 `overflow-y:auto`, 루트 `100vh`로 Figma·명세(FR-004/005)와 정확히 일치한다. 기존 `AppLayout`의 Tailwind 셸은 삭제한다.
+2. **메뉴 데이터는 새 Figma 기준으로 전면 교체한다.** 새 LNB는 최대 2depth, 1depth 8개 / 2depth 22개이며 기존 60 leaf·3depth 트리와 구조가 다르다(research R-003).
+3. **Navigation 항목·그룹과 Header 아이콘은 직접 구현한다.** `Tree`·`MultiAccordion`·`IconButton`은 각각 검증된 이유로 Figma 규격을 만족시킬 수 없다(research R-008/R-009/R-010).
+
+## Technical Context
+
+**Language/Version**: TypeScript 6.0 (`tsconfig` strict), React 19.2
+
+**Primary Dependencies**: `@innogrid/ui@0.0.54`(file:./innogrid-ui-0.0.54.tgz), `react-router-dom@7`, Tailwind CSS 4(`@tailwindcss/vite`), `@tanstack/react-query@5`, `zustand@5`
+
+**용어**: 문서·MCP 서버는 `innogrid-ui`, 설치 패키지는 `@innogrid/ui`다. 두 이름은 같은 디자인 시스템을 가리키며 값이 어긋나면 설치 패키지가 기준이다(research R-013-1).
+
+**Storage**: N/A — 이번 범위에 영속 데이터 없음
+
+**Testing**: 자동화 테스트 하네스가 프로젝트에 없다. 검증은 `npm run lint`, `npm run build`(=`tsc -b && vite build`)와 `npm run dev` 육안 확인으로 한다. 존재하지 않는 script를 만들지 않는다.
+
+**Target Platform**: 데스크톱 브라우저 (Figma 기준 폭 1920px)
+
+**Project Type**: 단일 프런트엔드 SPA (feature 중심 구조)
+
+**Performance Goals**: 페이지 전환 시 Header/Navigation 재마운트 없음, Navigation 스크롤·펼침 상태 보존(SC-007)
+
+**Constraints**: 디자인 시스템 컴포넌트 우선(Constitution I), 미검증 API 사용 금지, 자동화 테스트 부재로 시각 검증이 주 수단
+
+**Scale/Scope**: 1depth 8 / 2depth 22 = 라우트 22개, 소스 파일 약 10개
+
+## Constitution Check
+
+*GATE: Phase 0 이전 통과, Phase 1 이후 재확인 — 두 시점 모두 PASS*
+
+| 원칙 | 판정 | 근거 |
+|---|---|---|
+| I. Design System First | PASS | 셸·검색창·뱃지는 MCP + 설치본 `.d.ts`로 검증 후 디자인 시스템 컴포넌트 사용. 직접 구현 3건(Header 아이콘, Navigation 항목, 플랫폼 영역)은 각각 부재/충돌 근거를 research R-008/009/010에 기록. Tailwind는 구조 배치와 셸이 제공하지 않는 배경색에만 사용. |
+| II. Spec-Driven Development | PASS | 두 Figma 노드를 `get_design_context`로 직접 읽고, 확인 불가한 항목(Openstack 하위 메뉴, theme 값, 접힘 디자인, LNB hover 정의)은 추측하지 않고 R-012에 미해결로 남김. MCP 문서와 설치본 충돌 6건은 R-013에 기록. |
+| III. Reuse Before Creation | PASS | 경로 판정 알고리즘·펼침 상태 갱신 패턴·라우트 파생 구조를 재사용(R-011). 신규 패키지 설치 없음. |
+| IV. Type Safety / Error Handling | PASS | `any`·`@ts-ignore` 없음. 메뉴 타입은 depth 2 기준으로 재정의. 이번 범위에 예외 경로 없음(네트워크 호출 없음). |
+| V. Minimal Change Scope | 조건부 PASS | 레이아웃·Navigation 파일 전면 재작성은 명세 FR-019(사용자 확정)에 근거한다. 범위를 레이아웃/Navigation/메뉴 데이터/라우터·토큰의 연동부로 한정한다. Complexity Tracking 참조. |
+
+## Figma → innogrid-ui 매핑표
+
+MCP 근거는 `component/FEATURE-ID` 형식이며, 설치본 확인은 `@innogrid/ui@0.0.54`의 타입 경로다.
+
+| Figma 요소 / 노드 | 시각·행동 요구사항 | innogrid-ui 컴포넌트 | Props / Variant / Size | MCP 근거 | 설치본 export 확인 | 기존 코드 재사용 | 직접 구현 필요 및 사유 |
+|---|---|---|---|---|---|---|---|
+| 레이아웃 셸 (9:11828 + 14:179909 조합) | 상단 60px 헤더 + 좌측 248px 내비 + 우측 본문, 헤더 고정, 내비·본문 독립 스크롤 | `MainContainer` | `children`, `className?` | Layout / `LAY-LAYOUT-MAIN-SHELL`, `LAY-SYS-MAIN-COMPOSITION` | `dist/components/layout/mainContainer/MainContainer.d.ts` → `exports/layout.d.ts` → `main.d.ts`. CSS `grid-template-columns:248px minmax(0,1fr)`, `rows:60px 1fr`, `height:100vh` | 불가 — 기존 `AppLayout`은 Tailwind 자체 셸 | 아니오 |
+| GNB 바 (9:11828) | 높이 60px, `pl 14 / pr 16`, 배경 `#1F242E`, 3분할 space-between | `MainHeader` | `children`, `className="bg-neutral-800"` | Layout / `LAY-LAYOUT-MAIN-HEADER` | `mainHeader/MainHeader.d.ts`. CSS `height:60px;padding-left:14px;padding-right:16px;justify-content:space-between` | 배치 로직만 참고 | 배경색만 Tailwind — 셸이 배경을 지정하지 않음 |
+| LNB 컨테이너 (14:179909) | 폭 248px, 배경 `#F9F9F9`, 우측 보더 `#E8E8E8`, 내부 스크롤 | `MainNav` | `children`, `className="bg-gray-10"` | Layout / `LAY-LAYOUT-MAIN-NAV` | `mainNav/MainNav.d.ts`. CSS `border-right:1px solid #e8e8e8;overflow-y:auto` | 아니오 | 배경색만 Tailwind |
+| 페이지 콘텐츠 슬롯 | 라우트별 화면이 그려지는 영역, 자체 스크롤 | `MainContent` | `children`(=`<Outlet />`), `breadcrumb`·`title` 미전달 | Layout / `LAY-LAYOUT-MAIN-CONTENT` | `mainContent/MainContent.d.ts`. CSS `overflow-y:auto` | `AppLayout`의 Outlet 배선 개념만 | 아니오. 단 breadcrumb/title 미전달 시 58+28px 여백 고정(R-012-3) |
+| GNB 검색창 (1:436) | 220×32, radius 100, placeholder `Search`, 입력만 가능 | `SearchInput` | `size="medium"`(32px), `customSize={{ width: 220 }}`, `value`/`onChange` controlled, `onSearch` 미연결 | SearchInput / `SRH-LAYOUT-WRAPPER`, `SRH-LAYOUT-SIZE`, `SRH-LAYOUT-CUSTOM-SIZE` | `searchInput/SearchInput.d.ts`의 `SearchInputProps` | 기존 Header의 controlled 패턴 재사용 | 아니오. 다크 배경·radius는 `className` 제외 타입이라 덮어쓰지 않음 |
+| GNB 버전 뱃지 (1:8944) | 22px, 테두리 pill, `2.3.7` | `Badge` | `color="neutral"`, `children="2.3.7"` | Badge / `BDG-LAYOUT-LABEL`, `BDG-LAYOUT-COLOR` | `Badge.d.ts` `color?: 'important'\|'error'\|'warning'\|'normal'\|'neutral'\|'purple'\|'pink'` | 기존 Header와 동일 선택 | 아니오. MCP 표의 color 타입 파손 → 설치본 union 기준(R-013-2) |
+| GNB 아이콘 6종 (1:11812~1:11826, 1:12140) | fold·app·setting·alarm·logout·more 각 32px, 프로필 36px `radius 14` | 없음 | — | IconButton / `ICB-LAYOUT-ICON`, Icon 컴포넌트 문서 | `IconButtonProps.icon`은 54개 고정 union, `Icon`은 4종 | 기존 버튼 마크업 구조 참고 | **예** — 필요한 글리프가 union에 없고(app/alarm/logout/more/프로필), 커스텀 SVG prop이 없으며 `className`이 타입에서 제외됨(R-008) |
+| GNB 로고 (8:11953) | 123×22 솔루션 로고 | 없음 | — | — | — | 아니오(기존은 TabCLOUDit 로고) | **예** — 이미지 자산. 대응 컴포넌트 개념 없음 |
+| LNB 플랫폼 영역 (1:11803 / I14:179396) | 58px, `px 25`, 하단 보더, 라벨 + 상태 점 10px + 플랫폼명 | 없음 | — | Badge 검토했으나 `BDG-LAYOUT-LABEL`은 텍스트 라벨 전용, 좌측 상태 점 + 14px SemiBold 조합 불가 | — | 기존 `PlatformSelector` 구조 참고 | **예** — 대응 컴포넌트 없음. 표시 전용(선택 동작 범위 외) |
+| LNB 1depth 행 (I1:6572 등) | 44px, `px 10`, radius 4, 24px 아이콘 + 13px 라벨 + 16px chevron, 클릭 시 펼침/접힘만 | 없음 | — | Tree / `TRE-LAYOUT-HIERARCHY`, `TRE-INTERACTION-EXPAND.02`; MultiAccordion / `MACC-LAYOUT-PANEL` | `TreeProps`, `MultiAccordionProps` 모두 존재하나 행 스타일 제어 불가 | 기존 `NavigationItem`의 depth 규격 테이블 개념 | **예** — Tree는 검색·제목 영역과 형제 자동 접기 기본값·가상 스크롤이 규격과 충돌, MultiAccordion은 테두리 패널 시각 규격과 `className` 제외로 충돌(R-009/R-010) |
+| LNB 2depth 행 (I1:6561 등) | 40px, `pl 40 / pr 10`, radius 4, 아이콘 없음, leaf 클릭 시 이동 | 없음 | — | 위와 동일 | 위와 동일 | 위와 동일 | **예** — 위와 동일 사유 |
+| LNB 선택 상태 (14:180148) | 배경 `gray/50`, 라벨 Bold + `#268EFF`, ellipsis | 없음 | — | Tree / `TRE-FEEDBACK-SELECTED` | `TreeProps.selectedId` 존재하나 표현 커스터마이즈 불가 | 기존 상태 클래스 매핑 개념 | **예** — Tree 미채택에 종속 |
+| LNB chevron (1:12177/1:12178) | 16px, `normal`/`open` 2 variant | 없음 | — | — | `Icon`은 prev/next 4종뿐 | 기존 chevron 자산 교체 | **예** — 이미지 자산 |
+
+## Project Structure
+
+### Documentation (this feature)
+
+```text
+specs/002-layout-redesign/
+├── plan.md              # 이 파일
+├── research.md          # Phase 0
+├── data-model.md        # Phase 1
+├── quickstart.md        # Phase 1
+├── contracts/
+│   ├── layout-components.md
+│   └── routes.md
+├── checklists/requirements.md
+└── tasks.md             # /speckit-tasks 산출물 (여기서 만들지 않음)
+```
+
+### Source Code (repository root)
+
+```text
+src/
+├── app/
+│   ├── providers.tsx                     # 유지 (theme 값은 R-012-2로 보류)
+│   └── router.tsx                        # 수정 — 새 메뉴 leaf에서 라우트 파생
+├── features/
+│   └── navigation/
+│       ├── components/
+│       │   ├── Navigation.tsx            # 삭제 후 재작성
+│       │   ├── NavigationItem.tsx        # 삭제 후 재작성 (depth 1|2)
+│       │   └── PlatformSelector.tsx      # 삭제 후 재작성
+│       ├── hooks/useMenuActivation.ts    # 삭제 후 재작성 (알고리즘 승계)
+│       ├── model/menuTree.ts             # 삭제 후 재작성 (새 Figma 기준)
+│       └── types/menu.ts                 # 삭제 후 재작성 (MenuDepth = 1 | 2)
+├── pages/PlaceholderPage.tsx             # 유지
+├── shared/
+│   ├── assets/icons/                     # 새 Figma 자산으로 교체
+│   └── components/layout/
+│       ├── AppLayout.tsx                 # 삭제 후 재작성 (Main* 셸 사용)
+│       └── Header.tsx                    # 삭제 후 재작성
+└── index.css                             # 수정 — 토큰 갱신(brand #268EFF, gray-10 등)
+```
+
+**Structure Decision**: 기존 feature 중심 구조를 그대로 유지한다. Navigation 도메인 코드는 `features/navigation/`, 앱 셸은 `shared/components/layout/`, 라우팅은 `app/`에 둔다. 새 디렉터리를 만들지 않는다.
+
+## 변경 범위와 시각 검증 방법 (파일 단위)
+
+| 파일 | 변경 | 시각 검증 방법 |
+|---|---|---|
+| `src/shared/components/layout/AppLayout.tsx` | 재작성. `MainContainer > MainHeader + MainNav + MainContent(<Outlet/>)` | `npm run dev`에서 임의 경로 2개 이상 진입 → 헤더 60px 고정, 내비 248px, 본문만 스크롤. 브라우저 문서 스크롤바가 생기지 않는지 확인 |
+| `src/shared/components/layout/Header.tsx` | 재작성. 좌(fold/app/로고/Badge) · 중(SearchInput) · 우(액션 4 + 프로필) | 1920px 폭에서 Figma 9:11828 스크린샷과 나란히 대조 — 아이콘 순서(setting→alarm→logout→more), 뱃지 문구, 검색창 220×32 |
+| `src/features/navigation/components/Navigation.tsx` | 재작성. 플랫폼 영역 + 메뉴 목록, 펼침 상태 보유 | 그룹 2개를 연속으로 펼쳐 둘 다 열린 채 유지되는지, 내비만 스크롤되는지 |
+| `src/features/navigation/components/NavigationItem.tsx` | 재작성. depth 1(44px)·2(40px) 규격, normal/선택/펼침 표현(hover는 Figma 미정의 — R-012-6) | Figma 14:179909 스크린샷과 행 높이·들여쓰기·chevron 방향 대조. 선택 행의 `#268EFF` Bold + `gray/50` 배경 확인 |
+| `src/features/navigation/components/PlatformSelector.tsx` | 재작성. 58px, 상태 점 `#2AE3D4` + `CMP` | 스크린샷 대조 |
+| `src/features/navigation/model/menuTree.ts` | 재작성. 1depth 8 / 2depth 22 | `contracts/routes.md` 표와 1:1 대조. 화면에 뜬 라벨 개수 세기 |
+| `src/features/navigation/types/menu.ts` | 재작성. `MenuDepth = 1 \| 2` | `npm run build` 타입 통과 |
+| `src/features/navigation/hooks/useMenuActivation.ts` | 재작성(알고리즘 동일) | `/network/ip-address` 직접 진입 → `IP주소` 선택 + `네트워크` 자동 펼침. 존재하지 않는 경로 진입 → 선택 없음, 레이아웃 정상 |
+| `src/app/router.tsx` | 수정. 새 leaf 22개에서 라우트 파생 | 각 leaf 클릭 시 주소 변경 + 콘텐츠 교체 |
+| `src/index.css` | 수정. `--color-brand: #268eff`, `--color-gray-10: #f9f9f9`, 플랫폼 점 색 갱신 | 선택 행·내비 배경 색상 확인 |
+| `src/shared/assets/icons/**` | 교체. GNB 8종 + chevron 2종 + 메뉴 아이콘 8종 | 아이콘이 빈 사각형으로 뜨지 않는지, 크기(24/32/16px)가 맞는지 |
+| `src/app/providers.tsx` | 변경 없음(R-012-2 보류) | 렌더 색상이 Figma와 어긋나면 그때 재검토 |
+
+전 항목 공통 게이트: `npm run lint` → `npm run build`.
+
+## Complexity Tracking
+
+| Violation | Why Needed | Simpler Alternative Rejected Because |
+|---|---|---|
+| 레이아웃·Navigation 파일 전면 재작성 (원칙 V보다 넓은 범위) | 명세 FR-019에서 사용자가 전면 재작성으로 확정. 기존 구현은 다른 Figma 파일(TabCloudit)과 0.0.26 설치본을 전제로 하며, 셸·메뉴 구조·선택 색이 모두 바뀌어 부분 수정이 오히려 근거가 섞인 코드를 남긴다 | 부분 수정: 3depth 제거·메뉴 60→22 교체·셸 교체가 모든 파일에 걸쳐 남는 diff가 재작성과 사실상 같고, 이전 Figma 근거 주석이 잔존해 추적이 어려움 |
+| 메뉴 데이터 60 leaf → 22 leaf 축소 | 새 Figma에 나머지 항목의 근거가 없음(R-003) | 기존 항목 보존: Figma에 없는 메뉴를 유지하는 것은 Constitution II의 추측 금지 위반 |
