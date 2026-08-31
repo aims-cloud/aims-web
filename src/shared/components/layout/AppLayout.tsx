@@ -1,6 +1,7 @@
-import { MainContainer, MainContent, MainHeader, MainNav } from '@innogrid/ui'
-import { Outlet } from 'react-router-dom'
+import { BreadCrumb, MainContainer, MainContent, MainHeader, MainNav } from '@innogrid/ui'
+import { Outlet, useMatches } from 'react-router-dom'
 import Navigation from '../../../features/navigation/components/Navigation'
+import { isAppRouteHandle, type AppRouteHandle } from '../../types/route'
 import Header from './Header'
 
 /**
@@ -26,6 +27,17 @@ import Header from './Header'
  * Navigation의 펼침 상태와 스크롤 위치가 유지된다(FR-003, SC-007).
  */
 export default function AppLayout() {
+  /*
+   * MainContent는 breadcrumb·title 슬롯을 항상 렌더하므로(002 research R-012-3
+   * 보류 지점), 라우트 handle이 있는 페이지는 슬롯을 props로 채운다
+   * (specs/003-gpu-dashboard — 사용자 결정 2026-08-31).
+   */
+  const matches = useMatches()
+  const routeHandle: AppRouteHandle | undefined = [...matches]
+    .reverse()
+    .map((match) => match.handle)
+    .find(isAppRouteHandle)
+
   return (
     <MainContainer>
       {/*
@@ -38,12 +50,22 @@ export default function AppLayout() {
       <MainNav className="bg-gray-10">
         <Navigation />
       </MainNav>
-      {/*
-        breadcrumb·title은 전달하지 않는다. 두 Figma 노드에 콘텐츠 영역
-        정의가 없어 적합성을 판정할 근거가 없으므로 컴포넌트 기본 동작을
-        그대로 둔다(research R-012-3).
-      */}
-      <MainContent>
+      <MainContent
+        breadcrumb={
+          routeHandle !== undefined && (
+            <div className="flex h-full items-center">
+              <BreadCrumb items={routeHandle.breadcrumb.map((label) => ({ label }))} />
+            </div>
+          )
+        }
+        title={
+          routeHandle !== undefined && (
+            <h1 className="text-[20px] font-bold leading-[1.4] text-gray-900">
+              {routeHandle.title}
+            </h1>
+          )
+        }
+      >
         <Outlet />
       </MainContent>
     </MainContainer>

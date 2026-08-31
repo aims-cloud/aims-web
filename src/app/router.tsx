@@ -1,7 +1,10 @@
+import type { ReactElement } from 'react'
 import { createBrowserRouter } from 'react-router-dom'
 import { flattenLeafItems } from '../features/navigation/model/menuTree'
+import GpuDashboardPage from '../pages/GpuDashboardPage'
 import PlaceholderPage from '../pages/PlaceholderPage'
 import AppLayout from '../shared/components/layout/AppLayout'
+import type { AppRouteHandle } from '../shared/types/route'
 
 /**
  * 라우트는 menuTree의 리프에서 파생시킨다(FR-008, FR-022).
@@ -13,10 +16,27 @@ import AppLayout from '../shared/components/layout/AppLayout'
  * 정의되지 않은 경로도 AppLayout 안에서 빈 콘텐츠를 렌더링하며,
  * 이때 선택 상태로 표시되는 메뉴는 없다.
  */
+/**
+ * 구현된 페이지의 경로별 element 매핑. menuTree 파생 구조를 유지한 채
+ * 여기에만 한 줄씩 추가한다(specs/003-gpu-dashboard/research.md D-7).
+ */
+const pageElements: Partial<Record<string, ReactElement>> = {
+  '/dashboard/gpu': <GpuDashboardPage />,
+}
+
+/**
+ * 페이지 헤더(breadcrumb·title). AppLayout이 MainContent 슬롯에 렌더한다
+ * (사용자 결정 2026-08-31 — MainContent는 슬롯을 항상 렌더하므로 props로 채운다).
+ */
+const pageHandles: Partial<Record<string, AppRouteHandle>> = {
+  '/dashboard/gpu': { breadcrumb: ['CMP', '대시보드', 'GPU 대시보드'], title: 'GPU 대시보드' },
+}
+
 const leafRoutes = flattenLeafItems().map((item) => ({
   // createBrowserRouter의 자식 path는 선행 슬래시를 갖지 않는다.
   path: item.path.slice(1),
-  element: <PlaceholderPage />,
+  element: pageElements[item.path] ?? <PlaceholderPage />,
+  handle: pageHandles[item.path],
 }))
 
 export const router = createBrowserRouter([

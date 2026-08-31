@@ -24,8 +24,18 @@
   --color-gray-600: #525252;
   --color-gray-900: #1a1a1a;
 
+  /* GPU 대시보드에서 추가된 gray 계열 (specs/003-gpu-dashboard/research.md D-9) */
+  --color-gray-25: #f2f2f2;
+  --color-gray-100: #cfcfcf;
+
   /* light mode/cloudit/color/primary/normal — 선택 상태 강조 (research R-002) */
   --color-brand: #268eff;
+
+  /* light/common/status/positive1 — 선택 수 강조, 슬라이더 채움 (003 research D-9) */
+  --color-status-positive: #0066ff;
+
+  /* GPU 유형 칩의 MIG 글자색. Figma(1:18093)에 변수 바인딩 없이 raw hex로 정의되어 있다. */
+  --color-chip-mig: #3b41e6;
 
   /* LNB 플랫폼 선택 영역의 CMP 상태 점. Figma에 변수 바인딩 없이 raw hex로 정의되어 있다. */
   --color-platform-active: #2ae3d4;
