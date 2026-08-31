@@ -20,14 +20,14 @@ export default function TopRankCard({ data }: TopRankCardProps) {
   const [viewMode, setViewMode] = useState<ViewMode>('list')
 
   return (
-    <div className="flex flex-col rounded-md border border-gray-75 bg-white">
-      <div className="flex h-[52px] shrink-0 items-center justify-between pl-4 pr-2.5">
+    <div className="flex flex-col rounded-md border border-gray-75">
+      <div className="flex mt-3 shrink-0 items-center justify-between pl-4 pr-2.5">
         <p className="text-[14px] font-semibold text-gray-900">{data.title}</p>
-        <div className="flex items-center rounded-[4px] bg-gray-25">
-          <span className={viewMode === 'list' ? 'rounded-[4px] bg-white' : ''}>
+        <div className="flex items-center rounded-[4px]">
+          <span className={viewMode === 'list' ? 'rounded-[4px]' : ''}>
             <IconButton icon="list" tooltip="리스트 보기" onClick={() => setViewMode('list')} />
           </span>
-          <span className={viewMode === 'chart' ? 'rounded-[4px] bg-white' : ''}>
+          <span className={viewMode === 'chart' ? 'rounded-[4px]' : ''}>
             <IconButton icon="graph" tooltip="차트 보기" onClick={() => setViewMode('chart')} />
           </span>
         </div>
