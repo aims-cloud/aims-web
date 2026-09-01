@@ -24,24 +24,6 @@ export interface SubnetViewModel {
   updatedAt: string
 }
 
-/** 서브넷에 속한 개별 IP. 서브넷 1 : IP N. */
-export interface IpAddressViewModel {
-  id: string
-  subnetId: string
-  ip: string
-  /** Figma에 확인된 상태 값은 "할당됨"뿐 — 확장 대비 단일 리터럴로 시작(spec Assumptions) */
-  status: 'allocated'
-  macAddress: string | null
-  /** 플랫폼 아이콘 매핑 키 */
-  resourceType: 'openstack' | null
-  resourceName: string | null
-  alias: string | null
-  portGroup: string | null
-  description: string | null
-  createdAt: string
-  updatedAt: string
-}
-
 /** 생성·수정 모달 입력값. 확정해도 목록 데이터에는 반영되지 않는다(FR-019). */
 export interface SubnetFormValue {
   zoneId: string | null
@@ -52,6 +34,3 @@ export interface SubnetFormValue {
 
 /** 서브넷 검색 대상 컬럼. null이면 텍스트 컬럼(CIDR·설명) 전체를 검색한다. */
 export type SubnetSearchColumn = 'cidr' | 'description' | null
-
-/** IP 주소 검색 대상 컬럼. null이면 텍스트 컬럼(IP·설명) 전체를 검색한다. */
-export type IpAddressSearchColumn = 'ip' | 'description' | null

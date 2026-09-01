@@ -2,6 +2,8 @@ import type { ReactElement } from 'react'
 import { createBrowserRouter } from 'react-router-dom'
 import { flattenLeafItems } from '../features/navigation/model/menuTree'
 import GpuDashboardPage from '../pages/GpuDashboardPage'
+import IpAddressDetailPage from '../pages/IpAddressDetailPage'
+import IpAddressPage from '../pages/IpAddressPage'
 import NetworkTopologyPage from '../pages/NetworkTopologyPage'
 import NetworkZoneDetailPage from '../pages/NetworkZoneDetailPage'
 import NetworkZonePage from '../pages/NetworkZonePage'
@@ -30,6 +32,7 @@ const pageElements: Partial<Record<string, ReactElement>> = {
   '/network/topology': <NetworkTopologyPage />,
   '/network/zone': <NetworkZonePage />,
   '/network/subnet': <SubnetPage />,
+  '/network/ip-address': <IpAddressPage />,
 }
 
 /**
@@ -41,6 +44,7 @@ const pageHandles: Partial<Record<string, AppRouteHandle>> = {
   '/network/topology': { breadcrumb: ['CMP', '네트워크', '토폴로지 관리'], title: '토폴로지 관리' },
   '/network/zone': { breadcrumb: ['CMP', '네트워크', '네트워크 구역'], title: '네트워크 구역' },
   '/network/subnet': { breadcrumb: ['CMP', '네트워크', '서브넷'], title: '서브넷' },
+  '/network/ip-address': { breadcrumb: ['CMP', '네트워크', 'IP주소'], title: 'IP주소' },
 }
 
 const leafRoutes = flattenLeafItems().map((item) => ({
@@ -74,6 +78,14 @@ export const router = createBrowserRouter([
         handle: {
           breadcrumb: ['CMP', '네트워크', '서브넷', '상세'],
           title: '서브넷 상세',
+        } satisfies AppRouteHandle,
+      },
+      {
+        path: 'network/ip-address/:ipId',
+        element: <IpAddressDetailPage />,
+        handle: {
+          breadcrumb: ['CMP', '네트워크', 'IP주소', '상세'],
+          title: 'IP 주소 상세',
         } satisfies AppRouteHandle,
       },
       { path: '*', element: <PlaceholderPage /> },

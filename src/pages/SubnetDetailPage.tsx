@@ -1,15 +1,17 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { Button, Tabs, useTableSelection } from '@innogrid/ui'
+import SubnetIpAddressTable from '../features/ip-address/components/SubnetIpAddressTable'
+import SubnetIpAddressToolbar from '../features/ip-address/components/SubnetIpAddressToolbar'
+import { IP_ADDRESS_FIXTURES } from '../features/ip-address/model/fixtures'
+import { matchesIpAddressSearch } from '../features/ip-address/model/ipSearch'
+import type { IpSearchColumn } from '../features/ip-address/types/ipAddress'
 import { NETWORK_ZONE_FIXTURES } from '../features/network-zone/model/fixtures'
-import IpAddressTable from '../features/subnet/components/IpAddressTable'
-import IpAddressToolbar from '../features/subnet/components/IpAddressToolbar'
 import IpUsageIndicator from '../features/subnet/components/IpUsageIndicator'
 import SubnetDeleteDialog from '../features/subnet/components/SubnetDeleteDialog'
 import SubnetFormModal from '../features/subnet/components/SubnetFormModal'
-import { IP_ADDRESS_FIXTURES, SUBNET_FIXTURES } from '../features/subnet/model/fixtures'
-import { matchesIpAddressSearch } from '../features/subnet/model/subnetSearch'
-import type { IpAddressSearchColumn, SubnetViewModel } from '../features/subnet/types/subnet'
+import { SUBNET_FIXTURES } from '../features/subnet/model/fixtures'
+import type { SubnetViewModel } from '../features/subnet/types/subnet'
 import ContentCard from '../shared/components/ContentCard'
 import EmptyTabContent from '../shared/components/EmptyTabContent'
 import KeyValueTable from '../shared/components/KeyValueTable'
@@ -18,10 +20,10 @@ interface IpAddressTabContentProps {
   subnetId: string
 }
 
-/** IP 주소 탭 — 다중 선택·검색 상태와 테이블을 묶는다(US5). */
+/** IP 주소 탭 — IP 도메인은 features/ip-address가 소유한다(007 이관, research R-01). */
 function IpAddressTabContent({ subnetId }: IpAddressTabContentProps) {
   const { rowSelection, setRowSelection } = useTableSelection()
-  const [searchColumn, setSearchColumn] = useState<IpAddressSearchColumn>(null)
+  const [searchColumn, setSearchColumn] = useState<IpSearchColumn>(null)
   const [searchKeyword, setSearchKeyword] = useState('')
   const [toolbarKey, setToolbarKey] = useState(0)
 
@@ -35,7 +37,7 @@ function IpAddressTabContent({ subnetId }: IpAddressTabContentProps) {
 
   return (
     <div className="flex flex-col gap-4 pt-2">
-      <IpAddressToolbar
+      <SubnetIpAddressToolbar
         key={toolbarKey}
         selectedCount={selectedCount}
         onChangeSearchColumn={setSearchColumn}
@@ -50,7 +52,7 @@ function IpAddressTabContent({ subnetId }: IpAddressTabContentProps) {
       {/* 상세는 세로 스크롤 페이지라 flex 잔여 높이가 없다 — 가상 스크롤
           Table이 요구하는 확정 높이를 고정값으로 준다(005 검증 제약). */}
       <div className="grid h-[400px]">
-        <IpAddressTable
+        <SubnetIpAddressTable
           ipAddresses={ipAddresses}
           searchApplied={searchKeyword !== ''}
           rowSelection={rowSelection}

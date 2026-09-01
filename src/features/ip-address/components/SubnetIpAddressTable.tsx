@@ -1,6 +1,5 @@
 import { useMemo } from 'react'
 import {
-  Badge,
   CellCheckbox,
   HeaderCheckbox,
   Table,
@@ -11,37 +10,30 @@ import {
   type RowSelection,
   type TableRow,
 } from '@innogrid/ui'
-import openstackIcon from '../assets/openstack.png'
-import type { IpAddressViewModel } from '../types/subnet'
+import openstackIcon from '../../../shared/assets/openstack.png'
+import type { IpAddressViewModel } from '../types/ipAddress'
+import IpStatusBadge from './IpStatusBadge'
 
-/** 상태 값 → 표시 라벨 (Figma에 확인된 상태는 "할당됨"뿐 — spec Assumptions). */
-const STATUS_LABELS: Record<IpAddressViewModel['status'], string> = {
-  allocated: '할당됨',
-}
-
-interface IpAddressTableProps {
-  /** 검색이 적용된 목록 — 필터링은 상세 페이지가 수행한다(research R-04). */
+interface SubnetIpAddressTableProps {
+  /** 검색이 적용된 목록 — 필터링은 서브넷 상세 페이지가 수행한다(research R-04). */
   ipAddresses: IpAddressViewModel[]
   /** 검색 조건 존재 여부. 데이터 없음과 결과 없음 문구 구분에만 쓴다. */
   searchApplied: boolean
-  /** 다중 선택 상태(FR-025 — useMultiSelect). */
+  /** 다중 선택 상태(useMultiSelect). */
   rowSelection: RowSelection
   setRowSelection: React.Dispatch<React.SetStateAction<RowSelection>>
 }
 
 /**
- * 서브넷 상세의 IP 주소 테이블 (Figma 1:52989 헤더·1:52998 행).
- * 다중 선택은 MCP 문서의 다중 선택 예제 구성을 그대로 따른다
- * (useMultiSelect + select 컬럼 HeaderCheckbox/CellCheckbox).
- * 상태는 Badge 칩, 자원 종류는 커밋된 OpenStack 아이콘(R-08),
- * 할당된 자원은 링크 스타일 텍스트로 표시하되 이동은 없다(clarification Q3).
+ * 서브넷 상세의 IP 주소 탭 테이블 (Figma 1:52989 헤더·1:52998 행 — 006에서 이관·개명).
+ * IP 주소 목록 페이지의 테이블과는 컬럼 구성·표현이 달라 별도로 유지한다(007 R-01).
  */
-export default function IpAddressTable({
+export default function SubnetIpAddressTable({
   ipAddresses,
   searchApplied,
   rowSelection,
   setRowSelection,
-}: IpAddressTableProps) {
+}: SubnetIpAddressTableProps) {
   const { sorting, setSorting } = useTableSort()
   const { pagination, setPagination } = useTablePagination({
     initialState: { pageIndex: 0, pageSize: 10 },
@@ -64,14 +56,10 @@ export default function IpAddressTable({
       {
         id: 'status',
         header: '상태',
-        accessorFn: (row: IpAddressViewModel) => STATUS_LABELS[row.status],
-        // 상태 칩 — 'important'가 Figma 칩_상태값의 초록(#DDFAD6/#31AB17)과 일치한다
-        // (설치본 main.css 대조로 판정, research R-10a).
+        accessorFn: (row: IpAddressViewModel) => row.status,
         cell: ({ row }: { row: TableRow<IpAddressViewModel> }) => {
-          // row.original을 명시 타입으로 받는다 — 설치본이 @tanstack/react-table
-          // 타입 의존을 선언하지 않아 original이 any로 평가된다(인덱싱 시 TS7053).
           const ipAddress: IpAddressViewModel = row.original
-          return <Badge color="important">{STATUS_LABELS[ipAddress.status]}</Badge>
+          return <IpStatusBadge status={ipAddress.status} />
         },
         meta: { enableTooltip: false },
       },
@@ -98,7 +86,7 @@ export default function IpAddressTable({
         id: 'resourceName',
         header: '할당된 자원',
         accessorFn: (row: IpAddressViewModel) => row.resourceName ?? '-',
-        // 링크 스타일 표시만 — 대상 자원 화면이 없어 클릭 이동은 없다(Q3, FR-024).
+        // 링크 스타일 표시만 — 대상 자원 화면이 없어 클릭 이동은 없다(승계 결정).
         cell: ({ row }: { row: TableRow<IpAddressViewModel> }) =>
           row.original.resourceName !== null ? (
             <span className="truncate text-status-positive">{row.original.resourceName}</span>
