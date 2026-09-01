@@ -14,22 +14,6 @@ export interface NetworkZoneViewModel {
   updatedAt: string
 }
 
-/** 상세 화면 서브넷 탭 전용 ViewModel. 구역 1 : 서브넷 N. */
-export interface SubnetViewModel {
-  id: string
-  /** NetworkZoneViewModel.id 참조 */
-  zoneId: string
-  cidr: string
-  /** 예: "192.168.110.1 ~ 192.168.110.254" */
-  ipRange: string
-  ipUsed: number
-  ipTotal: number
-  gateway: string | null
-  description: string | null
-  createdAt: string
-  updatedAt: string
-}
-
 /** 생성·편집 모달 입력값. 확정해도 목록 데이터에는 반영되지 않는다(FR-018). */
 export interface NetworkZoneFormValue {
   name: string
@@ -38,6 +22,3 @@ export interface NetworkZoneFormValue {
 
 /** 목록 검색 대상 컬럼. null이면 텍스트 컬럼(이름·설명) 전체를 검색한다(FR-008). */
 export type ZoneSearchColumn = 'name' | 'description' | null
-
-/** 서브넷 테이블 검색 대상 컬럼. null이면 텍스트 컬럼(CIDR·설명) 전체를 검색한다. */
-export type SubnetSearchColumn = 'cidr' | 'description' | null

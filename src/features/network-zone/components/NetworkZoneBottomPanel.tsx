@@ -1,7 +1,7 @@
 import { Button, Tabs } from '@innogrid/ui'
+import EmptyTabContent from '../../../shared/components/EmptyTabContent'
+import KeyValueTable from '../../../shared/components/KeyValueTable'
 import type { NetworkZoneViewModel } from '../types/networkZone'
-import EmptyTabContent from './EmptyTabContent'
-import KeyValueTable from './KeyValueTable'
 
 interface NetworkZoneBottomPanelProps {
   /** 목록에서 선택된 구역. 선택이 없으면 패널 자체가 렌더되지 않는다(FR-011). */

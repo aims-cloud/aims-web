@@ -1,9 +1,10 @@
-import type { NetworkZoneViewModel, SubnetViewModel } from '../types/networkZone'
+import type { NetworkZoneViewModel } from '../types/networkZone'
 
 /**
  * 화면 표시용 mock fixture (specs/005-network-zone/data-model.md).
  * 런타임에 변경되지 않는다 — 생성·편집·삭제 확정은 UI 흐름까지만 구현한다(FR-018).
  * 가짜 네트워크 지연이나 요청을 만들지 않는다(FR-026).
+ * 서브넷 fixture는 features/subnet/model/fixtures.ts가 소유한다(006 이관).
  *
  * 12건: 페이지 크기 10 초과(페이징 검증), 설명 null 2건("-" 표시 검증),
  * "격리"는 설명에만·"edge"는 이름에만 존재(컬럼 한정 검색 검증).
@@ -116,72 +117,5 @@ export const NETWORK_ZONE_FIXTURES: NetworkZoneViewModel[] = [
     updater: 'sjpark',
     createdAt: '2026-02-20 15:15:15',
     updatedAt: '2026-05-08 14:02:09',
-  },
-]
-
-/**
- * 서브넷 5건 — 이용률 경계값(0%·5%·50%·98%·100%) 포함.
- * zone-01·zone-02에만 연결: 그 외 구역은 서브넷 0건(빈 상태 검증).
- */
-export const SUBNET_FIXTURES: SubnetViewModel[] = [
-  {
-    id: 'subnet-01',
-    zoneId: 'zone-01',
-    cidr: '192.168.110.0/24',
-    ipRange: '192.168.110.1 ~ 192.168.110.254',
-    ipUsed: 14,
-    ipTotal: 254,
-    gateway: '192.168.110.1',
-    description: '서비스 프런트 대역',
-    createdAt: '2025-10-20 16:52:37',
-    updatedAt: '2025-10-20 16:52:37',
-  },
-  {
-    id: 'subnet-02',
-    zoneId: 'zone-01',
-    cidr: '192.168.111.0/24',
-    ipRange: '192.168.111.1 ~ 192.168.111.254',
-    ipUsed: 127,
-    ipTotal: 254,
-    gateway: '192.168.111.1',
-    description: null,
-    createdAt: '2025-10-22 09:18:04',
-    updatedAt: '2026-01-09 13:33:21',
-  },
-  {
-    id: 'subnet-03',
-    zoneId: 'zone-01',
-    cidr: '192.168.112.0/24',
-    ipRange: '192.168.112.1 ~ 192.168.112.254',
-    ipUsed: 0,
-    ipTotal: 254,
-    gateway: null,
-    description: '증설 예비 대역',
-    createdAt: '2025-11-14 11:47:52',
-    updatedAt: '2025-11-14 11:47:52',
-  },
-  {
-    id: 'subnet-04',
-    zoneId: 'zone-02',
-    cidr: '10.20.0.0/24',
-    ipRange: '10.20.0.1 ~ 10.20.0.254',
-    ipUsed: 249,
-    ipTotal: 254,
-    gateway: '10.20.0.1',
-    description: 'DB 프라이머리 대역',
-    createdAt: '2025-10-21 10:10:41',
-    updatedAt: '2026-03-17 16:08:59',
-  },
-  {
-    id: 'subnet-05',
-    zoneId: 'zone-02',
-    cidr: '10.20.1.0/26',
-    ipRange: '10.20.1.1 ~ 10.20.1.62',
-    ipUsed: 62,
-    ipTotal: 62,
-    gateway: '10.20.1.1',
-    description: 'DB 레플리카 대역',
-    createdAt: '2025-12-08 14:26:30',
-    updatedAt: '2026-02-25 10:55:12',
   },
 ]

@@ -1,47 +1,52 @@
 import { useState } from 'react'
 import { Button, IconButton, SearchInput, Select } from '@innogrid/ui'
-import type { SubnetSearchColumn } from '../types/networkZone'
+import type { IpAddressSearchColumn } from '../types/subnet'
 
 interface SearchColumnOption {
-  value: 'all' | Exclude<SubnetSearchColumn, null>
+  value: 'all' | Exclude<IpAddressSearchColumn, null>
   label: string
 }
 
 const SEARCH_COLUMN_OPTIONS: SearchColumnOption[] = [
   { value: 'all', label: '전체' },
-  { value: 'cidr', label: '서브넷 (CIDR)' },
+  { value: 'ip', label: 'IP 주소' },
   { value: 'description', label: '설명' },
 ]
 
-interface SubnetToolbarProps {
-  onChangeSearchColumn: (column: SubnetSearchColumn) => void
+interface IpAddressToolbarProps {
+  /** 체크박스로 선택된 IP 수 — 편집·삭제 활성 토글(US5-6). */
+  selectedCount: number
+  onChangeSearchColumn: (column: IpAddressSearchColumn) => void
   onSearch: (keyword: string) => void
   onClickRefresh: () => void
 }
 
 /**
- * 상세 화면 서브넷 탭 툴바 (Figma 1:44317).
- * 서브넷 생성·편집·삭제·내보내기는 후속 화면이 Figma에 정의되지 않아
- * UI 노출까지만 구현한다(FR-022) — 생성은 활성 표시 전용(선례: TopologyToolbar),
- * 편집·삭제는 Figma대로 비활성이다. 새로고침만 실동작(검색 초기화)을 가진다.
+ * IP 주소 탭 툴바 (Figma 1:48645).
+ * IP 주소의 생성·편집·삭제·내보내기 실동작은 범위 외 — UI 노출까지만이다(FR-025).
+ * 생성은 활성 표시 전용(선례: SubnetTabToolbar), 편집·삭제는 선택 시 활성
+ * 토글만 하고 클릭 동작이 없다. 검색·새로고침만 실동작을 가진다.
  */
-export default function SubnetToolbar({
+export default function IpAddressToolbar({
+  selectedCount,
   onChangeSearchColumn,
   onSearch,
   onClickRefresh,
-}: SubnetToolbarProps) {
+}: IpAddressToolbarProps) {
   const [keyword, setKeyword] = useState('')
   const [columnOption, setColumnOption] = useState<SearchColumnOption | null>(null)
+
+  const hasSelection = selectedCount > 0
 
   return (
     <div className="flex items-start justify-between">
       <div className="flex items-center gap-3">
         <div className="flex items-center gap-1.5">
           <Button color="secondary">생성</Button>
-          <Button color="secondary" disabled>
+          <Button color="secondary" disabled={!hasSelection}>
             편집
           </Button>
-          <Button color="secondary" disabled>
+          <Button color="secondary" disabled={!hasSelection}>
             삭제
           </Button>
         </div>

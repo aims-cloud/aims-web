@@ -6,6 +6,8 @@ import NetworkTopologyPage from '../pages/NetworkTopologyPage'
 import NetworkZoneDetailPage from '../pages/NetworkZoneDetailPage'
 import NetworkZonePage from '../pages/NetworkZonePage'
 import PlaceholderPage from '../pages/PlaceholderPage'
+import SubnetDetailPage from '../pages/SubnetDetailPage'
+import SubnetPage from '../pages/SubnetPage'
 import AppLayout from '../shared/components/layout/AppLayout'
 import type { AppRouteHandle } from '../shared/types/route'
 
@@ -27,6 +29,7 @@ const pageElements: Partial<Record<string, ReactElement>> = {
   '/dashboard/gpu': <GpuDashboardPage />,
   '/network/topology': <NetworkTopologyPage />,
   '/network/zone': <NetworkZonePage />,
+  '/network/subnet': <SubnetPage />,
 }
 
 /**
@@ -37,6 +40,7 @@ const pageHandles: Partial<Record<string, AppRouteHandle>> = {
   '/dashboard/gpu': { breadcrumb: ['CMP', '대시보드', 'GPU 대시보드'], title: 'GPU 대시보드' },
   '/network/topology': { breadcrumb: ['CMP', '네트워크', '토폴로지 관리'], title: '토폴로지 관리' },
   '/network/zone': { breadcrumb: ['CMP', '네트워크', '네트워크 구역'], title: '네트워크 구역' },
+  '/network/subnet': { breadcrumb: ['CMP', '네트워크', '서브넷'], title: '서브넷' },
 }
 
 const leafRoutes = flattenLeafItems().map((item) => ({
@@ -62,6 +66,14 @@ export const router = createBrowserRouter([
         handle: {
           breadcrumb: ['CMP', '네트워크', '네트워크 구역', '상세'],
           title: '네트워크 구역 상세',
+        } satisfies AppRouteHandle,
+      },
+      {
+        path: 'network/subnet/:subnetId',
+        element: <SubnetDetailPage />,
+        handle: {
+          breadcrumb: ['CMP', '네트워크', '서브넷', '상세'],
+          title: '서브넷 상세',
         } satisfies AppRouteHandle,
       },
       { path: '*', element: <PlaceholderPage /> },

@@ -1,22 +1,24 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { Button, Tabs } from '@innogrid/ui'
-import ContentCard from '../features/network-zone/components/ContentCard'
-import EmptyTabContent from '../features/network-zone/components/EmptyTabContent'
-import KeyValueTable from '../features/network-zone/components/KeyValueTable'
 import NetworkZoneDeleteDialog from '../features/network-zone/components/NetworkZoneDeleteDialog'
 import NetworkZoneFormModal from '../features/network-zone/components/NetworkZoneFormModal'
-import SubnetTable from '../features/network-zone/components/SubnetTable'
-import SubnetToolbar from '../features/network-zone/components/SubnetToolbar'
-import { NETWORK_ZONE_FIXTURES, SUBNET_FIXTURES } from '../features/network-zone/model/fixtures'
-import { matchesSubnetSearch } from '../features/network-zone/model/subnetSearch'
-import type { NetworkZoneViewModel, SubnetSearchColumn } from '../features/network-zone/types/networkZone'
+import { NETWORK_ZONE_FIXTURES } from '../features/network-zone/model/fixtures'
+import type { NetworkZoneViewModel } from '../features/network-zone/types/networkZone'
+import SubnetTable from '../features/subnet/components/SubnetTable'
+import SubnetTabToolbar from '../features/subnet/components/SubnetTabToolbar'
+import { SUBNET_FIXTURES } from '../features/subnet/model/fixtures'
+import { matchesSubnetSearch } from '../features/subnet/model/subnetSearch'
+import type { SubnetSearchColumn } from '../features/subnet/types/subnet'
+import ContentCard from '../shared/components/ContentCard'
+import EmptyTabContent from '../shared/components/EmptyTabContent'
+import KeyValueTable from '../shared/components/KeyValueTable'
 
 interface SubnetTabContentProps {
   zoneId: string
 }
 
-/** 서브넷 탭 — 툴바 검색 상태와 테이블을 묶는다(US5-5). */
+/** 서브넷 탭 — 서브넷 도메인은 features/subnet이 소유한다(006 이관, research R-01). */
 function SubnetTabContent({ zoneId }: SubnetTabContentProps) {
   const [searchColumn, setSearchColumn] = useState<SubnetSearchColumn>(null)
   const [searchKeyword, setSearchKeyword] = useState('')
@@ -29,7 +31,7 @@ function SubnetTabContent({ zoneId }: SubnetTabContentProps) {
 
   return (
     <div className="flex flex-col gap-4 pt-2">
-      <SubnetToolbar
+      <SubnetTabToolbar
         key={toolbarKey}
         onChangeSearchColumn={setSearchColumn}
         onSearch={setSearchKeyword}
@@ -42,7 +44,7 @@ function SubnetTabContent({ zoneId }: SubnetTabContentProps) {
       {/* 상세는 세로 스크롤 페이지라 flex 잔여 높이가 없다 — 가상 스크롤
           Table이 요구하는 확정 높이를 고정값으로 준다(Figma 1:48060 ≈ 344px + 여유). */}
       <div className="grid h-[400px]">
-        <SubnetTable subnets={subnets} searchKeyword={searchKeyword} />
+        <SubnetTable subnets={subnets} searchApplied={searchKeyword !== ''} />
       </div>
     </div>
   )
