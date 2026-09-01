@@ -3,6 +3,8 @@ import { createBrowserRouter } from 'react-router-dom'
 import { flattenLeafItems } from '../features/navigation/model/menuTree'
 import GpuDashboardPage from '../pages/GpuDashboardPage'
 import NetworkTopologyPage from '../pages/NetworkTopologyPage'
+import NetworkZoneDetailPage from '../pages/NetworkZoneDetailPage'
+import NetworkZonePage from '../pages/NetworkZonePage'
 import PlaceholderPage from '../pages/PlaceholderPage'
 import AppLayout from '../shared/components/layout/AppLayout'
 import type { AppRouteHandle } from '../shared/types/route'
@@ -24,6 +26,7 @@ import type { AppRouteHandle } from '../shared/types/route'
 const pageElements: Partial<Record<string, ReactElement>> = {
   '/dashboard/gpu': <GpuDashboardPage />,
   '/network/topology': <NetworkTopologyPage />,
+  '/network/zone': <NetworkZonePage />,
 }
 
 /**
@@ -33,6 +36,7 @@ const pageElements: Partial<Record<string, ReactElement>> = {
 const pageHandles: Partial<Record<string, AppRouteHandle>> = {
   '/dashboard/gpu': { breadcrumb: ['CMP', '대시보드', 'GPU 대시보드'], title: 'GPU 대시보드' },
   '/network/topology': { breadcrumb: ['CMP', '네트워크', '토폴로지 관리'], title: '토폴로지 관리' },
+  '/network/zone': { breadcrumb: ['CMP', '네트워크', '네트워크 구역'], title: '네트워크 구역' },
 }
 
 const leafRoutes = flattenLeafItems().map((item) => ({
@@ -49,6 +53,17 @@ export const router = createBrowserRouter([
     children: [
       { index: true, element: <PlaceholderPage /> },
       ...leafRoutes,
+      // 상세는 메뉴 리프가 아니어서 menuTree 파생 대상이 아니다 —
+      // 별도 1건만 추가한다(specs/005-network-zone/research.md R-9).
+      // LNB 활성은 useMenuActivation의 세그먼트 경계 prefix 매칭이 유지한다(R-11a).
+      {
+        path: 'network/zone/:zoneId',
+        element: <NetworkZoneDetailPage />,
+        handle: {
+          breadcrumb: ['CMP', '네트워크', '네트워크 구역', '상세'],
+          title: '네트워크 구역 상세',
+        } satisfies AppRouteHandle,
+      },
       { path: '*', element: <PlaceholderPage /> },
     ],
   },
