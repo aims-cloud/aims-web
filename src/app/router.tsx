@@ -1,6 +1,9 @@
 import type { ReactElement } from 'react'
 import { createBrowserRouter } from 'react-router-dom'
 import { flattenLeafItems } from '../features/navigation/model/menuTree'
+import AlarmPage from '../pages/AlarmPage'
+import AlarmPolicyDetailPage from '../pages/AlarmPolicyDetailPage'
+import AlarmPolicyWizardPage from '../pages/AlarmPolicyWizardPage'
 import GpuDashboardPage from '../pages/GpuDashboardPage'
 import IpAddressDetailPage from '../pages/IpAddressDetailPage'
 import IpAddressPage from '../pages/IpAddressPage'
@@ -35,6 +38,7 @@ const pageElements: Partial<Record<string, ReactElement>> = {
   '/network/subnet': <SubnetPage />,
   '/network/ip-address': <IpAddressPage />,
   '/observability/resource-explorer': <ResourceExplorerPage />,
+  '/observability/alarm': <AlarmPage />,
 }
 
 /**
@@ -51,6 +55,7 @@ const pageHandles: Partial<Record<string, AppRouteHandle>> = {
     breadcrumb: ['CMP', '관측', '자원 탐색기'],
     title: '자원 탐색기',
   },
+  '/observability/alarm': { breadcrumb: ['CMP', '관측', '알람'], title: '알람' },
 }
 
 const leafRoutes = flattenLeafItems().map((item) => ({
@@ -92,6 +97,40 @@ export const router = createBrowserRouter([
         handle: {
           breadcrumb: ['CMP', '네트워크', 'IP주소', '상세'],
           title: 'IP 주소 상세',
+        } satisfies AppRouteHandle,
+      },
+      // 알람 정책 상세·마법사는 별도 라우트(specs/010 Clarifications C, plan 라우트 설계).
+      // breadcrumb 문구는 Figma(10:35625·24:74640) + R-04 파생 규칙.
+      {
+        path: 'observability/alarm/policy/create',
+        element: <AlarmPolicyWizardPage mode="create" />,
+        handle: {
+          breadcrumb: ['CMP', '관측', '알람', '생성'],
+          title: '알람 정책 생성',
+        } satisfies AppRouteHandle,
+      },
+      {
+        path: 'observability/alarm/policy/:policyId',
+        element: <AlarmPolicyDetailPage />,
+        handle: {
+          breadcrumb: ['CMP', '관측', '알람'],
+          title: '알람 정책 상세',
+        } satisfies AppRouteHandle,
+      },
+      {
+        path: 'observability/alarm/policy/:policyId/edit',
+        element: <AlarmPolicyWizardPage mode="edit" />,
+        handle: {
+          breadcrumb: ['CMP', '관측', '알람', '편집'],
+          title: '알람 정책 편집',
+        } satisfies AppRouteHandle,
+      },
+      {
+        path: 'observability/alarm/policy/:policyId/clone',
+        element: <AlarmPolicyWizardPage mode="clone" />,
+        handle: {
+          breadcrumb: ['CMP', '관측', '알람', '복제'],
+          title: '알람 정책 복제',
         } satisfies AppRouteHandle,
       },
       { path: '*', element: <PlaceholderPage /> },

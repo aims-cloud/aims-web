@@ -51,6 +51,14 @@
   --color-status-warning: #f5ab00;
 
   /*
+   * 알람 화면 (specs/010-alarm-management, Figma 10:24012·24:74662)
+   * Primitive/light/orange/500 — 개인 수신자 칩 글자색. 조직 칩은 --color-brand 재사용.
+   * Primitive/light/blue/10 — 마법사 알람 종류 선택 카드 배경.
+   */
+  --color-chip-person: #f5670f;
+  --color-blue-10: #f5f9ff;
+
+  /*
    * Pretendard는 아직 프로젝트에 포함되지 않았다(tasks.md T006 보류).
    * 폰트 파일이 추가되기 전까지는 시스템 폰트로 대체된다.
    */
