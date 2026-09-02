@@ -7,6 +7,8 @@ import AlarmPolicyWizardPage from '../pages/AlarmPolicyWizardPage'
 import GpuDashboardPage from '../pages/GpuDashboardPage'
 import IpAddressDetailPage from '../pages/IpAddressDetailPage'
 import IpAddressPage from '../pages/IpAddressPage'
+import LogManagementDetailPage from '../pages/LogManagementDetailPage'
+import LogManagementPage from '../pages/LogManagementPage'
 import NetworkTopologyPage from '../pages/NetworkTopologyPage'
 import NetworkZoneDetailPage from '../pages/NetworkZoneDetailPage'
 import NetworkZonePage from '../pages/NetworkZonePage'
@@ -39,6 +41,7 @@ const pageElements: Partial<Record<string, ReactElement>> = {
   '/network/ip-address': <IpAddressPage />,
   '/observability/resource-explorer': <ResourceExplorerPage />,
   '/observability/alarm': <AlarmPage />,
+  '/observability/log': <LogManagementPage />,
 }
 
 /**
@@ -56,6 +59,7 @@ const pageHandles: Partial<Record<string, AppRouteHandle>> = {
     title: '자원 탐색기',
   },
   '/observability/alarm': { breadcrumb: ['CMP', '관측', '알람'], title: '알람' },
+  '/observability/log': { breadcrumb: ['CMP', '관측', '로그 관리'], title: '로그 관리' },
 }
 
 const leafRoutes = flattenLeafItems().map((item) => ({
@@ -97,6 +101,15 @@ export const router = createBrowserRouter([
         handle: {
           breadcrumb: ['CMP', '네트워크', 'IP주소', '상세'],
           title: 'IP 주소 상세',
+        } satisfies AppRouteHandle,
+      },
+      // 로그 관리 상세 (specs/011 — breadcrumb는 Figma 10:40760 그대로).
+      {
+        path: 'observability/log/:logId',
+        element: <LogManagementDetailPage />,
+        handle: {
+          breadcrumb: ['CMP', '관측', '로그 관리', '로그 관리 상세'],
+          title: '로그 관리 상세',
         } satisfies AppRouteHandle,
       },
       // 알람 정책 상세·마법사는 별도 라우트(specs/010 Clarifications C, plan 라우트 설계).

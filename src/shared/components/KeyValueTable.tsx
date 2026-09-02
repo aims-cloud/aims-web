@@ -8,6 +8,12 @@ export interface KeyValueItem {
 interface KeyValueTableProps {
   /** 표시 순서대로 나열하면 한 행에 좌/우 2쌍씩 배치된다. */
   items: KeyValueItem[]
+  /**
+   * 홀수 개수의 마지막 단일 쌍이 행 전체 폭을 차지한다(Figma 테이블_좌우 —
+   * 011 로그 관리 10:37545의 설명 행). 기본 false: 기존 화면(009 등)의
+   * 절반 폭 필러 렌더를 보존한다(011 research R-4).
+   */
+  fullWidthLastRow?: boolean
 }
 
 /**
@@ -15,7 +21,7 @@ interface KeyValueTableProps {
  * innogrid-ui에 대응 컴포넌트가 없어 직접 구현한다
  * (research.md R-8 — MCP 46종·설치본 export 전수 대조로 부재 확인).
  */
-export default function KeyValueTable({ items }: KeyValueTableProps) {
+export default function KeyValueTable({ items, fullWidthLastRow = false }: KeyValueTableProps) {
   const rows: KeyValueItem[][] = []
   for (let i = 0; i < items.length; i += 2) {
     rows.push(items.slice(i, i + 2))
@@ -35,7 +41,7 @@ export default function KeyValueTable({ items }: KeyValueTableProps) {
               </div>
             </div>
           ))}
-          {pairs.length === 1 && <div className="min-w-0 flex-1" />}
+          {pairs.length === 1 && !fullWidthLastRow && <div className="min-w-0 flex-1" />}
         </div>
       ))}
     </div>
