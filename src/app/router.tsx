@@ -8,6 +8,7 @@ import NetworkTopologyPage from '../pages/NetworkTopologyPage'
 import NetworkZoneDetailPage from '../pages/NetworkZoneDetailPage'
 import NetworkZonePage from '../pages/NetworkZonePage'
 import PlaceholderPage from '../pages/PlaceholderPage'
+import ResourceExplorerPage from '../pages/ResourceExplorerPage'
 import SubnetDetailPage from '../pages/SubnetDetailPage'
 import SubnetPage from '../pages/SubnetPage'
 import AppLayout from '../shared/components/layout/AppLayout'
@@ -33,6 +34,7 @@ const pageElements: Partial<Record<string, ReactElement>> = {
   '/network/zone': <NetworkZonePage />,
   '/network/subnet': <SubnetPage />,
   '/network/ip-address': <IpAddressPage />,
+  '/observability/resource-explorer': <ResourceExplorerPage />,
 }
 
 /**
@@ -45,6 +47,10 @@ const pageHandles: Partial<Record<string, AppRouteHandle>> = {
   '/network/zone': { breadcrumb: ['CMP', '네트워크', '네트워크 구역'], title: '네트워크 구역' },
   '/network/subnet': { breadcrumb: ['CMP', '네트워크', '서브넷'], title: '서브넷' },
   '/network/ip-address': { breadcrumb: ['CMP', '네트워크', 'IP주소'], title: 'IP주소' },
+  '/observability/resource-explorer': {
+    breadcrumb: ['CMP', '관측', '자원 탐색기'],
+    title: '자원 탐색기',
+  },
 }
 
 const leafRoutes = flattenLeafItems().map((item) => ({
