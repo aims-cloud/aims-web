@@ -57,6 +57,8 @@
    */
   --color-chip-person: #f5670f;
   --color-blue-10: #f5f9ff;
+  /* 통합 보고서 문서 제목 (specs/012 — Figma Primitive/light/blue/500) */
+  --color-blue-500: #0066ff;
 
   /*
    * Pretendard는 아직 프로젝트에 포함되지 않았다(tasks.md T006 보류).

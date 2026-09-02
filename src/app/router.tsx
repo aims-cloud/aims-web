@@ -5,6 +5,8 @@ import AlarmPage from '../pages/AlarmPage'
 import AlarmPolicyDetailPage from '../pages/AlarmPolicyDetailPage'
 import AlarmPolicyWizardPage from '../pages/AlarmPolicyWizardPage'
 import GpuDashboardPage from '../pages/GpuDashboardPage'
+import IntegratedReportFormPage from '../pages/IntegratedReportFormPage'
+import IntegratedReportPage from '../pages/IntegratedReportPage'
 import IpAddressDetailPage from '../pages/IpAddressDetailPage'
 import IpAddressPage from '../pages/IpAddressPage'
 import LogManagementDetailPage from '../pages/LogManagementDetailPage'
@@ -42,6 +44,7 @@ const pageElements: Partial<Record<string, ReactElement>> = {
   '/observability/resource-explorer': <ResourceExplorerPage />,
   '/observability/alarm': <AlarmPage />,
   '/observability/log': <LogManagementPage />,
+  '/report/integrated': <IntegratedReportPage />,
 }
 
 /**
@@ -60,6 +63,7 @@ const pageHandles: Partial<Record<string, AppRouteHandle>> = {
   },
   '/observability/alarm': { breadcrumb: ['CMP', '관측', '알람'], title: '알람' },
   '/observability/log': { breadcrumb: ['CMP', '관측', '로그 관리'], title: '로그 관리' },
+  '/report/integrated': { breadcrumb: ['CMP', '보고서', '통합 보고서'], title: '통합 보고서' },
 }
 
 const leafRoutes = flattenLeafItems().map((item) => ({
@@ -144,6 +148,32 @@ export const router = createBrowserRouter([
         handle: {
           breadcrumb: ['CMP', '관측', '알람', '복제'],
           title: '알람 정책 복제',
+        } satisfies AppRouteHandle,
+      },
+      // 통합 보고서 (specs/012 contracts C-3). 생성 라우트는 :reportId보다 먼저 선언한다.
+      // 상세는 목록 페이지 재사용(마스터-디테일 — Clarifications), breadcrumb는 목록과 동일.
+      {
+        path: 'report/integrated/new',
+        element: <IntegratedReportFormPage mode="create" />,
+        handle: {
+          breadcrumb: ['CMP', '보고서', '통합 보고서', '통합 보고서 생성'],
+          title: '통합 보고서 생성',
+        } satisfies AppRouteHandle,
+      },
+      {
+        path: 'report/integrated/:reportId',
+        element: <IntegratedReportPage />,
+        handle: {
+          breadcrumb: ['CMP', '보고서', '통합 보고서'],
+          title: '통합 보고서',
+        } satisfies AppRouteHandle,
+      },
+      {
+        path: 'report/integrated/:reportId/edit',
+        element: <IntegratedReportFormPage mode="edit" />,
+        handle: {
+          breadcrumb: ['CMP', '보고서', '통합 보고서', '통합 보고서 수정'],
+          title: '통합 보고서 수정',
         } satisfies AppRouteHandle,
       },
       { path: '*', element: <PlaceholderPage /> },
