@@ -56,11 +56,13 @@ export default function PricePolicyPage() {
     }
   }, [selectedId, selectedPolicy, setRowSelection])
 
-  // 같은 Row 재클릭은 선택 유지(FR-006) — Table의 토글 해제(빈 선택)를 무시한다.
-  // 명시적 해제(검색 제외·삭제·새로고침)는 setRowSelection을 직접 호출한다(013 선례).
+  // 같은 Row 재클릭은 선택 유지(FR-006). 설치본 Table은 다른 Row 클릭 시
+  // 객체 {}로 먼저 해제한 뒤 함수 updater로 새 선택을 넣는다(015 dist 검증) —
+  // 객체 전달은 그대로 적용하고, 함수 updater가 만든 빈 선택(재클릭 토글 해제)만 무시한다.
   const setRowSelectionKeepingCurrent: typeof setRowSelection = (updater) => {
     setRowSelection((prev: RowSelection) => {
-      const next = typeof updater === 'function' ? updater(prev) : updater
+      if (typeof updater !== 'function') return updater
+      const next = updater(prev)
       const hasSelection = Object.values(next).some(Boolean)
       return hasSelection ? next : prev
     })
