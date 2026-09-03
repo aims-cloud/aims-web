@@ -4,6 +4,9 @@ import { flattenLeafItems } from '../features/navigation/model/menuTree'
 import AlarmPage from '../pages/AlarmPage'
 import AlarmPolicyDetailPage from '../pages/AlarmPolicyDetailPage'
 import AlarmPolicyWizardPage from '../pages/AlarmPolicyWizardPage'
+import BillingChargeDetailPage from '../pages/BillingChargeDetailPage'
+import BillingChargePage from '../pages/BillingChargePage'
+import BillingInvoicePage from '../pages/BillingInvoicePage'
 import GpuDashboardPage from '../pages/GpuDashboardPage'
 import IntegratedReportFormPage from '../pages/IntegratedReportFormPage'
 import IntegratedReportPage from '../pages/IntegratedReportPage'
@@ -50,6 +53,7 @@ const pageElements: Partial<Record<string, ReactElement>> = {
   '/report/integrated': <IntegratedReportPage />,
   '/report/resource-usage': <ResourceUsagePage />,
   '/billing/price-policy': <PricePolicyPage />,
+  '/billing/charge': <BillingChargePage />,
 }
 
 /**
@@ -74,6 +78,7 @@ const pageHandles: Partial<Record<string, AppRouteHandle>> = {
     title: '리소스 사용률',
   },
   '/billing/price-policy': { breadcrumb: ['CMP', '미터링/빌링', '가격 정책'], title: '가격 정책' },
+  '/billing/charge': { breadcrumb: ['CMP', '미터링/빌링', '청구 금액'], title: '청구 금액' },
 }
 
 const leafRoutes = flattenLeafItems().map((item) => ({
@@ -193,6 +198,23 @@ export const router = createBrowserRouter([
         handle: {
           breadcrumb: ['CMP', '미터링/빌링', '가격 정책', '가격 정책 상세'],
           title: '가격 정책 상세',
+        } satisfies AppRouteHandle,
+      },
+      // 청구 금액 상세·청구서 (specs/015 contracts C-8 — breadcrumb는 Figma 26:79216·10:111216).
+      {
+        path: 'billing/charge/:chargeId',
+        element: <BillingChargeDetailPage />,
+        handle: {
+          breadcrumb: ['CMP', '미터링/빌링', '청구 금액', '상세'],
+          title: '청구 금액 상세',
+        } satisfies AppRouteHandle,
+      },
+      {
+        path: 'billing/charge/:chargeId/invoice',
+        element: <BillingInvoicePage />,
+        handle: {
+          breadcrumb: ['CMP', '미터링/빌링', '청구 금액', '청구서'],
+          title: '청구서',
         } satisfies AppRouteHandle,
       },
       { path: '*', element: <PlaceholderPage /> },
