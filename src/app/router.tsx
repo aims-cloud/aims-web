@@ -15,6 +15,8 @@ import NetworkTopologyPage from '../pages/NetworkTopologyPage'
 import NetworkZoneDetailPage from '../pages/NetworkZoneDetailPage'
 import NetworkZonePage from '../pages/NetworkZonePage'
 import PlaceholderPage from '../pages/PlaceholderPage'
+import PricePolicyDetailPage from '../pages/PricePolicyDetailPage'
+import PricePolicyPage from '../pages/PricePolicyPage'
 import ResourceExplorerPage from '../pages/ResourceExplorerPage'
 import ResourceUsagePage from '../pages/ResourceUsagePage'
 import SubnetDetailPage from '../pages/SubnetDetailPage'
@@ -47,6 +49,7 @@ const pageElements: Partial<Record<string, ReactElement>> = {
   '/observability/log': <LogManagementPage />,
   '/report/integrated': <IntegratedReportPage />,
   '/report/resource-usage': <ResourceUsagePage />,
+  '/billing/price-policy': <PricePolicyPage />,
 }
 
 /**
@@ -70,6 +73,7 @@ const pageHandles: Partial<Record<string, AppRouteHandle>> = {
     breadcrumb: ['CMP', '보고서', '리소스 사용률'],
     title: '리소스 사용률',
   },
+  '/billing/price-policy': { breadcrumb: ['CMP', '미터링/빌링', '가격 정책'], title: '가격 정책' },
 }
 
 const leafRoutes = flattenLeafItems().map((item) => ({
@@ -180,6 +184,15 @@ export const router = createBrowserRouter([
         handle: {
           breadcrumb: ['CMP', '보고서', '통합 보고서', '통합 보고서 수정'],
           title: '통합 보고서 수정',
+        } satisfies AppRouteHandle,
+      },
+      // 가격 정책 상세 (specs/014 contracts C-7 — breadcrumb는 Figma 10:107057 그대로).
+      {
+        path: 'billing/price-policy/:policyId',
+        element: <PricePolicyDetailPage />,
+        handle: {
+          breadcrumb: ['CMP', '미터링/빌링', '가격 정책', '가격 정책 상세'],
+          title: '가격 정책 상세',
         } satisfies AppRouteHandle,
       },
       { path: '*', element: <PlaceholderPage /> },
