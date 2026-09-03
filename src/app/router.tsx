@@ -24,6 +24,8 @@ import ResourceExplorerPage from '../pages/ResourceExplorerPage'
 import ResourceUsagePage from '../pages/ResourceUsagePage'
 import SubnetDetailPage from '../pages/SubnetDetailPage'
 import SubnetPage from '../pages/SubnetPage'
+import UsageAmountDetailPage from '../pages/UsageAmountDetailPage'
+import UsageAmountPage from '../pages/UsageAmountPage'
 import AppLayout from '../shared/components/layout/AppLayout'
 import type { AppRouteHandle } from '../shared/types/route'
 
@@ -54,6 +56,7 @@ const pageElements: Partial<Record<string, ReactElement>> = {
   '/report/resource-usage': <ResourceUsagePage />,
   '/billing/price-policy': <PricePolicyPage />,
   '/billing/charge': <BillingChargePage />,
+  '/billing/usage-amount': <UsageAmountPage />,
 }
 
 /**
@@ -79,6 +82,10 @@ const pageHandles: Partial<Record<string, AppRouteHandle>> = {
   },
   '/billing/price-policy': { breadcrumb: ['CMP', '미터링/빌링', '가격 정책'], title: '가격 정책' },
   '/billing/charge': { breadcrumb: ['CMP', '미터링/빌링', '청구 금액'], title: '청구 금액' },
+  '/billing/usage-amount': {
+    breadcrumb: ['CMP', '미터링/빌링', '이용 금액 현황'],
+    title: '이용 금액 현황',
+  },
 }
 
 const leafRoutes = flattenLeafItems().map((item) => ({
@@ -215,6 +222,15 @@ export const router = createBrowserRouter([
         handle: {
           breadcrumb: ['CMP', '미터링/빌링', '청구 금액', '청구서'],
           title: '청구서',
+        } satisfies AppRouteHandle,
+      },
+      // 이용 금액 현황 상세 (specs/016 contracts C-6 — breadcrumb는 Figma 10:114109).
+      {
+        path: 'billing/usage-amount/:scopeId',
+        element: <UsageAmountDetailPage />,
+        handle: {
+          breadcrumb: ['CMP', '미터링/빌링', '이용 금액 현황', '상세'],
+          title: '이용 금액 현황 상세',
         } satisfies AppRouteHandle,
       },
       { path: '*', element: <PlaceholderPage /> },
