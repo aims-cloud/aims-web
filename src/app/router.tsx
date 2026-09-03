@@ -22,6 +22,9 @@ import PricePolicyDetailPage from '../pages/PricePolicyDetailPage'
 import PricePolicyPage from '../pages/PricePolicyPage'
 import ResourceExplorerPage from '../pages/ResourceExplorerPage'
 import ResourceUsagePage from '../pages/ResourceUsagePage'
+import SchedulerDetailPage from '../pages/SchedulerDetailPage'
+import SchedulerFormPage from '../pages/SchedulerFormPage'
+import SchedulerPage from '../pages/SchedulerPage'
 import SubnetDetailPage from '../pages/SubnetDetailPage'
 import SubnetPage from '../pages/SubnetPage'
 import UsageAmountDetailPage from '../pages/UsageAmountDetailPage'
@@ -57,6 +60,7 @@ const pageElements: Partial<Record<string, ReactElement>> = {
   '/billing/price-policy': <PricePolicyPage />,
   '/billing/charge': <BillingChargePage />,
   '/billing/usage-amount': <UsageAmountPage />,
+  '/diagnostics/scheduler': <SchedulerPage />,
 }
 
 /**
@@ -85,6 +89,10 @@ const pageHandles: Partial<Record<string, AppRouteHandle>> = {
   '/billing/usage-amount': {
     breadcrumb: ['CMP', '미터링/빌링', '이용 금액 현황'],
     title: '이용 금액 현황',
+  },
+  '/diagnostics/scheduler': {
+    breadcrumb: ['CMP', '지능형 예측 진단', '스케줄러'],
+    title: '스케줄러',
   },
 }
 
@@ -231,6 +239,32 @@ export const router = createBrowserRouter([
         handle: {
           breadcrumb: ['CMP', '미터링/빌링', '이용 금액 현황', '상세'],
           title: '이용 금액 현황 상세',
+        } satisfies AppRouteHandle,
+      },
+      // 스케줄러 생성·상세·편집 (specs/017 ui-contract §1 — breadcrumb는 Figma
+      // 10:118351·10:119383, 편집은 010/012 파생 규칙). 생성 라우트는 :schedulerId보다 먼저 선언한다.
+      {
+        path: 'diagnostics/scheduler/create',
+        element: <SchedulerFormPage mode="create" />,
+        handle: {
+          breadcrumb: ['CMP', '지능형 예측 진단', '스케줄러', '생성'],
+          title: '스케줄러 생성',
+        } satisfies AppRouteHandle,
+      },
+      {
+        path: 'diagnostics/scheduler/:schedulerId',
+        element: <SchedulerDetailPage />,
+        handle: {
+          breadcrumb: ['CMP', '지능형 예측 진단', '스케줄러', '상세'],
+          title: '스케줄러 상세',
+        } satisfies AppRouteHandle,
+      },
+      {
+        path: 'diagnostics/scheduler/:schedulerId/edit',
+        element: <SchedulerFormPage mode="edit" />,
+        handle: {
+          breadcrumb: ['CMP', '지능형 예측 진단', '스케줄러', '편집'],
+          title: '스케줄러 편집',
         } satisfies AppRouteHandle,
       },
       { path: '*', element: <PlaceholderPage /> },
