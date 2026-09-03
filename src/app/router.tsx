@@ -16,6 +16,7 @@ import NetworkZoneDetailPage from '../pages/NetworkZoneDetailPage'
 import NetworkZonePage from '../pages/NetworkZonePage'
 import PlaceholderPage from '../pages/PlaceholderPage'
 import ResourceExplorerPage from '../pages/ResourceExplorerPage'
+import ResourceUsagePage from '../pages/ResourceUsagePage'
 import SubnetDetailPage from '../pages/SubnetDetailPage'
 import SubnetPage from '../pages/SubnetPage'
 import AppLayout from '../shared/components/layout/AppLayout'
@@ -45,6 +46,7 @@ const pageElements: Partial<Record<string, ReactElement>> = {
   '/observability/alarm': <AlarmPage />,
   '/observability/log': <LogManagementPage />,
   '/report/integrated': <IntegratedReportPage />,
+  '/report/resource-usage': <ResourceUsagePage />,
 }
 
 /**
@@ -64,6 +66,10 @@ const pageHandles: Partial<Record<string, AppRouteHandle>> = {
   '/observability/alarm': { breadcrumb: ['CMP', '관측', '알람'], title: '알람' },
   '/observability/log': { breadcrumb: ['CMP', '관측', '로그 관리'], title: '로그 관리' },
   '/report/integrated': { breadcrumb: ['CMP', '보고서', '통합 보고서'], title: '통합 보고서' },
+  '/report/resource-usage': {
+    breadcrumb: ['CMP', '보고서', '리소스 사용률'],
+    title: '리소스 사용률',
+  },
 }
 
 const leafRoutes = flattenLeafItems().map((item) => ({
