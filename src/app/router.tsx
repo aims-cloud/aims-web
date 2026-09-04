@@ -20,6 +20,7 @@ import NetworkZonePage from '../pages/NetworkZonePage'
 import PlaceholderPage from '../pages/PlaceholderPage'
 import PricePolicyDetailPage from '../pages/PricePolicyDetailPage'
 import PricePolicyPage from '../pages/PricePolicyPage'
+import RackLayoutPage from '../pages/RackLayoutPage'
 import ResourceExplorerPage from '../pages/ResourceExplorerPage'
 import ResourceOptimizationPage from '../pages/ResourceOptimizationPage'
 import ResourceUsagePage from '../pages/ResourceUsagePage'
@@ -63,6 +64,7 @@ const pageElements: Partial<Record<string, ReactElement>> = {
   '/billing/usage-amount': <UsageAmountPage />,
   '/diagnostics/scheduler': <SchedulerPage />,
   '/diagnostics/resource-optimization': <ResourceOptimizationPage />,
+  '/asset/rack-layout': <RackLayoutPage />,
 }
 
 /**
@@ -100,6 +102,7 @@ const pageHandles: Partial<Record<string, AppRouteHandle>> = {
     breadcrumb: ['CMP', '지능형 예측 진단', '자원 최적화 진단'],
     title: '자원 최적화 진단',
   },
+  '/asset/rack-layout': { breadcrumb: ['CMP', '자산 관리', '랙실장도'], title: '랙실장도' },
 }
 
 const leafRoutes = flattenLeafItems().map((item) => ({
