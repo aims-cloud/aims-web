@@ -17,6 +17,7 @@ import LogManagementPage from '../pages/LogManagementPage'
 import NetworkTopologyPage from '../pages/NetworkTopologyPage'
 import NetworkZoneDetailPage from '../pages/NetworkZoneDetailPage'
 import NetworkZonePage from '../pages/NetworkZonePage'
+import PhysicalAssetPage from '../pages/PhysicalAssetPage'
 import PlaceholderPage from '../pages/PlaceholderPage'
 import PricePolicyDetailPage from '../pages/PricePolicyDetailPage'
 import PricePolicyPage from '../pages/PricePolicyPage'
@@ -65,6 +66,7 @@ const pageElements: Partial<Record<string, ReactElement>> = {
   '/diagnostics/scheduler': <SchedulerPage />,
   '/diagnostics/resource-optimization': <ResourceOptimizationPage />,
   '/asset/rack-layout': <RackLayoutPage />,
+  '/asset/physical': <PhysicalAssetPage />,
 }
 
 /**
@@ -103,6 +105,7 @@ const pageHandles: Partial<Record<string, AppRouteHandle>> = {
     title: '자원 최적화 진단',
   },
   '/asset/rack-layout': { breadcrumb: ['CMP', '자산 관리', '랙실장도'], title: '랙실장도' },
+  '/asset/physical': { breadcrumb: ['CMP', '자산 관리', '물리 자산'], title: '물리 자산' },
 }
 
 const leafRoutes = flattenLeafItems().map((item) => ({
