@@ -21,6 +21,7 @@ import PlaceholderPage from '../pages/PlaceholderPage'
 import PricePolicyDetailPage from '../pages/PricePolicyDetailPage'
 import PricePolicyPage from '../pages/PricePolicyPage'
 import ResourceExplorerPage from '../pages/ResourceExplorerPage'
+import ResourceOptimizationPage from '../pages/ResourceOptimizationPage'
 import ResourceUsagePage from '../pages/ResourceUsagePage'
 import SchedulerDetailPage from '../pages/SchedulerDetailPage'
 import SchedulerFormPage from '../pages/SchedulerFormPage'
@@ -61,6 +62,7 @@ const pageElements: Partial<Record<string, ReactElement>> = {
   '/billing/charge': <BillingChargePage />,
   '/billing/usage-amount': <UsageAmountPage />,
   '/diagnostics/scheduler': <SchedulerPage />,
+  '/diagnostics/resource-optimization': <ResourceOptimizationPage />,
 }
 
 /**
@@ -93,6 +95,10 @@ const pageHandles: Partial<Record<string, AppRouteHandle>> = {
   '/diagnostics/scheduler': {
     breadcrumb: ['CMP', '지능형 예측 진단', '스케줄러'],
     title: '스케줄러',
+  },
+  '/diagnostics/resource-optimization': {
+    breadcrumb: ['CMP', '지능형 예측 진단', '자원 최적화 진단'],
+    title: '자원 최적화 진단',
   },
 }
 
