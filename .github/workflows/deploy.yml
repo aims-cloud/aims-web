@@ -1,0 +1,70 @@
+name: Deploy to OpenStack
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-main
+  cancel-in-progress: true
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    environment: production
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Build
+        run: npm run build
+
+      - name: Package build output
+        run: tar -czf dist.tar.gz -C dist .
+
+      - name: Setup SSH
+        env:
+          SSH_HOST: ${{ secrets.DEPLOY_HOST }}
+          SSH_PORT: ${{ secrets.DEPLOY_PORT || '22' }}
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq sshpass
+          mkdir -p ~/.ssh
+          ssh-keyscan -p "$SSH_PORT" -H "$SSH_HOST" >> ~/.ssh/known_hosts
+
+      - name: Upload and deploy
+        env:
+          SSH_HOST: ${{ secrets.DEPLOY_HOST }}
+          SSH_USER: ${{ secrets.DEPLOY_USER }}
+          SSHPASS: ${{ secrets.DEPLOY_PASSWORD }}
+          SSH_PORT: ${{ secrets.DEPLOY_PORT || '22' }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+        run: |
+          set -euo pipefail
+          SSH="sshpass -e ssh -o PreferredAuthentications=password -o PubkeyAuthentication=no -p $SSH_PORT $SSH_USER@$SSH_HOST"
+          SCP="sshpass -e scp -o PreferredAuthentications=password -o PubkeyAuthentication=no -P $SSH_PORT"
+          RELEASE="$DEPLOY_PATH/releases/$(date +%Y%m%d%H%M%S)-${GITHUB_SHA::7}"
+
+          $SSH "mkdir -p '$RELEASE'"
+          $SCP dist.tar.gz "$SSH_USER@$SSH_HOST:$RELEASE/"
+          $SSH "set -e
+            cd '$RELEASE'
+            tar -xzf dist.tar.gz && rm dist.tar.gz
+            ln -sfn '$RELEASE' '$DEPLOY_PATH/current.tmp'
+            mv -Tf '$DEPLOY_PATH/current.tmp' '$DEPLOY_PATH/current'
+            # 최근 5개 릴리스만 유지
+            ls -1dt '$DEPLOY_PATH'/releases/* | tail -n +6 | xargs -r rm -rf
+            sudo systemctl reload nginx || sudo nginx -s reload"
