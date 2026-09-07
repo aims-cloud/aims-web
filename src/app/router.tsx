@@ -33,6 +33,9 @@ import SubnetPage from '../pages/SubnetPage'
 import UsageAmountDetailPage from '../pages/UsageAmountDetailPage'
 import UsageAmountPage from '../pages/UsageAmountPage'
 import VirtualAssetPage from '../pages/VirtualAssetPage'
+import VirtualServerGroupDetailPage from '../pages/VirtualServerGroupDetailPage'
+import VirtualServerGroupPage from '../pages/VirtualServerGroupPage'
+import VirtualServerNetworkMapPage from '../pages/VirtualServerNetworkMapPage'
 import AppLayout from '../shared/components/layout/AppLayout'
 import type { AppRouteHandle } from '../shared/types/route'
 
@@ -69,6 +72,7 @@ const pageElements: Partial<Record<string, ReactElement>> = {
   '/asset/rack-layout': <RackLayoutPage />,
   '/asset/physical': <PhysicalAssetPage />,
   '/asset/virtual': <VirtualAssetPage />,
+  '/topology/virtual-server-group': <VirtualServerGroupPage />,
 }
 
 /**
@@ -109,6 +113,10 @@ const pageHandles: Partial<Record<string, AppRouteHandle>> = {
   '/asset/rack-layout': { breadcrumb: ['CMP', '자산 관리', '랙실장도'], title: '랙실장도' },
   '/asset/physical': { breadcrumb: ['CMP', '자산 관리', '물리 자산'], title: '물리 자산' },
   '/asset/virtual': { breadcrumb: ['CMP', '자산 관리', '가상화 자산'], title: '가상화 자산' },
+  '/topology/virtual-server-group': {
+    breadcrumb: ['CMP', '토폴로지', '가상서버 그룹'],
+    title: '가상서버 그룹',
+  },
 }
 
 const leafRoutes = flattenLeafItems().map((item) => ({
@@ -128,6 +136,24 @@ export const router = createBrowserRouter([
       // 상세는 메뉴 리프가 아니어서 menuTree 파생 대상이 아니다 —
       // 별도 1건만 추가한다(specs/005-network-zone/research.md R-9).
       // LNB 활성은 useMenuActivation의 세그먼트 경계 prefix 매칭이 유지한다(R-11a).
+      // 가상서버 그룹 상세·네트워크 맵 (specs/022 contracts/ui-contract.md §1).
+      // LNB 활성은 prefix 매칭으로 '가상서버 그룹' 리프가 유지된다.
+      {
+        path: 'topology/virtual-server-group/:groupId',
+        element: <VirtualServerGroupDetailPage />,
+        handle: {
+          breadcrumb: ['CMP', '토폴로지', '가상서버 그룹', '상세'],
+          title: '가상서버 그룹 상세',
+        } satisfies AppRouteHandle,
+      },
+      {
+        path: 'topology/virtual-server-group/:groupId/network-map',
+        element: <VirtualServerNetworkMapPage />,
+        handle: {
+          breadcrumb: ['CMP', '토폴로지', '가상서버 그룹', '가상서버 네트워크 맵'],
+          title: '가상서버 네트워크 맵',
+        } satisfies AppRouteHandle,
+      },
       {
         path: 'network/zone/:zoneId',
         element: <NetworkZoneDetailPage />,
