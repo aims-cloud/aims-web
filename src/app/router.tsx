@@ -32,6 +32,7 @@ import SubnetDetailPage from '../pages/SubnetDetailPage'
 import SubnetPage from '../pages/SubnetPage'
 import UsageAmountDetailPage from '../pages/UsageAmountDetailPage'
 import UsageAmountPage from '../pages/UsageAmountPage'
+import VirtualAssetPage from '../pages/VirtualAssetPage'
 import AppLayout from '../shared/components/layout/AppLayout'
 import type { AppRouteHandle } from '../shared/types/route'
 
@@ -67,6 +68,7 @@ const pageElements: Partial<Record<string, ReactElement>> = {
   '/diagnostics/resource-optimization': <ResourceOptimizationPage />,
   '/asset/rack-layout': <RackLayoutPage />,
   '/asset/physical': <PhysicalAssetPage />,
+  '/asset/virtual': <VirtualAssetPage />,
 }
 
 /**
@@ -106,6 +108,7 @@ const pageHandles: Partial<Record<string, AppRouteHandle>> = {
   },
   '/asset/rack-layout': { breadcrumb: ['CMP', '자산 관리', '랙실장도'], title: '랙실장도' },
   '/asset/physical': { breadcrumb: ['CMP', '자산 관리', '물리 자산'], title: '물리 자산' },
+  '/asset/virtual': { breadcrumb: ['CMP', '자산 관리', '가상화 자산'], title: '가상화 자산' },
 }
 
 const leafRoutes = flattenLeafItems().map((item) => ({
