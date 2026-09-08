@@ -130,3 +130,94 @@ Figma 발생 이력의 표본 행은 "미확인" secondary 버튼만 노출. "�
 - **Tailwind 4 + Vite: 서버 기동 후 새로 생성된 파일의 유틸리티 클래스가 스캔되지 않는 경우 발생** — 기존 파일 편집분은 HMR 반영되지만 신규 파일의 새 클래스(w-[560px]·bg-blue-10 등)는 dev 서버 재시작으로 해결. 구현 중 위저드 화면에서 실증.
 - **shared/components/KeyValueTable은 재사용하지 않고 alarm 지역 변형을 뒀다** — 공용본은 라벨 160px 고정·홀수 항목 시 마지막 셀 절반 폭인데, 이번 화면은 Modal 120px 라벨과 단일 쌍 전체 폭 행(확인 내용·설명)이 필요했다. 공용본 옵션 확장은 005~007 화면 회귀 위험이 있어 feature 지역 변형으로 결정(공통화 기준 규칙 — API 복잡화 시 중복 허용).
 - **가상 스크롤 Table 높이**: Modal·패널 내 소형 테이블은 `style={{height: 42*(행+1)+2}}` 런타임 계산 래퍼로 처리(008 h-[604px] 선례의 동적 변형).
+
+---
+
+# Phase 2 Research: API 연동 조사·판단 근거 (2026-09-08)
+
+조사 범위: Figma 280-75600 재확인, Swagger MCP·`/v3/api-docs`(알람 13 endpoint + 옵션·trend API), 023 공통 Client·인증 실제 구현, 현재 `src/features/alarm` 구현. 서비스 계정으로 **읽기 호출만** 수행(정책 변경·확인·발송 없음), 값·토큰 미기록. 산출물: contracts/api-contract.md, api-ui-differences.md, spec.md FR-028~044.
+
+## R-08. Figma 280-75600 vs Phase 1
+
+- Decision: UI 변경 없음. Section 1 하위 프레임이 Phase 1 R-01이 조사한 노드(10:22537·10:24847의 7 Modal·10:31004·10:33320·10:35625·24:74640/74566/74178/74245/74311/74463)와 동일 ID.
+
+## R-09. 공통 Client·인증 실제 구현 확인 (명세 존재 ≠ 구현 완료 원칙)
+
+- 확인: `src/shared/api/index.ts` — `apiClient.get/post/put/patch/delete<T>`(envelope data 반환, 비-2xx·success=false → `ApiError`), `getRaw/postRaw`, signal 전달, Bearer 자동 주입, 401/403 갱신·재시도. `src/features/auth/hooks/useAuth.ts`. lint·build 통과 커밋(a27cbe3·e41609a).
+- Decision: 010은 `features/alarm/api/*.ts`에서 `apiClient`만 import. 중복 Client·인증 없음(DIFF-029). 011과 동일 패턴(`api/` DTO·mapper·queries).
+
+## R-10. 사용 API 식별
+
+- 태그 `관측 > 알람 (발생 이력)`(getHistories·getDeliveries·getMessageDetail·getAcknowledgement·acknowledge)과 `(정책)`(getPolicies·getPolicy_1·createPolicy_1·updatePolicy_1·deletePolicies·duplicatePolicy·getPolicyResources·getPolicyRecipients·getRecipientCandidates·getMetricCatalog). description이 화면 요소(확장 서브테이블·모달·위저드 단계·하단 탭)를 명시.
+- 배제: 태그 `알람`(`/alarms/rules*`, `/alarms/history`, `/history/{id}/status`) — 파라미터(mdcId·status)·응답(`ApiResponseObject`)이 화면과 무관한 다른 세대. `resourceId` 필터는 자원 탐색기용.
+
+## R-11. 실측 결과와 차단
+
+- 알람 13 endpoint 중 GET 10종 전부 **403 빈 body**(유효 ADMIN 토큰). 같은 토큰으로 `root/roles`·`deploy-zones`·legacy `alarms/history`·`/users`는 200 → 컨트롤러 권한 설정 문제(011 감사 로그와 동일). 응답 표본·정렬 필드·from/to 포맷·오류 형태 실측 불가 → 스키마 기준 기록, 임시 처리는 011 결정 준용(오늘~오늘, 기본 정렬 필드만, `YYYY-MM-DD` 임시).
+
+## R-12. 판단 원칙과 주요 판단 (api-ui-differences 상세)
+
+- 필드명·enum·포맷 차이 → mapper(DIFF-002·006·008·014·016·019·021·024).
+- 데이터 구조 차이(내장 배열 → 별도 endpoint) → 지연 조회 query + 로딩/오류 상태(DIFF-007·011·015·017).
+- API 미지원 → 비활성·표시 유지 + 이유(검색대상 Select DIFF-004, Excel DIFF-012, 미리보기 5분 옵션 DIFF-022).
+- 화면 흐름 유지 우선: 복제는 `duplicate`(즉시 생성) 대신 프리필 마법사+생성(DIFF-026); 삭제는 1건 유지(DIFF-027); 목록 알림 방식 컬럼은 목록 API에 없어 상세 KV로 이동(DIFF-013 — 컬럼에 "-" 채우지 않음).
+- 기간 프리셋: Phase 1 월 prefix 옵션은 Figma 미정의 fixture였음 → 오늘/최근 7일/최근 30일/직접 선택으로 재정의해 from/to 한 쌍으로 직렬화(DIFF-003).
+
+## R-13. 미확정(계약 모순·의미 불명 — 백엔드 확인)
+
+1. 메시지 상세 `recipients`가 `{targetType,targetId}`만 — description(주소·결과·사유·일시)과 불일치(DIFF-009).
+2. 요청 `roleId` vs 응답 `roleName`, deploy-zones `Map<String,Object>` 키(DIFF-005).
+3. `resourceType` 값 체계·`targetResourceIds` 후보 API(DIFF-019).
+4. 상세 응답에 condition 구조 없음 → 편집 프리필 불가(DIFF-025).
+5. 카탈로그 `metricType` ↔ trend `metric` enum(DIFF-022).
+6. `OrgNode` 하위 조직 필드 없음(description 불일치 — 1단 트리로 확정 구현, 기록만).
+7. 403 권한(DIFF-031).
+각 항목의 임시 UI = 비활성·안내. 값 추측·fixture 대체 금지.
+
+## R-14. 상태 관리·구조 방향 (plan 단계 확정)
+
+- 서버 상태 TanStack Query. query key에 조회 조건 전체(레벨·역할·배포영역·from/to·keyword·page·size·sort·policyId). 입력(draft)/적용 조건 분리(011 `AppliedLogQuery` 패턴).
+- 변경 3종(acknowledge·policy create/update·delete)은 `useMutation` + invalidate. 자동 재시도 없음(023 FR-024).
+- 파일 구조: `features/alarm/api/alarmApi.ts`(DTO·fetch), `alarmMapper.ts`, `alarmQueries.ts`; `model/listFilters.ts`의 클라이언트 필터 제거, `fixtures.ts`는 옵션 라벨 상수 외 삭제 후보.
+
+## R-15. 후속
+
+- 백엔드 확인 요청 7건(R-13). 권한 해결 후 실측 → api-contract "미기재" 갱신 → `/speckit-plan`·`/speckit-tasks`(T040~).
+
+
+## Phase 2 Plan Research (2026-09-08, /speckit-plan)
+
+## R-16. 조회 조건·query key 설계
+
+- Decision: 011 `AppliedLogQuery` 패턴 준용 — `AppliedHistoryQuery`/`AppliedPolicyQuery`/`AppliedResourceQuery`. key는 조건 객체 전체. 이력·전송·메시지·확인·정책·상세·대상·수신자·후보·카탈로그·옵션 key를 분리해 invalidate 범위를 최소화한다(확인 → histories만, 정책 변경 → policies+policy(id)).
+- Rationale: 조건이 빨리 바뀔 때 이전 응답 덮어쓰기 방지(키 분리 + signal). 정책 발생 이력은 `policyId`가 key에 들어가 목록 캐시와 분리.
+
+## R-17. 지연 조회 컴포넌트가 훅을 직접 소비
+
+- Decision: 확장 행·Modal 3종·하단 패널 탭·대상 자원 표·수신자 선택기·2단계 카탈로그는 자체 query. HTTP는 `alarmApi.ts`에만 있어 규칙 §9 준수. 011 LogBottomPanel과 같은 예외.
+- Alternatives: 페이지가 모두 조회 후 props — 확장 행·Modal마다 페이지 상태가 늘어 기각.
+
+## R-18. 알람 확인 mutation과 캐시 갱신
+
+- Decision: 성공 시 `setQueryData(ack(alarmId))`로 확인 내역을 즉시 채우고 `invalidateQueries(histories)`로 행 `acknowledged`를 서버 값으로 갱신. 낙관적 업데이트는 하지 않음(실패 시 완료 표시 금지 원칙).
+- 발송·재발송: endpoint 부재 — 어떤 GET도 발송을 유발하지 않으며 UI에 재발송 버튼을 두지 않는다(DIFF-041).
+
+## R-19. 마법사 저장·보존·복구
+
+- 편집 PUT 전체 교체: draft에 없는 서버 값(`alarmType`, `durationSeconds`, INDIVIDUAL 대상 목록)을 `preserve`로 보존해 요청에 포함. 대상 목록은 `getPolicyResources` size 100 페이징 전량 순회. `targetResourceCount`가 100 초과면 여러 페이지 요청(부분 실패 시 편집 진입 자체를 오류로 처리 — 불완전 목록으로 PUT하지 않음).
+- 복제(clarify): `duplicate` → `navigate(policy/:newId/edit?from=duplicate)`. 취소 시 `deletePolicies([newId])`; 삭제 실패는 안내 후 목록 복귀(복구 경로 = 목록에서 삭제).
+- 저장 실패: 단계·draft 유지, 서버 message 표시. 필드별 오류 연결은 오류 스키마 미문서화(전 endpoint 200만)라 message 키워드 매핑을 하지 않음. 실측 후 `{ field, message }` 형태가 확인되면 단계·필드 연결 추가.
+- 상위 변경 시 하위 초기화: `resourceType` → 조건·대상 초기화 + 단계 상단 안내 텍스트 1회(Toast는 Phase 1 미검증 컴포넌트라 사용하지 않음). `metricType` → `metric` 초기화.
+
+## R-20. 옵션 API와 미확정 처리
+
+- 역할 `root/roles`(200 실측)·배포영역 `deploy-zones`(200, Map 키 미정의)·자원 유형(API 없음, Figma 라벨 3종 유지)·대상 자원 후보(미정). DIFF-005·019 확인 전: 해당 Select는 `isError`(=조회 실패·비활성, Phase 1 발견 사항) + 문구, 값을 가정한 매핑 없음. 훅과 fetch 함수는 준비해 두고 매핑만 비운다.
+- 미리보기 trend: `metricType↔metric` 대응 미기재(DIFF-022) → 확인 전 미호출·안내 문구. 기간 옵션은 API enum(LAST_10M/LAST_1H)으로 교체.
+
+## R-21. fixture 정리
+
+- Decision: `fixtures.ts` 삭제, Figma 라벨 상수만 `model/options.ts`. `listFilters.ts` 삭제. 테스트용 fixture는 이 프로젝트에 테스트 코드가 없어 유지 대상이 없다. 실 경로에 하드코딩 대상·메트릭·수신자 없음, fallback 없음.
+
+## R-22. innogrid-ui 재검증 필요 여부
+
+- Table `isLoading/isError`(011 확인), Select `isError`=조회 실패 비활성(010 Phase 1 발견), Modal·Stepper·Checkbox·RadioGroupButton·LineChart는 Phase 1 검증. 신규 컴포넌트 없음 → MCP 재조회 불필요. 단계 상단 안내 텍스트는 기존 오류 문구 스타일(text-xs red-500) 대신 회색 안내(gray-600) 텍스트 — 디자인 시스템 Toast/Alert 미검증이라 텍스트로 처리(보고 시 명시).

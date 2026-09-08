@@ -8,7 +8,14 @@
 
 **Input**: User description: "AIMS Cloud의 관측 > 알람 페이지 UI를 구현한다. Figma Source of Truth: https://www.figma.com/design/PuiZBVgfA7nUCKunjFessY/AIMSCloud?node-id=280-75600 (발생 이력 10:22537, 알람 확인·메시지 상세 Modal 10:24847, 정책 목록·상세 10:31004, 정책 발생 이력 10:33320, 정책 상세 페이지 10:35625, 정책 생성 대상 선택 24:74640·24:74566, 조건 설정 24:74178·24:74245, 전송 설정 24:74311, 요약 24:74463). 백엔드 API 미연동 — 타입 안전한 mock fixture 기반 화면용 ViewModel. 실제 발송·저장·polling 없음."
 
+**Phase 2 Input (2026-09-08)**: "기존 010에 API 연동 단계를 추가한다. 새 feature를 만들지 않고 UI 완료 이력·task ID를 보존한다. Figma 280-75600, 연결된 Swagger MCP의 `관측 > 알람 (발생 이력)`·`(정책)` API를 기준으로 하며, 공통 API Client·인증(023)을 재사용한다."
+
 ## 개요
+
+**단계 구분**:
+
+- **Phase 1 — UI (2026-09-02, 완료)**: fixture 기반 화면. FR-001~FR-027, tasks T001~T039.
+- **Phase 2 — API 연동 (2026-09-08, 명세 단계)**: Phase 1 화면·INNOGRID UI를 유지한 채 데이터 소스와 완료 동작을 실제 API로 교체한다. FR-028 이후. Phase 1 요구사항 중 개정되는 항목은 원문을 보존하고 "Phase 2 적용 범위" 주석으로 표시한다. 계약은 `contracts/api-contract.md`, 차이 판단은 `api-ui-differences.md`(ALARM-API-UI-DIFF-001~031).
 
 AIMS Cloud 관측 메뉴에 알람 페이지를 추가한다. 사용자는 알람 발생 이력을 검색·필터링해 확인하고, 개별 알람의 수신 대상과 Email/SMS 채널별 전송 결과를 조회한다. 알람 정책의 목록·상세·발생 이력을 확인하고, 4단계 마법사(대상 선택 → 조건 설정 → 전송 설정 → 요약)로 정책을 생성·편집·복제하며 삭제 UI를 사용한다. 백엔드 API는 연동하지 않으며 모든 데이터는 화면용 ViewModel 형태의 고정 fixture로 제공한다.
 
@@ -18,6 +25,27 @@ AIMS Cloud 관측 메뉴에 알람 페이지를 추가한다. 사용자는 알�
 
 - Q: 알람 확인·정책 생성/편집/복제/삭제 완료 결과를 세션 동안 화면 목록에 반영하는가? → A: 순수 UI 데모 — fixture는 변경하지 않고 완료 동작(마법사·Modal 닫힘, 화면 복귀, 완료 표시)만 수행한다. 목록·상세 데이터는 세션 중에도 불변이다.
 - Q: 발생 이력·정책 전환, 정책 상세 페이지, 생성 마법사를 URL 라우트로 나누는가, 페이지 내 상태로 전환하는가? → A: 절충 — 발생 이력↔알람 정책 전환은 알람 페이지 내 상태로 처리하고, 정책 상세 페이지와 생성 마법사는 별도 URL 라우트로 분리한다.
+
+### Session 2026-09-08 (Phase 2 — API 연동 조사·판단)
+
+조사·판단 근거는 research.md R-08~R-15와 api-ui-differences.md에 있다. 판단 가능한 차이는 AI가 확정했고, 계약 모순·의미 불명만 미확정으로 남겼다.
+
+- Q: Figma 280-75600은 Phase 1 노드와 다른가? → A: 아니오 — Section 1 하위가 10:22537·10:24847(7 Modal)·10:31004·10:33320·10:35625·24:74640/74566/74178/74245/74311/74463으로 동일. UI 요구사항 변경 없음.
+- Q: 사용할 API는? → A: 태그 `관측 > 알람 (발생 이력)` 5개·`(정책)` 8개(api-contract §0). 태그 `알람`의 rules/history/status API는 다른 세대라 사용하지 않음.
+- Q: 공통 Client·인증은? → A: 023 구현(`src/shared/api`·`src/features/auth`)을 확인해 재사용. 중복 구현 없음(DIFF-029).
+- Q: 알람 확인·생성·편집·삭제 완료 동작은? → A: 실제 API 호출로 전환(acknowledge·POST/PUT policies·DELETE policies). 성공 시 목록 갱신, 실패 시 오류 표시·화면 유지. 순수 UI 데모 결정(2026-09-02)은 Phase 1 이력으로 보존(DIFF-010·018·027).
+- Q: 복제는 서버 duplicate endpoint를 쓰는가? → A: 아니오 — 사용자 확인 전에 정책이 생성되므로 화면 흐름(값 채운 마법사 → 생성)을 유지하고 duplicate는 사용하지 않음(DIFF-026).
+- Q: 목록·확장 행·Modal 데이터 구조 차이는? → A: 서버 페이징·지연 조회(전송 이력·확인 내역·상세)로 전환하고 필드명·enum·일시 포맷은 mapper로 변환(DIFF-001·006·007·008·011·014~017).
+- Q: 검색대상 Select·Excel·기간 프리셋은? → A: 검색대상은 API 미지원 → '전체' 고정 비활성(DIFF-004). Excel은 API 부재 → 시각 표시 유지(DIFF-012). 기간 프리셋은 오늘/최근 7일/최근 30일/직접 선택으로 정의해 from/to 한 쌍만 전송, 초기 오늘~오늘(DIFF-003).
+- Q: 미확정으로 남긴 것은? → A: roleId·deploy-zones 키(DIFF-005), 메시지 수신자 상세 필드 부재(DIFF-009), resourceType 값·대상 자원 후보 API(DIFF-019), metricType↔trend metric(DIFF-022), 상세 condition 구조 부재로 편집 프리필 불가(DIFF-025), 전 endpoint 403(DIFF-031). 모두 백엔드 확인 사항이며 확인 전 UI는 비활성·안내로 처리하고 값을 추측하지 않는다.
+
+### Session 2026-09-08 (Phase 2 — /speckit-clarify)
+
+Swagger 근거가 명확한 항목은 AI가 결정했고(api-ui-differences DIFF-032~040), 근거만으로 정할 수 없는 2건만 질문했다.
+
+- Q: 정책 복제를 서버 복제 API로 즉시 생성 후 편집 마법사로 이동할지, 값 채운 생성 마법사로 할지? → A: **복제 API 사용** — `POST /policies/{id}/duplicate`로 새 정책 생성 → 새 정책의 편집 마법사로 이동. 마법사 취소 시 새 정책을 `DELETE /policies?ids=`로 제거. 생성 마법사 프리필 방식(조건 재입력 필요)·마법사 없는 복제는 채택하지 않음(DIFF-026 개정).
+- Q: 상세 응답에 조건 구조가 없는 상태에서 편집(PUT 전체 교체)을 어떻게 처리하는가? → A: **편집 허용 + 2단계 재입력 필수** — 기존 조건은 `criterion` 문자열을 읽기 전용 참고 문구로 표시하고 메트릭·연산자·임계값을 다시 입력해야 저장 가능. 편집 비활성·조건 필드 생략 전송은 채택하지 않음(DIFF-025 개정).
+- (AI 결정) 알람 확인은 acknowledge(확인 처리)만이며 해제·종료 상태는 화면 API에 없다(DIFF-032). 레벨·확인 상태·전송 결과는 서로 다른 필드·enum이고 "발생 상태(활성/해결)" 필드는 없다(DIFF-033). 기간 필터 기준은 발생 일시 `occurredAt`(DIFF-034). 적용 범위 ALL = 선택한 역할·배포영역·자원 유형 내 전체, INDIVIDUAL = `targetResourceIds`(DIFF-035). 조건은 정책당 1개(단일 메트릭·연산자·임계값)라 AND/OR 없음, 단위는 카탈로그 `unit`(DIFF-036). 평가 주기 설정 필드 없음, `durationSeconds`만 존재해 0(즉시) 전송(DIFF-037). 수신자는 `{targetType,targetId}` 쌍으로 저장하고 클라이언트가 동일 쌍만 중복 제거(DIFF-038). 채널은 클라이언트에서 ≥1만 검증, 주소 유효성은 서버 소관(DIFF-039). 편집 PUT은 전체 교체(DIFF-025). 정책 삭제가 기존 발생 이력에 미치는 영향은 미기재라 화면은 응답 값을 그대로 표시하고 가정하지 않음(DIFF-040). 전송 결과는 조회만 가능하며 발송·재발송 API는 없다(DIFF-041).
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -190,6 +218,7 @@ AIMS Cloud 관측 메뉴에 알람 페이지를 추가한다. 사용자는 알�
 - **FR-006**: Modal은 알람 메시지 상세 내용을 표시해야 한다.
 - **FR-007**: Modal은 수신 대상 목록과 각 수신자의 Email/SMS 채널별 전송 결과 상태를 표시해야 한다.
 - **FR-008**: 알람 확인(acknowledge) 동작 UI를 제공해야 한다. 확인 동작은 fixture를 변경하지 않는 순수 UI 데모로, Figma에 정의된 완료 동작(예: Modal 닫힘)만 수행한다.
+  - *Phase 2 적용 범위*: 순수 UI 데모는 Phase 1 한정. Phase 2는 FR-033(서버 확인 처리)으로 대체한다.
 
 #### 정책 목록·상세 (US3)
 
@@ -204,6 +233,7 @@ AIMS Cloud 관측 메뉴에 알람 페이지를 추가한다. 사용자는 알�
 - **FR-014**: 편집·복제 진입 시 대상 정책의 값이 채워진 마법사를 제공해야 한다.
 - **FR-015**: 삭제 진입 시 확인 UI를 제공해야 한다.
 - **FR-016**: 생성·편집·복제·삭제의 완료 동작은 순수 UI 데모다. fixture와 목록 데이터를 변경하지 않으며, 마법사·확인 UI 닫힘과 화면 복귀만 수행한다.
+  - *Phase 2 적용 범위*: Phase 1 한정. Phase 2는 FR-037~038(서버 생성·편집·삭제, 복제는 프리필 마법사+생성)로 대체한다.
 
 #### 마법사 단계 (US5~US8)
 
@@ -213,6 +243,7 @@ AIMS Cloud 관측 메뉴에 알람 페이지를 추가한다. 사용자는 알�
 - **FR-020**: 4단계 요약에서 1~3단계 설정 값을 표시하고 완료 동작을 제공해야 한다 (Figma 24:74463).
 - **FR-021**: 단계 간 이동(이전/다음) 시 입력 값이 유지되어야 한다.
 - **FR-022**: Figma에 정의된 필수 입력이 누락되면 해당 단계에서 진행을 막고 오류 표기를 보여야 한다. Figma에 없는 validation 규칙은 추가하지 않는다.
+  - *Phase 2 적용 범위*: 유지. 추가로 서버 검증 실패(비-2xx) 시 서버 message를 마법사에 표시한다(FR-039). 서버 규칙을 클라이언트에 복제하지 않는다(DIFF-028).
 - **FR-023**: 마법사 취소 시 입력 값을 폐기하고 정책 화면으로 복귀해야 한다.
 
 #### 상태 표현 (US9)
@@ -222,8 +253,52 @@ AIMS Cloud 관측 메뉴에 알람 페이지를 추가한다. 사용자는 알�
 #### 데이터·비연동 제약
 
 - **FR-025**: 모든 목록·상세 데이터는 타입 안전한 화면용 ViewModel fixture로 제공해야 한다. 실제 API 계약(endpoint, request/response)을 정의하거나 추측하지 않는다.
+  - *Phase 2 적용 범위*: Phase 1 한정. Phase 2는 FR-028~032(실제 API 조회)로 대체하며 ViewModel 타입은 유지하고 DTO→ViewModel mapper를 둔다.
 - **FR-026**: 실제 Email/SMS 발송, 서버 저장, 가짜 네트워크 요청, polling, 자동 갱신을 구현하지 않는다.
+  - *Phase 2 적용 범위*: 서버 저장(확인·정책 CRUD)은 Phase 2 범위로 편입. Email/SMS 발송 직접 호출·polling·자동 갱신 금지는 유지(발송은 서버가 정책에 따라 수행).
 - **FR-027**: 날짜와 전송 상태 값은 고정된 fixture 값을 사용한다.
+  - *Phase 2 적용 범위*: Phase 1 한정. Phase 2는 API date-time을 브라우저 로컬 `YYYY. MM. DD HH:mm:ss`로, 상태 enum을 화면 union으로 변환한다(FR-031).
+
+### Phase 2 — API 연동 요구사항 (2026-09-08, 명세 단계)
+
+근거: `contracts/api-contract.md`, `api-ui-differences.md`. `[미확정]` 항목은 백엔드 확인 전까지 비활성·안내로 처리하고 값을 추측하지 않는다.
+
+#### 데이터 소스·공통
+
+- **FR-028**: 발생 이력·정책 데이터는 태그 `관측 > 알람 (발생 이력)`·`(정책)`의 13개 endpoint로만 조회·변경한다(api-contract §0). 태그 `알람`의 rules/history API를 사용하지 않는다.
+- **FR-029**: HTTP·인증은 023 공통 `apiClient`와 `useAuth`만 사용한다. feature `api/` 모듈이 호출하고 TanStack Query 훅으로 감싸며, 컴포넌트는 ViewModel만 소비한다. fixture·가짜 성공으로 대체하지 않는다.
+- **FR-030**: 목록은 서버 페이지네이션(`page` 1-based, `size` 10, `totalElements`)·서버 필터·서버 정렬을 사용하고 클라이언트 필터·정렬·페이징을 제거한다. 정렬은 Swagger 기본 정렬 필드(발생 이력 `occurredAt`, 정책 `createdAt`, 대상 자원 `name`)만 활성화하고 허용 필드 실측 후 확장한다(DIFF-001·015).
+- **FR-031**: DTO→ViewModel mapper가 enum(`INFO|WARNING|CRITICAL`, `SUCCESS|SENDING|FAILED`, `INDIVIDUAL|ORGANIZATION`, `EMAIL|SMS`)을 화면 union으로, date-time을 로컬 `YYYY. MM. DD HH:mm:ss`로 변환한다. 미지 enum·필수 키 누락은 오류로 승격한다(DIFF-006·008).
+- **FR-032**: 목록·확장 행·Modal·마법사 조회마다 로딩·오류 상태를 구분해 표시한다. 404는 미존재, 토큰 보유 403은 권한 오류, 그 외는 일반 오류 문구. 오류를 빈 목록으로 위장하지 않는다(DIFF-030).
+
+#### 발생 이력
+
+- **FR-033**: 알람 확인 Modal의 확인은 `POST /histories/{alarmId}/acknowledge { content }`를 호출한다. 성공 시 Modal을 닫고 목록을 재조회해 확인 상태를 반영하며, 실패 시 Modal을 유지하고 서버 message를 표시한다. 요청 중 중복 제출을 막는다(DIFF-010).
+- **FR-034**: 확장 행(전송 이력)은 행 확장 시 `getDeliveries`로 지연 조회하고, 확인 내역 Modal은 열 때 `getAcknowledgement`로 조회한다. 개인은 채널별 단일 상태, 조직은 채널별 카운트로 표시한다(DIFF-007·008·011).
+- **FR-035**: 메시지 상세 Modal은 `getMessageDetail(channel)`로 조회한다. 본문은 `messageBody`를 줄바꿈으로 분할해 표시하고 제목 헤더는 두지 않는다. 조직 요약은 `totalRecipientCount`·`resultSummary`로 표시한다. **[미확정 — DIFF-009]** 전송 대상 표의 수신 주소·전송 결과·실패 사유·전송 일시는 스키마에 없어 백엔드 확인 전까지 해당 열을 렌더하지 않는다.
+- **FR-035a**: 필터 — 알람 레벨은 단일 선택 값을 `level[]` 1개로, 기간 프리셋(오늘/최근 7일/최근 30일/직접 선택)과 캘린더는 `from/to` 한 쌍으로, 검색어는 `keyword`로 전송한다. 검색대상 Select는 API 미지원으로 '전체' 고정 비활성이다. 초기 기간은 오늘~오늘, 새로고침은 초기 조건으로 재조회한다. **[미확정 — DIFF-005]** 역할·배포영역 옵션은 `roleId`/deploy-zones 키 확인 전까지 비활성이다(DIFF-002~005).
+
+#### 정책
+
+- **FR-036**: 정책 목록·상세·대상 자원·전송 대상·정책 발생 이력은 각각 `getPolicies`·`getPolicy_1`·`getPolicyResources`·`getPolicyRecipients`·`getHistories?policyId`로 조회한다. 하단 패널과 상세 페이지는 동일 query를 공유한다. 목록에 없는 알림 방식은 상세 응답 `channels`로만 표시한다(DIFF-013·014·017).
+- **FR-037**: 마법사 완료는 생성 `POST /policies`, 편집 `PUT /policies/{id}`를 `AlarmPolicyRequest`(전체 교체)로 호출한다. 성공 시 목록을 갱신하고 알람 페이지로 복귀하며, 실패 시 마법사를 유지하고 서버 message를 표시한다(DIFF-018).
+- **FR-037a**: 복제는 `POST /policies/{policyId}/duplicate`로 새 정책을 즉시 생성한 뒤 새 정책의 편집 마법사(`policy/:newId/edit`)로 이동한다. 편집 마법사에서 취소하면 새 정책을 `DELETE /policies?ids=`로 제거하고 알람 페이지로 복귀한다. 복제 API 실패 시 이동하지 않고 오류를 표시한다(DIFF-026, clarify 2026-09-08).
+- **FR-038**: 삭제 확정은 `DELETE /policies?ids=`로 선택 1건을 삭제한다. 성공 시 목록 갱신·선택 해제·다이얼로그 닫힘, 실패 시 다이얼로그 내 오류(DIFF-027).
+- **FR-039**: 마법사 값 변환 — `alarmType METRIC`, `targetScope ALL|INDIVIDUAL`, 연산자 `초과→GT·이상→GTE·미만→LT·이하→LTE`, 임계값 숫자, `durationSeconds 0`('즉시'), 수신자 `{targetType, targetId}`. Figma에 없는 연산자(EQ)·입력은 추가하지 않는다. 서버 검증 실패 message는 마법사 상단에 표시한다(DIFF-021·024·028).
+- **FR-040**: 2단계 유형·메트릭 옵션은 `getMetricCatalog(resourceType)`에서 로드하고 라벨은 `displayName(unit)`이다. 미리보기 기간은 `최근 10분/최근 1시간`(trend `interval`)이며, 노드 자원 1개가 선택된 경우에만 trend API를 호출하고 그 외에는 안내 문구를 표시한다. **[미확정 — DIFF-022]** `metricType`↔trend `metric` 대응 확인 전 미리보기는 비활성이다(DIFF-020·022).
+- **FR-041**: 3단계 수신자 후보는 `getRecipientCandidates`의 1단 트리(조직→멤버)로 표시한다. 하위 조직 중첩은 구현하지 않는다(DIFF-023).
+- **FR-042**: **[미확정 — DIFF-019]** 1단계 개별 대상 자원 선택은 `resourceType` 값 체계·후보 API 확인 전까지 비활성(전체 범위만 제출 가능)이다.
+- **FR-042a**: 편집 마법사 프리필 — 1단계(정책명·역할·배포영역·자원 유형·범위·설명)와 3단계(`getPolicyRecipients`·`channels`)는 상세 응답으로 채운다. 2단계는 상세 응답에 조건 구조가 없어 비어 있는 상태로 시작하고 기존 `criterion` 문자열을 읽기 전용 참고 문구로 표시하며, 메트릭·연산자·임계값을 다시 입력해야 저장할 수 있다(PUT은 전체 교체 — 조건 없이 저장되는 경로를 두지 않는다). criterion 파싱으로 값을 추측하지 않는다(DIFF-025, clarify 2026-09-08).
+
+#### 미지원·차단
+
+- **FR-043**: Excel 다운로드·정책 활성/비활성·알람 삭제·재전송은 API가 없어 구현하지 않으며 Excel 버튼은 시각 표시를 유지한다(DIFF-012). 화면에 없는 기능(rules API, resourceId 필터 등)은 Swagger에 있어도 추가하지 않는다.
+- **FR-045**: 알람 확인은 acknowledge(확인 처리) 1종이다. 해제·종료·해결 상태 전환 UI를 두지 않는다(DIFF-032). 확인 상태(`acknowledged`)·알람 레벨(`level`)·채널 전송 결과(`status`/카운트)는 서로 독립된 값으로 표시하고, 화면 API에 없는 "발생 상태(활성/해결)"는 표시하지 않는다(DIFF-033).
+- **FR-046**: 기간 필터의 기준 일시는 발생 일시(`occurredAt`)이며 브라우저 로컬 날짜로 `from/to`를 만든다. 종료일 포함 방식·시간대는 실측 후 mapper `serializeRange`에서 확정한다(DIFF-034).
+- **FR-047**: 조건은 정책당 1개(단일 `Condition`)로 AND/OR 조합 UI를 두지 않는다. 임계값 단위는 메트릭 카탈로그 `unit`을 임계값 옵션 옆에 표시한다. 평가 주기 설정 필드는 API에 없어 UI에 두지 않고 `durationSeconds`는 0(즉시)으로 전송한다(DIFF-036·037).
+- **FR-048**: 수신자는 `{targetType, targetId}` 쌍으로 전송하며 동일 쌍만 클라이언트에서 중복 제거한다. 조직과 그 소속 개인이 함께 선택된 경우는 그대로 전송한다(서버 정책 미기재). 채널은 ≥1개만 클라이언트 검증하고 수신 주소 유효성은 서버 응답에 따른다(DIFF-038·039).
+- **FR-049**: 정책 삭제가 기존 발생 이력에 미치는 영향은 API에 기재되지 않아 화면은 이력 응답의 `policyName`·`policyId`를 그대로 표시하고 삭제된 정책 표시를 추가하지 않는다(DIFF-040). 전송 결과는 조회 전용이며 발송·재발송 동작을 제공하지 않는다(DIFF-041).
+- **FR-044**: **[차단 — DIFF-031]** 알람 화면 endpoint 13개가 유효 ADMIN 토큰에도 403을 반환한다(2026-09-08 실측). 백엔드 권한 설정 확인 전에는 실측·구현 검증을 완료 처리하지 않으며 프론트에서 우회하지 않는다.
 
 ### Key Entities
 
@@ -255,9 +330,18 @@ AIMS Cloud 관측 메뉴에 알람 페이지를 추가한다. 사용자는 알�
 
 ## Out of Scope
 
+### Phase 1 (2026-09-02 원문 — 이력 보존)
+
 - 실제 알람 조회·정책 CRUD API 연동
 - 실제 Email/SMS 발송, 서버 알람 확인 처리
 - 메트릭 조회 API, 실시간 갱신, polling
 - 권한 정책
 - Figma에 없는 validation·비즈니스 규칙
 - 공통 Header·Navigation 재설계
+
+### Phase 2 (2026-09-08) 적용 범위 변경
+
+- **Phase 2 범위로 편입**: 알람 조회·정책 CRUD API 연동, 서버 알람 확인 처리, 메트릭 카탈로그·미리보기 trend 조회.
+- **제외 유지**: Email/SMS 발송 직접 호출(서버가 수행), 실시간 갱신·polling, 권한 정책(서버 403은 화면 표시만), Figma에 없는 validation·비즈니스 규칙, 공통 Header·Navigation 재설계.
+- **새로 제외**: `duplicate` endpoint 사용(DIFF-026), 태그 `알람` rules/history API, 다중 정책 삭제 UI, EQ 연산자, 조건 지속 시간 입력, Excel 다운로드(API 부재), 하위 조직 중첩 트리(스키마 부재).
+- fixture(`model/fixtures.ts`)의 제거 범위는 Phase 2 tasks 단계에서 결정한다(옵션 상수 중 Figma 라벨 상수는 유지 가능).
