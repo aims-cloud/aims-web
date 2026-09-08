@@ -1,0 +1,9 @@
+{
+  "success": true,
+  "data": {
+    "deployZone": "rnd openstack",
+    "provider": "openstack",
+    "networkLayer": { "projects": [] },
+    "computeLayer": { "zones": [], "projectsWithoutVm": [] }
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "success": true,
+  "data": [
+    { "name": "rnd openstack", "provider": "openstack", "configured": false },
+    { "name": "lab openstack", "provider": "openstack", "configured": true }
+  ]
+}

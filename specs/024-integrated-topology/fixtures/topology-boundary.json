@@ -1,0 +1,107 @@
+{
+  "success": true,
+  "data": {
+    "deployZone": "rnd openstack",
+    "provider": "openstack",
+    "networkLayer": {
+      "projects": [
+        {
+          "id": "proj-aims-0001",
+          "name": "AIMS",
+          "routers": [
+            {
+              "id": "router-gw-0001",
+              "name": "edge-router",
+              "status": "ACTIVE",
+              "adminStateUp": true,
+              "staticRouteCount": 0,
+              "externalGateway": { "networkId": "net-public-0001", "networkName": "public", "ipAddress": "101.79.72.43" },
+              "networks": [
+                { "id": "net-a-0001", "name": "shared-net", "status": "ACTIVE", "adminStateUp": true, "mtu": 1442, "shared": true, "external": false,
+                  "subnets": [
+                    { "id": "sub-a-0001", "name": "shared-subnet", "cidr": "10.18.0.0/18", "gatewayIp": "10.18.0.1",
+                      "ports": [
+                        { "portId": "port-0001", "vmId": "vm-multi-0001", "vmName": "multi-nic-vm", "status": "ACTIVE", "ipAddress": "10.18.11.250", "macAddress": "fa:16:3e:9a:55:16" },
+                        { "portId": "port-0002", "vmId": "vm-multi-0001", "vmName": "multi-nic-vm", "status": "DOWN", "ipAddress": "10.18.11.251", "macAddress": "fa:16:3e:9a:55:17" },
+                        { "portId": "port-0003", "vmId": "vm-0003", "vmName": "web-01", "status": "ACTIVE", "ipAddress": "10.18.11.10", "macAddress": "fa:16:3e:00:00:03" },
+                        { "portId": "port-0004", "vmId": "vm-0004", "vmName": "web-02", "status": "ACTIVE", "ipAddress": "10.18.11.11", "macAddress": "fa:16:3e:00:00:04" },
+                        { "portId": "port-0005", "vmId": "vm-0005", "vmName": "db-01", "status": "ACTIVE", "ipAddress": "10.18.11.12", "macAddress": "fa:16:3e:00:00:05" },
+                        { "portId": "port-0006", "vmId": "vm-0006", "vmName": "db-02", "status": "BUILD", "ipAddress": "10.18.11.13", "macAddress": "fa:16:3e:00:00:06" },
+                        { "portId": "port-0007", "vmId": "vm-0007", "vmName": "cache-01", "status": "ACTIVE", "ipAddress": "10.18.11.14", "macAddress": "fa:16:3e:00:00:07" },
+                        { "portId": "port-0008", "vmId": "vm-0008", "vmName": "cache-02", "status": "ACTIVE", "ipAddress": "10.18.11.15", "macAddress": "fa:16:3e:00:00:08" },
+                        { "portId": "port-0009", "vmId": "vm-0009", "vmName": "worker-01", "status": "ACTIVE", "ipAddress": "10.18.11.16", "macAddress": "fa:16:3e:00:00:09" },
+                        { "portId": "port-0010", "vmId": "vm-0010", "vmName": "worker-02", "status": "ACTIVE", "ipAddress": "10.18.11.17", "macAddress": "fa:16:3e:00:00:10" },
+                        { "portId": "port-0011", "vmId": "vm-0011", "vmName": "worker-03", "status": "ACTIVE", "ipAddress": "10.18.11.18", "macAddress": "fa:16:3e:00:00:11" },
+                        { "portId": "port-0012", "vmId": "vm-0012", "vmName": "worker-04", "status": "ACTIVE", "ipAddress": "10.18.11.19", "macAddress": "fa:16:3e:00:00:12" },
+                        { "portId": "port-0013", "vmId": "vm-0013", "vmName": "worker-05", "status": "ACTIVE", "ipAddress": "10.18.11.20", "macAddress": "fa:16:3e:00:00:13" },
+                        { "portId": "port-0014", "vmId": "vm-0014", "vmName": "worker-06", "status": "ACTIVE", "ipAddress": "10.18.11.21", "macAddress": "fa:16:3e:00:00:14" },
+                        { "portId": "port-0015", "vmId": "vm-0015", "vmName": "worker-07", "status": "ACTIVE", "ipAddress": "10.18.11.22", "macAddress": "fa:16:3e:00:00:15" },
+                        { "portId": "port-0016", "vmId": "vm-0016", "vmName": "worker-08", "status": "ACTIVE", "ipAddress": "10.18.11.23", "macAddress": "fa:16:3e:00:00:16" },
+                        { "portId": "port-0017", "vmId": "vm-0017", "vmName": "worker-09", "status": "ACTIVE", "ipAddress": "10.18.11.24", "macAddress": "fa:16:3e:00:00:17" },
+                        { "portId": "port-0018", "vmId": "vm-0018", "vmName": "worker-10", "status": "ACTIVE", "ipAddress": "10.18.11.25", "macAddress": "fa:16:3e:00:00:18" },
+                        { "portId": "port-0019", "vmId": "vm-0019", "vmName": "worker-11", "status": "ACTIVE", "ipAddress": "10.18.11.26", "macAddress": "fa:16:3e:00:00:19" },
+                        { "portId": "port-0020", "vmId": "vm-0020", "vmName": "worker-12", "status": "ACTIVE", "ipAddress": "10.18.11.27", "macAddress": "fa:16:3e:00:00:20" },
+                        { "portId": "port-0021", "vmId": "vm-0021", "vmName": "worker-13", "status": "ACTIVE", "ipAddress": "10.18.11.28", "macAddress": "fa:16:3e:00:00:21" }
+                      ] },
+                    { "id": "sub-a-0002", "name": "empty-subnet", "cidr": "10.18.64.0/18", "gatewayIp": null, "ports": [] }
+                  ] },
+                { "id": "net-b-0001", "name": "mtu-zero-net", "status": "ACTIVE", "adminStateUp": false, "mtu": 0, "shared": false, "external": false,
+                  "subnets": [ { "id": "sub-b-0001", "name": "b-subnet", "cidr": "10.19.0.0/24", "gatewayIp": "10.19.0.1", "ports": [] } ] },
+                { "id": "net-c-0001", "name": "net-c", "status": "DOWN", "adminStateUp": true, "mtu": 1500, "shared": false, "external": false, "subnets": [] },
+                { "id": "net-d-0001", "name": "net-d", "status": "ACTIVE", "adminStateUp": true, "mtu": 1500, "shared": false, "external": false,
+                  "subnets": [ { "id": "sub-d-0001", "name": "d-subnet", "cidr": "10.20.0.0/24", "gatewayIp": "10.20.0.1", "ports": [] } ] },
+                { "id": "net-e-0001", "name": "net-e", "status": "ERROR", "adminStateUp": true, "mtu": 1500, "shared": false, "external": false, "subnets": [] },
+                { "id": "net-f-0001", "name": "a-very-long-network-name-that-should-be-truncated-in-the-card-header", "status": "ACTIVE", "adminStateUp": true, "mtu": 9000, "shared": true, "external": false,
+                  "subnets": [ { "id": "sub-f-0001", "name": "f-subnet", "cidr": "10.21.0.0/24", "gatewayIp": "10.21.0.1", "ports": [] } ] }
+              ]
+            }
+          ],
+          "routersWithoutGateway": [
+            { "id": "router-nogw-0001", "name": "isolated-router", "status": "ACTIVE", "adminStateUp": true, "staticRouteCount": 2, "externalGateway": null,
+              "networks": [ { "id": "net-iso-0001", "name": "isolated-net", "status": "ACTIVE", "adminStateUp": true, "mtu": 1442, "shared": false, "external": false,
+                "subnets": [ { "id": "sub-iso-0001", "name": "isolated-subnet", "cidr": "192.168.50.0/24", "gatewayIp": "192.168.50.1", "ports": [] } ] } ] }
+          ],
+          "unconnectedNetworks": [
+            { "id": "net-unc-0001", "name": "orphan-net", "status": "ACTIVE", "adminStateUp": true, "mtu": 1442, "shared": false, "external": false, "subnets": [] }
+          ],
+          "externalNetworks": [
+            { "id": "net-public-0001", "name": "public", "status": "ACTIVE", "adminStateUp": true, "mtu": 1500, "shared": true, "external": true,
+              "subnets": [ { "id": "sub-pub-0001", "name": "external_subnet", "cidr": "101.79.72.0/24", "gatewayIp": "101.79.72.1",
+                "ports": [ { "portId": "port-pub-0001", "vmId": "vm-multi-0001", "vmName": "multi-nic-vm", "status": "ACTIVE", "ipAddress": "101.79.72.130", "macAddress": "fa:16:3e:b2:a3:39" } ] } ] }
+          ]
+        },
+        {
+          "id": "proj-dup-0002",
+          "name": "AIMS",
+          "routers": [],
+          "routersWithoutGateway": [],
+          "unconnectedNetworks": [],
+          "externalNetworks": []
+        }
+      ]
+    },
+    "computeLayer": {
+      "zones": [
+        { "name": "GPU", "available": false, "hosts": [
+          { "name": "rnd-gpu01", "state": "up", "status": "disabled", "projects": [
+            { "id": "proj-admin-0001", "name": "admin", "vms": [
+              { "id": "vm-multi-0001", "name": "multi-nic-vm", "status": "ACTIVE" },
+              { "id": "vm-0003", "name": "web-01", "status": "SHUTOFF" },
+              { "id": "vm-0004", "name": "web-02", "status": "PAUSED" },
+              { "id": "vm-0005", "name": "db-01", "status": "RESIZE" }
+            ] },
+            { "id": "proj-dup-0002", "name": "AIMS", "vms": [ { "id": "vm-0006", "name": "db-02", "status": "ACTIVE" } ] }
+          ] }
+        ] },
+        { "name": "nova", "available": true, "hosts": [
+          { "name": "rnd-cmp01", "state": "down", "status": "enabled", "projects": [] }
+        ] }
+      ],
+      "projectsWithoutVm": [
+        { "id": "proj-cmp-dcim", "name": "CMP-DCIM" },
+        { "id": "proj-dev", "name": "develop" },
+        { "id": "proj-aims-0001", "name": "AIMS" }
+      ]
+    }
+  }
+}
