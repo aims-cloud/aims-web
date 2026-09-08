@@ -87,3 +87,113 @@ MCP 문서와 설치본이 갈린 항목: 이번 범위에서는 없음(전부 �
 - **정렬·페이징 훅은 Table을 렌더하는 컴포넌트 내부에 둔다** — 페이지 레벨로 끌어올려 props로 내리자 Table 내부 상태 갱신과 페이지 재렌더(매 렌더 새 filtered 배열)가 맞물릴 수 있는 구조가 됐다. 초기 구현에서 화면 프리즈가 관측되어 005·010 선례(내부 훅 + `pageResetKey` effect로 첫 페이지 리셋)로 회귀·해결. (프리즈의 직접 원인은 탭 CDP 세션 손상과 겹쳐 확정 불가 — 구조는 선례 유지가 안전)
 - Sorting 타입은 `SortingState`가 아니라 **`Sorting`으로 export**됨(exports/table.d.ts:16).
 - SearchInput의 X(지움) 버튼은 onSearch('')를 함께 발화 — 검색 초기화 UX가 별도 처리 없이 동작.
+
+---
+
+# Phase 2 Research: API 연동 조사 (2026-09-08)
+
+조사 범위: Figma 403-77836 재조사, Swagger MCP(`swagger`: list/get-schema/invoke) + `GET /v3/api-docs`, 현재 구현 코드, 프로젝트 API·상태 관리 규칙(CLAUDE.md §6·§9, constitution II·IV). 인증정보는 이 세션에 제공되지 않아 인증 호출은 수행하지 않았다. 산출물: `contracts/api-contract.md`, `api-ui-differences.md`, spec.md Phase 2 요구사항(FR-022~037).
+
+## R-10. Figma 403-77836 vs 기존 011 명세
+
+- Decision: **UI 변경 없음**. `get_metadata`로 확인한 Section 3(403:77836)의 하위는 `10:37544/10:37545`(목록 1920×1258)와 `10:40759/10:40760`(상세)로, Phase 1 R-1이 조사한 노드와 동일 ID·동일 구조(툴바 캘린더 234 + 검색창 260 + 아이콘 2, 8컬럼×203, 페이징 세트, 하단 패널 탭+tertiary, 테이블_좌우 5행, 상세 카드 컨텐츠_헤더_large + 테이블_좌우).
+- 따라서 Phase 2는 데이터 소스 교체이며 컴포넌트 구조·시각 요구사항(FR-001~019)은 그대로다.
+
+## R-11. 해당 화면 API 식별 (Swagger MCP)
+
+- Decision: 태그 `관측 > 로그 관리 (감사 로그)` — `GET /api/v1/monitoring/portal-logs`(getAuditLogs), `GET /api/v1/monitoring/portal-logs/{logId}`(getAuditLog) **2개만** 사용.
+- Rationale: 두 endpoint의 description이 화면 컬럼(생성/완료 일시·사용자·화면·작업·내용·결과·설명)과 하단 패널 공용 상세(사용자 ID·접속 IP)를 그대로 명시한다. 전체 335 path를 `log|audit|history|export` 로 대조해 혼동 후보를 배제했다: `/monitoring/logs/system`(DB 시스템 로그)·`/monitoring/logs/search|sources|labels|health`(Loki), resource-explorer 서비스 로그, events, scheduler history, alarms history.
+- 감사 로그 변경(POST/PUT/DELETE)·내보내기 endpoint 없음 → 조회 전용, Excel 시각 표시 유지.
+
+## R-12. 목록 API 지원 기능 매트릭스
+
+| 기능 | 지원 | 근거 | 미기재/한계 |
+|------|------|------|-------------|
+| 목록 | O | `getAuditLogs` | — |
+| 상세 | O | `getAuditLog` (logId int64) | 미존재 ID 응답 미기재 |
+| 기간 검색 | O | `from`,`to` string | 포맷·양 끝 포함·시간대 미기재. **미지정 시 오늘 00시~현재** |
+| 키워드 검색 | O | `keyword` | 대상 필드·매칭·대소문자 미기재 |
+| 정렬 | O | `sort` `{필드},{asc|desc}` 기본 `startedAt,desc` | 허용 필드·다중 정렬 미기재 |
+| 페이지네이션 | O | `page`≥1 기본 1, `size` 1~100 기본 10, 응답 `items/page/size/totalElements/totalPages` | — |
+| Excel 다운로드 | **X** | endpoint 부재 | — |
+| 생성/수정/삭제 | **X** | endpoint 부재 | — |
+
+## R-13. 목록 vs 상세 필드 차이
+
+- 목록 `AuditLogListItemResponse`: logId, startedAt, completedAt, userName, screen, action, content, result(SUCCESS|FAILURE), description.
+- 상세 `AuditLogDetailResponse`: 위 + **userId, clientIp**.
+- 결론: 하단 패널(접속 IP·"이름 (id)")은 상세 API 호출 필수 → 행 선택 시 `getAuditLog` 조회, 패널에 로딩·오류 상태 신설(DIFF-002). Phase 1 `formatUser(entry)`는 목록 행에서는 계산 불가.
+
+## R-14. 스키마 품질 관찰 (nullable·오류)
+
+- 응답 스키마에 `required`·`nullable` 선언이 없다(OpenAPI 3.1인데 type 배열도 미사용) → 어느 필드가 생략될 수 있는지 판정 불가. mapper에서 표시용 필드를 `null | undefined | ''` 모두 "-"로 정규화, 필수 키(logId/startedAt/result) 누락은 오류로 처리(DIFF-010).
+- 전 문서 모든 endpoint가 `200`만 문서화. 미인증 실측: **403 + 빈 body**(401 아님, JSON 없음). 404/400 형태 미확인 → Not Found 매핑 조건 clarify(DIFF-011).
+- 공통 envelope `ApiResponse*{ success, data, message }`. `success=false` 사용 조건 미기재.
+
+## R-15. 인증 현황 (프로젝트 코드)
+
+- 문서 전역 `Bearer Token`(JWT). 로그인 `POST /api/v1/auth/login {email,password}` → `ApiResponseObject`(data 구조 미상세). refresh/validate endpoint 존재.
+- 현재 코드: `src/shared/api` 없음, 로그인·토큰 저장·헤더 주입·401/403 처리 없음. `QueryClient`만 `src/app/providers.tsx`에 배선(002에서 "후속 기능용"으로 선언). 어떤 feature도 아직 실제 API를 호출하지 않는다(`useQuery|fetch|axios` 사용처 0).
+- Decision: 011 Phase 2는 공통 인증 계층을 **만들지 않는다**(사용자 지시 — 관리자 자동 로그인 금지, 기존 처리 재사용). 재사용할 기존 처리가 없으므로 인증 계층은 별도 공통 결정으로 분리하고, 그때까지 Phase 2 구현은 차단 상태(DIFF-012, FR-036).
+
+## R-16. 상태 관리·경계 전환 방향 (구현 전 방향만 — 확정은 plan 단계)
+
+- 서버 상태 → TanStack Query(규칙 §6). `LogRepository` 동기 계약(R-6)은 API 단계에서 async로 바뀌는 것이 Phase 1에 예고된 변경이며, 화면 컴포넌트는 `LogEntry`만 소비하는 경계(FR-021)를 유지한다.
+- 목록: `useClientPagination` 제거, `pagination`(0-based)→`page`(1-based)·`sorting`→`sort` 문자열 변환은 mapper. `pageResetKey` effect는 query key(page=1) 재설정으로 대체(DIFF-006·007·014).
+- 필터: `isValidRange` 게이트 유지 + 무효 시 query `enabled=false`(DIFF-013). `matchesLogFilter`·`createdDate`(클라이언트 비교용 파생 필드)는 서버 필터로 대체되어 제거 후보(DIFF-004·005 확정 후).
+- 정렬·페이징 훅을 Table 렌더 컴포넌트 내부에 두는 Phase 1 발견 사항은 유지하되, 서버 요청 파라미터는 페이지 레벨 query key로 올려야 하므로 상태 배치는 plan에서 재검토한다.
+
+## R-17. 조사 한계 및 후속
+
+- 인증정보 미제공으로 `invoke-api-endpoint` 인증 호출(표본 응답, from/to 포맷, keyword 범위, sort 필드, 404 형태) 미수행. 제공 시 MCP env(`API_HEADERS`)로만 주입해 각 1회 호출로 DIFF-003·004·005·007·011 갱신. 토큰·비밀번호는 문서·코드·커밋·메모리에 남기지 않는다.
+- clarify 7건(api-ui-differences.md 요약)과 차단 1건(인증) 해소 후 `/speckit-plan`·`/speckit-tasks`로 Phase 2 계획·작업(T025~)을 추가한다. Phase 1 task T001~T024와 FR-001~021 ID는 변경하지 않는다.
+
+
+## Phase 2 Plan Research (2026-09-08, /speckit-plan)
+
+R-10~R-17(조사)에 이어 설계 결정을 기록한다. clarify 5건(spec Clarifications Session 2026-09-08)을 반영.
+
+## R-18. 미확정 백엔드 사실의 격리
+
+- Decision: 실측 대기 항목(from/to 포맷·양 끝 포함, keyword 범위, sort 허용 필드, 오프셋 없는 date-time)을 각각 mapper 한 함수(`serializeRange`, `toListParams`, `SORT_FIELD_BY_COLUMN`, `parseApiDateTime`)에 격리한다. 실측 후 그 함수와 quickstart 항목만 갱신한다.
+- Rationale: 미기재 사항을 추측해 여러 파일에 퍼뜨리면 실측 후 수정 범위가 커진다(constitution II·V).
+- Alternatives: 실측까지 Phase 2 전체 보류 — 인증 feature 선행이 이미 차단 조건이므로 설계는 지금, 함수 확정만 뒤로 미룬다.
+
+## R-19. Phase 1 `LogRepository` 경계의 처리
+
+- Decision: 인터페이스·fixture 구현을 **삭제**하고 `api/auditLogQueries.ts`의 훅이 경계가 된다. 컴포넌트는 `LogEntry`만 소비(FR-021 취지 유지).
+- Rationale: 동기 repository를 async로 바꾸면 TanStack Query 훅 위에 한 겹이 더 생긴다(불필요한 추상화 금지). Phase 1 R-6도 "API 전환 시 그 시점의 변경"으로 예고했다.
+- Alternatives: `LogRepository`를 async로 유지하고 queryFn이 호출 — 기각(두 경계).
+
+## R-20. 하단 패널의 데이터 취득 위치
+
+- Decision: `LogBottomPanel`이 `useAuditLogDetail(logId)`를 직접 소비. HTTP는 `api/auditLogApi.ts`에만 있어 "UI 컴포넌트에 HTTP 직접 작성 금지"(§9)를 위반하지 않는다.
+- Rationale: 목록 응답에 `userId`·`clientIp`가 없어(DIFF-002) 패널이 별도 조회를 해야 하고, 상세 페이지와 훅·오류 분기를 공유하는 것이 중복을 줄인다. 동일 query key로 패널→상세 페이지 이동 시 캐시 적중.
+- Alternatives: 페이지가 조회해 props로 전달 — 두 화면 분기 중복으로 기각.
+
+## R-21. 경쟁 응답(race) 처리
+
+- Decision: query key에 applied 조건 전체를 넣어 조건별 캐시 항목을 분리하고, queryFn `signal`을 fetcher에 전달해 키 변경 시 이전 요청을 abort. `placeholderData: keepPreviousData` 미사용.
+- Rationale: TanStack Query는 키가 다른 쿼리의 응답을 서로 덮어쓰지 않는다. keepPreviousData는 이전 페이지가 새 결과처럼 보이는 상태를 만들어 "현재 페이지만 보유하면서 전체처럼 표시하지 않음" 원칙과 충돌한다.
+- Alternatives: 수동 요청 시퀀스 번호 — 라이브러리가 이미 보장해 기각.
+
+## R-22. fixture fallback 금지
+
+- Decision: `mocks/logs.ts`·`fixtureLogRepository.ts` 삭제. 오류 시 빈 목록·fixture·이전 캐시로 대체하지 않고 Table `isError`/오류 문구.
+- Rationale: 사용자 지시("API 오류 시 fixture 자동 fallback 금지") + constitution IV(실패 은닉 금지). 파일을 남기면 import 한 줄로 fallback이 생길 수 있다.
+
+## R-23. innogrid Table 서버 모드 사용법 (설치본 확인)
+
+- `components/table/type.d.ts:21-25`: `isLoading?`, `isError?`, `emptyMessage?`, `errorMessage?` 존재. `useClientPagination?`(32)을 생략하고 `pagination`/`setPagination`/`totalCount`(35)를 서버 값으로 제어(008·010에서 usePagination 사용 선례). `sorting`/`setSorting`은 Phase 1과 동일 훅.
+- 정렬 비활성 컬럼: ColDef `enableSorting: false`(TanStack Table 표준 옵션 — 설치본 ColDef가 TanStack ColumnDef 기반, 구현 시 타입 확인 task).
+- 페이지 이동 시 `setPagination`이 Table 내부에서 호출되므로 페이지는 이를 받아 `withPage`로 applied를 갱신하고, Table에는 applied에서 파생한 `pagination`을 다시 내린다(controlled). Phase 1 발견 사항(훅을 Table 렌더 컴포넌트 내부에 두라)은 클라이언트 페이징 전제였으므로 서버 모드에서는 controlled 방식으로 재검토 — 렌더 루프 여부는 구현 task에서 검증.
+
+## R-24. Excel
+
+- Decision: 감사 로그 관련 파일 응답·작업 생성 endpoint가 Swagger에 없다(전 path 대조, api-contract §0). FR-016 유지(시각 표시). 다운로드 상태·오류 UI는 API가 추가되는 시점의 범위.
+- Alternatives: 목록 응답으로 클라이언트 CSV 생성 — 2026-09-02 clarify에서 기각된 결정을 유지.
+
+## R-25. 공통 API Client 의존 계약
+
+- Decision: `contracts/shared-api-client-dependency.md`에 011이 요구하는 최소 인터페이스(`get<T>(path,{params,signal})`, `ApiError.status`, Bearer 자동 주입, 비-2xx throw, undefined 파라미터 생략)를 명세. 011은 구현하지 않는다.
+- Rationale: clarify Q1(공통 인증 feature 선행). 선행 feature가 형태를 달리 정하면 `auditLogApi.ts` 한 파일만 맞춘다.
