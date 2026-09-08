@@ -36,8 +36,10 @@ import VirtualAssetPage from '../pages/VirtualAssetPage'
 import VirtualServerGroupDetailPage from '../pages/VirtualServerGroupDetailPage'
 import VirtualServerGroupPage from '../pages/VirtualServerGroupPage'
 import VirtualServerNetworkMapPage from '../pages/VirtualServerNetworkMapPage'
-import AppLayout from '../shared/components/layout/AppLayout'
+import LoginPage from '../pages/LoginPage'
+import RequireAuth from '../features/auth/components/RequireAuth'
 import type { AppRouteHandle } from '../shared/types/route'
+import AuthenticatedShell from './AuthenticatedShell'
 
 /**
  * 라우트는 menuTree의 리프에서 파생시킨다(FR-008, FR-022).
@@ -127,9 +129,16 @@ const leafRoutes = flattenLeafItems().map((item) => ({
 }))
 
 export const router = createBrowserRouter([
+  // 로그인은 AppLayout(GNB/LNB) 밖의 독립 화면이다(specs/023-common-api-auth FR-001).
+  { path: '/login', element: <LoginPage /> },
   {
     path: '/',
-    element: <AppLayout />,
+    // 모든 업무 라우트는 보호 라우트다(FR-007). 인증 확인 중에는 Loading 만 렌더한다.
+    element: (
+      <RequireAuth>
+        <AuthenticatedShell />
+      </RequireAuth>
+    ),
     children: [
       { index: true, element: <PlaceholderPage /> },
       ...leafRoutes,

@@ -43,7 +43,12 @@ const ACTION_ICONS = [
   { src: moreIcon, label: '더보기' },
 ] as const
 
-export default function Header() {
+interface HeaderProps {
+  /** 로그아웃 아이콘 클릭. shared 는 features 를 import 하지 않으므로 app 계층이 주입한다(specs/023 FR-013). */
+  onLogout?: () => void
+}
+
+export default function Header({ onLogout }: HeaderProps) {
   /** 검색창 입력값. 이 컴포넌트 밖에서 쓰이지 않는 지역 상태다. */
   // const [keyword, setKeyword] = useState('')
 
@@ -117,6 +122,7 @@ export default function Header() {
               type="button"
               aria-label={icon.label}
               className="flex size-[32px] items-center justify-center"
+              onClick={icon.label === '로그아웃' ? onLogout : undefined}
             >
               <img src={icon.src} alt="" aria-hidden className="size-[32px]" />
             </button>

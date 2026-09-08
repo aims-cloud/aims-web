@@ -26,7 +26,12 @@ import Header from './Header'
  * 자식 라우트가 바뀌어도 이 컴포넌트는 언마운트되지 않으므로
  * Navigation의 펼침 상태와 스크롤 위치가 유지된다(FR-003, SC-007).
  */
-export default function AppLayout() {
+interface AppLayoutProps {
+  /** Header 로그아웃 동작 — app 계층이 주입한다(specs/023-common-api-auth FR-013). */
+  onLogout?: () => void
+}
+
+export default function AppLayout({ onLogout }: AppLayoutProps) {
   /*
    * MainContent는 breadcrumb·title 슬롯을 항상 렌더하므로(002 research R-012-3
    * 보류 지점), 라우트 handle이 있는 페이지는 슬롯을 props로 채운다
@@ -45,7 +50,7 @@ export default function AppLayout() {
         Figma가 정의한 슬롯 배경을 채우는 것이다(research R-005).
       */}
       <MainHeader className="bg-neutral-800">
-        <Header />
+        <Header onLogout={onLogout} />
       </MainHeader>
       <MainNav className="bg-gray-10">
         <Navigation />
