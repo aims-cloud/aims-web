@@ -53,14 +53,14 @@ export default function AlarmPolicyToolbar({
         </div>
         <div className="h-7 w-px bg-gray-75" />
         <div className="flex items-center gap-1.5">
-          <Select label="역할" options={[]} value={null} isError isDisabled placeholder="옵션을 불러올 수 없습니다" customSize={{ width: 160 }} />
+          <Select label="역할" options={[]} value={null} isError isDisabled placeholder="-" customSize={{ width: 160 }} />
           <Select
             label="배포영역"
             options={[]}
             value={null}
             isError
             isDisabled
-            placeholder="옵션을 불러올 수 없습니다"
+            placeholder="-"
             customSize={{ width: 200 }}
           />
         </div>

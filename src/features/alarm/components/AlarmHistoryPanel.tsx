@@ -126,7 +126,7 @@ export default function AlarmHistoryPanel({ variant = 'full', policyId }: AlarmH
                   value={null}
                   isError
                   isDisabled
-                  placeholder="옵션을 불러올 수 없습니다"
+                  placeholder="-"
                   customSize={{ width: 160 }}
                 />
                 <Select
@@ -135,7 +135,7 @@ export default function AlarmHistoryPanel({ variant = 'full', policyId }: AlarmH
                   value={null}
                   isError
                   isDisabled
-                  placeholder="옵션을 불러올 수 없습니다"
+                  placeholder="-"
                   customSize={{ width: 180 }}
                 />
               </>

@@ -101,7 +101,7 @@ export default function WizardStepTarget({ draft, onPatch, showErrors, roleLabel
               value={draft.role === null ? null : { value: draft.role, label: roleLabel ?? draft.role }}
               isError={draft.role === null}
               isDisabled
-              placeholder="옵션을 불러올 수 없습니다"
+              placeholder="-"
               errMessage={showErrors && draft.role === null ? '역할을 선택해주세요.' : undefined}
             />
           </div>
@@ -112,7 +112,7 @@ export default function WizardStepTarget({ draft, onPatch, showErrors, roleLabel
               value={draft.deployZone === null ? null : { value: draft.deployZone, label: deployZoneLabel ?? draft.deployZone }}
               isError={draft.deployZone === null}
               isDisabled
-              placeholder="옵션을 불러올 수 없습니다"
+              placeholder="-"
               errMessage={showErrors && draft.deployZone === null ? '배포영역을 선택해주세요.' : undefined}
             />
           </div>
