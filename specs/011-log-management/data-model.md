@@ -76,3 +76,78 @@ export function displayValue(value: string | null): string           // null →
 - 분포: 결과 success 다수·failure 3건·inProgress 2건(완료 일시 null), 화면 null 다수(Figma "-"), 설명 null 다수, 생성 일시 2026-02~2026-03 분포(기간 필터 검증), 대소문자 혼합 영문 값 포함(검색 검증).
 - 표본 텍스트는 Figma 원문 재사용: 내용 '로그인', 작업 '사용자', 사용자 '관리자(superadmin)', IP '192.168.130.251', 일시 '2026.02. 25 11:33:00' 형식은 프로젝트 표기 규칙('2026. 02. 25 11:33:00')으로 통일.
 - 전체 건수·페이지 수는 항상 fixture에서 계산(Clarifications — 326/58 하드코딩 금지).
+
+
+---
+
+# Phase 2 Data Model: API 연동 (2026-09-08)
+
+위 Phase 1 모델은 이력으로 보존한다. Phase 2에서 `LogEntry`는 API 응답에서 mapper로 생성되는 ViewModel이 되고, fixture·`createdDate`·`inProgress`는 제거된다. DTO·mapper 상세는 [contracts/log-query-contract.md](./contracts/log-query-contract.md) §2·§3.
+
+## LogEntry (Phase 2)
+
+```ts
+export type LogResult = 'success' | 'failure'          // API enum SUCCESS|FAILURE (DIFF-001 확정 — inProgress 제거)
+
+export interface LogEntry {
+  id: string                    // API logId(int64) → String (DIFF-009). 라우트 :logId·Table getRowId
+  createdAtText: string         // startedAt → 브라우저 로컬 'YYYY. MM. DD HH:mm:ss' (DIFF-003)
+  createdAt: Date               // 원본 시각 — 정렬·표시 재계산용(문자열 재파싱 금지)
+  completedAtText: string | null
+  userDisplayName: string       // userName
+  userId: string | null         // 상세 응답에만 존재 (DIFF-002) — 목록 항목은 null
+  accessIp: string | null       // clientIp — 상세 전용, 목록 항목은 null
+  screen: string | null
+  action: string
+  content: string
+  result: LogResult
+  description: string | null
+}
+```
+
+- 제거: `createdDate`(클라이언트 기간 비교용 — 서버 필터로 대체), `inProgress`.
+- `formatUser(entry)`: `userId === null`이면 `userDisplayName`만, 있으면 `'이름 (id)'`. 목록 컬럼은 항상 `userDisplayName`.
+- 문자열 필드는 텍스트 노드로만 렌더한다(HTML 해석 금지).
+
+## LogListPage
+
+```ts
+export interface LogListPage {
+  items: LogEntry[]
+  page: number            // API 1-based
+  size: number
+  totalElements: number   // Table totalCount
+  totalPages: number
+}
+```
+
+## AppliedLogQuery (적용된 조회 조건)
+
+contracts/log-query-contract.md §1. 초기값 `from=to=오늘`, `page=1`, `size=10`, `sort=null`, `keyword=''`. 필터·정렬 변경은 `page`를 1로 되돌린다. query key는 이 객체 전체다.
+
+### 상태 전이
+
+| 이벤트 | applied 변화 | 부수 효과 |
+|--------|--------------|-----------|
+| 기간 변경(DateField onChange) | `withRange` (page 1) | 무효 기간이면 요청 없음 + Table 오류 상태 |
+| 검색 확정(SearchInput onSearch) | `withKeyword` (page 1) | |
+| 정렬 변경 | `withSort` (page 1) | `startedAt` 외 컬럼은 정렬 불가(DIFF-007) |
+| 페이지 이동 | `withPage` | 선택 해제 |
+| 새로고침 | `initialLogQuery(now)` | 툴바 재마운트, 선택 해제, 정렬 초기화 |
+
+## 상세 조회 상태 (하단 패널·상세 페이지 공용)
+
+| 상태 | 판정 | 표시 |
+|------|------|------|
+| 비정수 id | `!/^\d+$/.test(logId)` | Not Found 문구(요청 없음) |
+| 로딩 | `isPending` | 로딩 문구 — Not Found 표시 금지 |
+| not-found | `ApiError.status === 404` | Phase 1 Not Found 문구 |
+| forbidden | 401 \| 403 | 권한 오류 문구 |
+| server | 그 외·네트워크·MappingError·`success=false` | 서버 오류 문구 |
+| 정상 | data | `LogDetailTable` |
+
+## 검증 규칙 (mapper)
+
+- 필수: `logId`(safe integer), `startedAt`(파싱 가능), `result`(SUCCESS|FAILURE). 하나라도 실패 → `MappingError(field)` → query error. 부분 성공 렌더 없음.
+- 선택: `completedAt`·`screen`·`description`·`userId`·`clientIp` — `undefined|null|''` → null → "-".
+- `MappingError`에는 필드명만 담는다(로그 본문 비포함).
