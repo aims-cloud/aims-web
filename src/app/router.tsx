@@ -10,6 +10,7 @@ import BillingInvoicePage from '../pages/BillingInvoicePage'
 import GpuDashboardPage from '../pages/GpuDashboardPage'
 import IntegratedReportFormPage from '../pages/IntegratedReportFormPage'
 import IntegratedReportPage from '../pages/IntegratedReportPage'
+import IntegratedTopologyPage from '../pages/IntegratedTopologyPage'
 import IpAddressDetailPage from '../pages/IpAddressDetailPage'
 import IpAddressPage from '../pages/IpAddressPage'
 import LogManagementDetailPage from '../pages/LogManagementDetailPage'
@@ -75,6 +76,7 @@ const pageElements: Partial<Record<string, ReactElement>> = {
   '/asset/physical': <PhysicalAssetPage />,
   '/asset/virtual': <VirtualAssetPage />,
   '/topology/virtual-server-group': <VirtualServerGroupPage />,
+  '/topology/integrated': <IntegratedTopologyPage />,
 }
 
 /**
@@ -119,6 +121,7 @@ const pageHandles: Partial<Record<string, AppRouteHandle>> = {
     breadcrumb: ['CMP', '토폴로지', '가상서버 그룹'],
     title: '가상서버 그룹',
   },
+  '/topology/integrated': { breadcrumb: ['CMP', '토폴로지', '통합 토폴로지'], title: '통합 토폴로지' },
 }
 
 const leafRoutes = flattenLeafItems().map((item) => ({
