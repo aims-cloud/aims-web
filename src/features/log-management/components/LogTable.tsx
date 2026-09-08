@@ -1,72 +1,80 @@
-import { useEffect, useMemo } from 'react'
+import { useMemo } from 'react'
 import {
   Table,
-  useTablePagination,
-  useTableSort,
   type ColDef,
   type PaginationState,
   type RowSelection,
+  type Sorting,
   type TableRow,
 } from '@innogrid/ui'
-import type { LogEntry } from '../types/log'
+import type { LogSort } from '../model/logQuery'
 import { displayValue } from '../model/logPresentation'
+import type { LogEntry } from '../types/log'
 import LogResultBadge from './LogResultBadge'
 
 interface LogTableProps {
-  /** 필터 적용된 목록 — 필터링은 페이지가 수행한다(R-11b 선례) */
-  logs: LogEntry[]
-  filterActive: boolean
-  /** 시작>종료 — 목록 조회 미수행 + 오류 상태(FR-011, TBL-FEEDBACK-SWITCH) */
-  invalidRange: boolean
-  /**
-   * 필터 변경 시 증가 — 첫 페이지로 이동(FR-014).
-   * 정렬·페이징 훅은 테이블 내부에 둔다(005·010 선례 — 페이지 레벨로 올리면
-   * Table 내부 갱신과 페이지 재렌더가 맞물려 렌더 루프가 발생, 011 구현 검증).
-   */
-  pageResetKey: number
+  /** 현재 페이지 항목 — 서버가 필터·정렬·페이징한 결과 */
+  items: LogEntry[]
+  /** 서버 totalElements */
+  totalCount: number
+  /** 0-based pageIndex (applied.page - 1) */
+  pagination: PaginationState
+  onPaginationChange: (pagination: PaginationState) => void
+  sort: LogSort | null
+  onSortChange: (sort: LogSort | null) => void
+  isLoading: boolean
+  isError: boolean
+  errorMessage: string
   rowSelection: RowSelection
   setRowSelection: React.Dispatch<React.SetStateAction<RowSelection>>
 }
 
 /**
- * 로그 목록 테이블 (Figma 10:37545 — 8컬럼 균등 폭·전 컬럼 정렬·단일 선택).
- * 정렬·클라이언트 페이징·빈/오류 상태·행 선택은 Table 내장 기능(005 선례).
- * 전체 건수·페이지 수는 totalCount(배열 길이)에서 계산된다(하드코딩 금지).
+ * 로그 목록 테이블 (Figma 10:37545 — 8컬럼 균등 폭·단일 선택).
+ *
+ * LOG-API-UI-DIFF-006 (specs/011-log-management/api-ui-differences.md)
+ * 화면: 페이징 세트 — 전체 건수·페이지 이동 (FR-005→FR-024)
+ * Swagger: getAuditLogs page(1-based, min 1)·size(≤100)·data.totalElements
+ * 처리: useClientPagination 제거, pagination/setPagination 을 controlled 로 받아 pageIndex+1 → page, totalCount=totalElements
+ * 제한: 클라이언트 정렬·필터 없음 — 현재 페이지 데이터만 보유하며 전체처럼 정렬하지 않는다
+ *
+ * LOG-API-UI-DIFF-007
+ * 화면: 8컬럼 전부 정렬 아이콘 (10:39992)
+ * Swagger: sort 허용 필드 미기재(기본 startedAt,desc)
+ * 처리: 생성 일시(createdAt→startedAt)만 enableSorting, 나머지 7컬럼 enableSorting:false
+ * 제한: 실측으로 허용 필드가 확인되면 mapper.SORT_FIELD_BY_COLUMN·LogSortColumn 확장 후 해제
  */
 export default function LogTable({
-  logs,
-  filterActive,
-  invalidRange,
-  pageResetKey,
+  items,
+  totalCount,
+  pagination,
+  onPaginationChange,
+  sort,
+  onSortChange,
+  isLoading,
+  isError,
+  errorMessage,
   rowSelection,
   setRowSelection,
 }: LogTableProps) {
-  const { sorting, setSorting } = useTableSort()
-  const { pagination, setPagination } = useTablePagination({
-    initialState: { pageIndex: 0, pageSize: 10 },
-  })
-
-  // 필터 변경 신호 → 첫 페이지 이동(FR-014)
-  useEffect(() => {
-    setPagination((prev: PaginationState) => ({ ...prev, pageIndex: 0 }))
-  }, [pageResetKey, setPagination])
-
   const columns = useMemo<ColDef<LogEntry>[]>(
     () => [
-      { id: 'createdAt', header: '생성 일시', accessorKey: 'createdAtText' },
+      { id: 'createdAt', header: '생성 일시', accessorKey: 'createdAtText', enableSorting: true },
       {
         id: 'completedAt',
         header: '완료 일시',
         accessorFn: (row: LogEntry) => displayValue(row.completedAtText),
+        enableSorting: false,
       },
-      { id: 'user', header: '사용자', accessorKey: 'userDisplayName' },
-      { id: 'screen', header: '화면', accessorFn: (row: LogEntry) => displayValue(row.screen) },
-      { id: 'action', header: '작업', accessorKey: 'action' },
-      { id: 'content', header: '내용', accessorKey: 'content' },
+      { id: 'user', header: '사용자', accessorKey: 'userDisplayName', enableSorting: false },
+      { id: 'screen', header: '화면', accessorFn: (row: LogEntry) => displayValue(row.screen), enableSorting: false },
+      { id: 'action', header: '작업', accessorKey: 'action', enableSorting: false },
+      { id: 'content', header: '내용', accessorKey: 'content', enableSorting: false },
       {
         id: 'result',
         header: '결과',
         accessorKey: 'result',
+        enableSorting: false,
         cell: ({ row }: { row: TableRow<LogEntry> }) => <LogResultBadge result={row.original.result} />,
         meta: { enableTooltip: false },
       },
@@ -74,27 +82,40 @@ export default function LogTable({
         id: 'description',
         header: '설명',
         accessorFn: (row: LogEntry) => displayValue(row.description),
+        enableSorting: false,
       },
     ],
     [],
   )
 
+  // applied.sort ↔ Table Sorting 상호 변환(controlled). 서버 정렬만 존재하므로 Table 은 표시 상태만 갖는다.
+  const sorting: Sorting = sort === null ? [] : [{ id: sort.column, desc: sort.direction === 'desc' }]
+  const handleSortingChange: React.Dispatch<React.SetStateAction<Sorting>> = (updater) => {
+    const next = typeof updater === 'function' ? updater(sorting) : updater
+    const first = next.find((item: Sorting[number]) => item.id === 'createdAt')
+    onSortChange(first === undefined ? null : { column: 'createdAt', direction: first.desc ? 'desc' : 'asc' })
+  }
+  const handlePaginationChange: React.Dispatch<React.SetStateAction<PaginationState>> = (updater) => {
+    const next = typeof updater === 'function' ? updater(pagination) : updater
+    onPaginationChange(next)
+  }
+
   return (
     <Table
       columns={columns}
-      data={invalidRange ? [] : logs}
-      totalCount={invalidRange ? 0 : logs.length}
+      data={items}
+      totalCount={totalCount}
       getRowId={(row) => row.id}
       sorting={sorting}
-      setSorting={setSorting}
-      useClientPagination
+      setSorting={handleSortingChange}
       pagination={pagination}
-      setPagination={setPagination}
+      setPagination={handlePaginationChange}
       rowSelection={rowSelection}
       setRowSelection={setRowSelection}
-      isError={invalidRange}
-      errorMessage="유효하지 않은 기간입니다. 시작일과 종료일을 확인해주세요."
-      emptyMessage={filterActive ? '검색 결과가 없습니다.' : '로그 데이터가 없습니다.'}
+      isLoading={isLoading}
+      isError={isError}
+      errorMessage={errorMessage}
+      emptyMessage="검색 결과가 없습니다."
     />
   )
 }

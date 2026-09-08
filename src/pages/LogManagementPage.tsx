@@ -1,82 +1,91 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useTableSelection } from '@innogrid/ui'
+import { useAuditLogList } from '../features/log-management/api/auditLogQueries'
 import LogBottomPanel from '../features/log-management/components/LogBottomPanel'
 import LogTable from '../features/log-management/components/LogTable'
 import LogToolbar from '../features/log-management/components/LogToolbar'
+import { isValidRange } from '../features/log-management/model/logFilters'
 import {
-  EMPTY_LOG_FILTER,
-  isValidRange,
-  matchesLogFilter,
-  type LogFilter,
-} from '../features/log-management/model/logFilters'
-import { fixtureLogRepository } from '../features/log-management/repository/fixtureLogRepository'
-import type { LogRepository } from '../features/log-management/repository/logRepository'
+  initialLogQuery,
+  withKeyword,
+  withPage,
+  withRange,
+  withSort,
+  type AppliedLogQuery,
+} from '../features/log-management/model/logQuery'
 
-/** 단일 주입 지점 — API 전환 시 이 한 줄만 교체한다(FR-021, contracts C-1). */
-const logRepository: LogRepository = fixtureLogRepository
+const INVALID_RANGE_MESSAGE = '유효하지 않은 기간입니다. 시작일과 종료일을 확인해주세요.'
+const LIST_ERROR_MESSAGE = '로그 목록을 불러오지 못했습니다.'
 
 /**
- * 관측 > 로그 관리 목록 (Figma 10:37545, specs/011-log-management).
+ * 관측 > 로그 관리 목록 (Figma 10:37545, specs/011-log-management Phase 2).
  * breadcrumb·타이틀은 라우트 handle로 AppLayout이 렌더한다.
- * 필터는 페이지 수준 사전 필터(R-11b), 필터 변경 시 첫 페이지로 이동(FR-014 —
- * pageResetKey). 새로고침은 툴바·테이블 재마운트로 필터·정렬·페이지를 초기화(FR-015).
+ * 조회 조건(applied)은 이 페이지가 보유하고 서버 query key 가 된다. 툴바 입력(draft)과 분리한다.
  */
 export default function LogManagementPage() {
   const navigate = useNavigate()
   const { rowSelection, setRowSelection } = useTableSelection()
-  const [filter, setFilter] = useState<LogFilter>(EMPTY_LOG_FILTER)
-  const [pageResetKey, setPageResetKey] = useState(0)
-  const [refreshKey, setRefreshKey] = useState(0)
+  const [applied, setApplied] = useState<AppliedLogQuery>(() => initialLogQuery(new Date()))
+  const [toolbarKey, setToolbarKey] = useState(0)
 
-  const logs = logRepository.listLogs()
-  const rangeValid = isValidRange(filter.rangeStart, filter.rangeEnd)
-  const filtered = rangeValid ? logs.filter((entry) => matchesLogFilter(entry, filter)) : []
-  const filterActive =
-    filter.rangeStart !== null || filter.rangeEnd !== null || filter.keyword.trim() !== ''
+  /*
+   * LOG-API-UI-DIFF-013 (specs/011-log-management/api-ui-differences.md)
+   * 화면: 시작>종료면 조회하지 않고 오류 상태(FR-011)
+   * Swagger: from>to 서버 동작 미기재
+   * 처리: isValidRange 로 사전 판정 → query enabled=false, Table isError
+   * 제한: 서버 동작에 의존하지 않음
+   */
+  const rangeValid = isValidRange(applied.from, applied.to)
+  const list = useAuditLogList(applied, rangeValid)
 
   const selectedId = Object.keys(rowSelection).find((id) => rowSelection[id]) ?? null
-  const selectedLog = filtered.find((entry) => entry.id === selectedId) ?? null
 
-  /** 필터 변경 공통 처리 — 첫 페이지 이동(FR-014) */
-  const applyFilter = (patch: Partial<LogFilter>) => {
-    setFilter((prev) => ({ ...prev, ...patch }))
-    setPageResetKey((key) => key + 1)
+  /*
+   * LOG-API-UI-DIFF-014 (specs/011-log-management/api-ui-differences.md)
+   * 화면: 필터·정렬 변경 시 첫 페이지(FR-014), 새로고침은 조건·정렬·페이지·선택 초기화(FR-015)
+   * Swagger: 서버는 요청된 page 만 반환
+   * 처리: withRange/withKeyword/withSort 가 page 1 로 되돌리고 query key 가 바뀌어 재요청. 새로고침은 initialLogQuery + 툴바 재마운트
+   * 제한: 새로고침 기본 기간은 오늘~오늘(DIFF-004)
+   */
+  const applyQuery = (next: AppliedLogQuery) => {
+    setApplied(next)
+    setRowSelection({})
   }
 
   const handleRefresh = () => {
-    setFilter(EMPTY_LOG_FILTER)
-    setRowSelection({})
-    // 재마운트로 툴바 입력·테이블 정렬·페이지를 함께 초기화한다(FR-015)
-    setRefreshKey((key) => key + 1)
+    applyQuery(initialLogQuery(new Date()))
+    setToolbarKey((key) => key + 1)
   }
 
   return (
     <div className="flex h-full flex-col gap-4 px-6 pb-6">
       <LogToolbar
-        key={`toolbar-${refreshKey}`}
+        key={`toolbar-${toolbarKey}`}
+        initialRange={{ from: applied.from, to: applied.to }}
         invalidRange={!rangeValid}
-        onChangeRange={(rangeStart, rangeEnd) => applyFilter({ rangeStart, rangeEnd })}
-        onSearch={(keyword) => applyFilter({ keyword })}
+        onChangeRange={(from, to) => applyQuery(withRange(applied, from, to))}
+        onSearch={(keyword) => applyQuery(withKeyword(applied, keyword))}
         onClickRefresh={handleRefresh}
       />
       {/* 가상 스크롤 Table은 고정 높이 grid 래퍼가 필요하다(008 선례) */}
       <div className="grid h-[520px]">
         <LogTable
-          key={`table-${refreshKey}`}
-          logs={filtered}
-          filterActive={filterActive}
-          invalidRange={!rangeValid}
-          pageResetKey={pageResetKey}
+          items={list.data?.items ?? []}
+          totalCount={rangeValid ? list.data?.totalElements ?? 0 : 0}
+          pagination={{ pageIndex: applied.page - 1, pageSize: applied.size }}
+          onPaginationChange={(pagination) => applyQuery(withPage(applied, pagination.pageIndex + 1))}
+          sort={applied.sort}
+          onSortChange={(sort) => applyQuery(withSort(applied, sort))}
+          isLoading={rangeValid && list.isPending}
+          isError={!rangeValid || list.isError}
+          errorMessage={rangeValid ? LIST_ERROR_MESSAGE : INVALID_RANGE_MESSAGE}
           rowSelection={rowSelection}
           setRowSelection={setRowSelection}
         />
       </div>
-      {selectedLog !== null && (
-        <LogBottomPanel
-          entry={selectedLog}
-          onClickDetail={(entry) => navigate(`/observability/log/${entry.id}`)}
-        />
+      {selectedId !== null && (
+        <LogBottomPanel logId={selectedId} onClickDetail={(logId) => navigate(`/observability/log/${logId}`)} />
       )}
     </div>
   )

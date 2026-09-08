@@ -1,39 +1,14 @@
-import type { LogEntry } from '../types/log'
-
 /**
- * 로그 목록 사전 필터 (Table 밖 수행 — 005 R-11b 선례).
- * 기간(생성 일시 기준·양 끝 포함)과 검색어(부분 일치·대소문자 무시)는 AND(FR-010~013).
+ * 기간 유효성 (FR-011·FR-026).
+ * Phase 1 의 클라이언트 필터(matchesLogFilter)는 서버 필터로 대체되어 제거됐다(specs/011 Phase 2, DIFF-005).
+ *
+ * LOG-API-UI-DIFF-013 (specs/011-log-management/api-ui-differences.md)
+ * 화면: 시작>종료면 조회하지 않고 오류 상태 표시
+ * Swagger: from>to 일 때 서버 동작 미기재
+ * 처리: 클라이언트에서 사전 판정해 요청 자체를 보내지 않는다(query enabled=false)
+ * 제한: 서버 동작에 의존하지 않으므로 실측 불필요
  */
-
-export interface LogFilter {
-  /** 'YYYY-MM-DD' — null이면 미적용 */
-  rangeStart: string | null
-  rangeEnd: string | null
-  /** 확정된 검색어 */
-  keyword: string
-}
-
-export const EMPTY_LOG_FILTER: LogFilter = { rangeStart: null, rangeEnd: null, keyword: '' }
-
-/** 시작>종료면 무효(FR-011). 한쪽만 지정은 유효(열린 범위). */
 export function isValidRange(rangeStart: string | null, rangeEnd: string | null): boolean {
   if (rangeStart === null || rangeEnd === null) return true
   return rangeStart <= rangeEnd
-}
-
-export function matchesLogFilter(entry: LogEntry, filter: LogFilter): boolean {
-  if (filter.rangeStart !== null && entry.createdDate < filter.rangeStart) return false
-  if (filter.rangeEnd !== null && entry.createdDate > filter.rangeEnd) return false
-
-  const keyword = filter.keyword.trim().toLowerCase()
-  if (keyword === '') return true
-  // 목록에 표시되는 5필드만 — userId·접속 IP 제외(FR-012, analyze F3)
-  const haystack = [
-    entry.userDisplayName,
-    entry.screen ?? '',
-    entry.action,
-    entry.content,
-    entry.description ?? '',
-  ]
-  return haystack.some((value) => value.toLowerCase().includes(keyword))
 }
