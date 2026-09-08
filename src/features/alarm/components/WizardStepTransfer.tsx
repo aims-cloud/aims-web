@@ -11,6 +11,12 @@ interface WizardStepTransferProps {
 /**
  * 마법사 3단계 — 전송 설정 (Figma 24:74311).
  * 수신자 선택기 + 알림 방식 체크박스(Email/SMS — 최소 1개 필수, FR-022·contracts C-4).
+ *
+ * ALARM-API-UI-DIFF-039 (specs/010-alarm-management/api-ui-differences.md)
+ * 화면: Email/SMS 체크박스 ≥1 필수(Figma)
+ * Swagger: Delivery.channels enum[] — 채널별 필수 조건·수신 주소 유효성 미기재
+ * 처리: 클라이언트는 ≥1 개만 검증. 주소 유효성은 서버 응답(message)에 따른다
+ * 제한: 서버 검증 규칙 미문서화
  */
 export default function WizardStepTransfer({ draft, onPatch, showErrors }: WizardStepTransferProps) {
   const channelMissing = !draft.channels.email && !draft.channels.sms

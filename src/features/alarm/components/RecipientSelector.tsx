@@ -14,17 +14,10 @@ import {
   type HeaderCheckboxProps,
   type TableRow,
 } from '@innogrid/ui'
-import type { DraftRecipient, OrgTreeNodeViewModel } from '../types/alarm'
-import { ORG_MEMBERS, ORG_TREE } from '../model/fixtures'
+import { alarmErrorMessage, useRecipientCandidates } from '../api/alarmQueries'
+import type { DraftRecipient } from '../types/alarm'
 
 const TYPE_LABELS = { person: '개인', organization: '조직' } as const
-
-/** 트리에서 팀(leaf) 노드만 평탄화 */
-function flattenTeams(nodes: OrgTreeNodeViewModel[]): OrgTreeNodeViewModel[] {
-  return nodes.flatMap((node) => (node.children ? flattenTeams(node.children) : [node]))
-}
-
-const ALL_TEAMS = flattenTeams(ORG_TREE)
 
 interface RecipientSelectorProps {
   recipients: DraftRecipient[]
@@ -32,16 +25,20 @@ interface RecipientSelectorProps {
 }
 
 /**
- * 전송 설정 수신자 선택기 (Figma 24:74311 — 조직 트리 + 멤버 목록 + 추가/제거 +
- * 선택된 수신자 표). innogrid Tree는 label string 전용·checkbox 슬롯이 없어
- * 트리·멤버 목록은 직접 구성하고 체크박스는 innogrid Checkbox를 쓴다(plan Complexity).
+ * 전송 설정 수신자 선택기 (Figma 24:74311 — 조직 트리 + 멤버 목록 + 추가/제거 + 선택된 수신자 표).
+ * innogrid Tree 는 label string 전용·checkbox 슬롯이 없어 트리·멤버 목록은 직접 구성한다(Phase 1 Complexity 유지).
+ *
+ * ALARM-API-UI-DIFF-023 / ALARM-API-UI-DIFF-038 (specs/010-alarm-management/api-ui-differences.md)
+ * 화면: 회사>본부>팀 3단 트리 + 팀별 멤버(Phase 1 fixture)
+ * Swagger: GET /policies/recipient-candidates?keyword → organizations[{orgId, name, members[{userId,name}]}] — 하위 조직 필드 없음.
+ *          Delivery.recipients[{targetType, targetId}]
+ * 처리: 1단 트리(조직 → 멤버). 조직 = ORGANIZATION+orgId, 개인 = INDIVIDUAL+userId. 동일 항목 중복 추가 방지(같은 유형+id).
+ *       검색은 서버 keyword 파라미터. 조직과 소속 개인 동시 선택은 그대로 전송(서버 정책 미기재)
+ * 제한: description 의 "하위 조직"은 스키마 부재로 미구현
  */
 export default function RecipientSelector({ recipients, onChange }: RecipientSelectorProps) {
-  const [expandedIds, setExpandedIds] = useState<Set<string>>(
-    () => new Set(['org-inno', 'org-ops']),
-  )
-  const [selectedTeamId, setSelectedTeamId] = useState<string | null>(null)
-  const [checkedTeamIds, setCheckedTeamIds] = useState<Set<string>>(() => new Set())
+  const [selectedOrgId, setSelectedOrgId] = useState<string | null>(null)
+  const [checkedOrgIds, setCheckedOrgIds] = useState<Set<string>>(() => new Set())
   const [checkedMemberIds, setCheckedMemberIds] = useState<Set<string>>(() => new Set())
   const [leftKeyword, setLeftKeyword] = useState('')
   const [appliedLeftKeyword, setAppliedLeftKeyword] = useState('')
@@ -49,12 +46,12 @@ export default function RecipientSelector({ recipients, onChange }: RecipientSel
   const [appliedRightKeyword, setAppliedRightKeyword] = useState('')
   const { rowSelection, setRowSelection } = useTableSelection()
   const { sorting, setSorting } = useTableSort()
-  const { pagination, setPagination } = useTablePagination({
-    initialState: { pageIndex: 0, pageSize: 10 },
-  })
+  const { pagination, setPagination } = useTablePagination({ initialState: { pageIndex: 0, pageSize: 10 } })
 
-  const selectedTeam = ALL_TEAMS.find((team) => team.id === selectedTeamId) ?? null
-  const members = ORG_MEMBERS.filter((member) => member.teamId === selectedTeamId)
+  const candidates = useRecipientCandidates(appliedLeftKeyword)
+  const organizations = candidates.data ?? []
+  const selectedOrg = organizations.find((org) => org.id === selectedOrgId) ?? null
+  const members = selectedOrg?.members ?? []
 
   const toggleSet = (set: Set<string>, id: string): Set<string> => {
     const next = new Set(set)
@@ -65,29 +62,26 @@ export default function RecipientSelector({ recipients, onChange }: RecipientSel
 
   const handleAdd = () => {
     const added: DraftRecipient[] = [
-      ...ALL_TEAMS.filter((team) => checkedTeamIds.has(team.id)).map((team) => ({
-        id: team.id,
-        name: team.name,
-        type: 'organization' as const,
-      })),
-      ...ORG_MEMBERS.filter((member) => checkedMemberIds.has(member.id)).map((member) => ({
-        id: member.id,
-        name: member.name,
-        type: 'person' as const,
-      })),
+      ...organizations.filter((org) => checkedOrgIds.has(org.id)).map((org) => ({ id: org.id, name: org.name, type: 'organization' as const })),
+      ...organizations
+        .flatMap((org) => org.members)
+        .filter((member) => checkedMemberIds.has(member.id))
+        .map((member) => ({ id: member.id, name: member.name, type: 'person' as const })),
     ]
     const merged = [...recipients]
     for (const recipient of added) {
-      if (!merged.some((existing) => existing.id === recipient.id)) merged.push(recipient)
+      if (!merged.some((existing) => existing.id === recipient.id && existing.type === recipient.type)) merged.push(recipient)
     }
     onChange(merged)
-    setCheckedTeamIds(new Set())
+    setCheckedOrgIds(new Set())
     setCheckedMemberIds(new Set())
   }
 
+  const rowId = (recipient: DraftRecipient) => `${recipient.type}:${recipient.id}`
+
   const handleRemove = () => {
-    const removeIds = Object.keys(rowSelection).filter((id) => rowSelection[id])
-    onChange(recipients.filter((recipient) => !removeIds.includes(recipient.id)))
+    const removeIds = new Set(Object.keys(rowSelection).filter((id) => rowSelection[id]))
+    onChange(recipients.filter((recipient) => !removeIds.has(rowId(recipient))))
     setRowSelection({})
   }
 
@@ -109,50 +103,6 @@ export default function RecipientSelector({ recipients, onChange }: RecipientSel
     ],
     [],
   )
-
-  /** 본부/회사 노드 — 펼침 토글 행 + 자식 재귀 */
-  const renderNode = (node: OrgTreeNodeViewModel, depth: number) => {
-    const keyword = appliedLeftKeyword.trim().toLowerCase()
-    if (node.children === undefined) {
-      // 팀(leaf) — 체크박스 + 이름(클릭 시 멤버 패널 갱신), 선택 팀 하이라이트
-      if (keyword !== '' && !node.name.toLowerCase().includes(keyword)) return null
-      return (
-        <div
-          key={node.id}
-          className={`flex h-9 items-center gap-1.5 rounded px-2 ${selectedTeamId === node.id ? 'bg-gray-25' : ''}`}
-          style={{ paddingLeft: 8 + depth * 16 }}
-        >
-          <Checkbox
-            id={`team-${node.id}`}
-            checked={checkedTeamIds.has(node.id)}
-            onCheckedChange={() => setCheckedTeamIds((prev) => toggleSet(prev, node.id))}
-          />
-          <button
-            type="button"
-            className="min-w-0 flex-1 cursor-pointer truncate text-left text-[13px] font-medium text-gray-600"
-            onClick={() => setSelectedTeamId(node.id)}
-          >
-            {node.name}
-          </button>
-        </div>
-      )
-    }
-    const isExpanded = expandedIds.has(node.id)
-    return (
-      <div key={node.id}>
-        <button
-          type="button"
-          className="flex h-9 w-full cursor-pointer items-center gap-1.5 rounded px-2 text-left"
-          style={{ paddingLeft: 8 + depth * 16 }}
-          onClick={() => setExpandedIds((prev) => toggleSet(prev, node.id))}
-        >
-          <span className="w-3 text-[10px] text-gray-500">{isExpanded ? '▾' : '▸'}</span>
-          <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-gray-600">{node.name}</span>
-        </button>
-        {isExpanded && node.children.map((child) => renderNode(child, depth + 1))}
-      </div>
-    )
-  }
 
   return (
     <div className="flex items-stretch gap-4">
@@ -176,29 +126,55 @@ export default function RecipientSelector({ recipients, onChange }: RecipientSel
               onClick={() => {
                 setLeftKeyword('')
                 setAppliedLeftKeyword('')
-                setCheckedTeamIds(new Set())
+                setCheckedOrgIds(new Set())
                 setCheckedMemberIds(new Set())
+                setSelectedOrgId(null)
               }}
             />
           </div>
           <div className="flex gap-2.5">
             <div className="flex h-[320px] min-w-0 flex-1 flex-col overflow-hidden rounded border border-gray-75">
-              <div className="flex h-10 shrink-0 items-center bg-gray-10 px-3 text-[13px] font-semibold text-gray-900">
-                조직
-              </div>
+              <div className="flex h-10 shrink-0 items-center bg-gray-10 px-3 text-[13px] font-semibold text-gray-900">조직</div>
               <div className="flex-1 overflow-y-auto p-1.5">
-                {ORG_TREE.map((node) => renderNode(node, 0))}
+                {candidates.isPending && (
+                  <span className="px-2 py-2 text-[13px] font-medium text-gray-300">수신자 후보를 불러오는 중입니다.</span>
+                )}
+                {candidates.isError && (
+                  <span role="alert" className="px-2 py-2 text-[13px] font-medium text-gray-600">
+                    {alarmErrorMessage(candidates.error)}
+                  </span>
+                )}
+                {candidates.isSuccess && organizations.length === 0 && (
+                  <span className="px-2 py-2 text-[13px] font-medium text-gray-300">조직이 없습니다.</span>
+                )}
+                {organizations.map((org) => (
+                  <div
+                    key={org.id}
+                    className={`flex h-9 items-center gap-1.5 rounded px-2 ${selectedOrgId === org.id ? 'bg-gray-25' : ''}`}
+                  >
+                    <Checkbox
+                      id={`org-${org.id}`}
+                      checked={checkedOrgIds.has(org.id)}
+                      onCheckedChange={() => setCheckedOrgIds((prev) => toggleSet(prev, org.id))}
+                    />
+                    <button
+                      type="button"
+                      className="min-w-0 flex-1 cursor-pointer truncate text-left text-[13px] font-medium text-gray-600"
+                      onClick={() => setSelectedOrgId(org.id)}
+                    >
+                      {org.name}
+                    </button>
+                  </div>
+                ))}
               </div>
             </div>
             <div className="flex h-[320px] min-w-0 flex-1 flex-col overflow-hidden rounded border border-gray-75">
               <div className="flex h-10 shrink-0 items-center bg-gray-10 px-3 text-[13px] font-semibold text-gray-900">
-                {selectedTeam !== null ? `멤버: ${selectedTeam.name}` : '멤버'}
+                {selectedOrg !== null ? `멤버: ${selectedOrg.name}` : '멤버'}
               </div>
               <div className="flex flex-1 flex-col gap-0.5 overflow-y-auto p-1.5">
                 {members.length === 0 ? (
-                  <span className="px-2 py-2 text-[13px] font-medium text-gray-300">
-                    팀을 선택하면 멤버가 표시됩니다.
-                  </span>
+                  <span className="px-2 py-2 text-[13px] font-medium text-gray-300">조직을 선택하면 멤버가 표시됩니다.</span>
                 ) : (
                   members.map((member) => (
                     <div key={member.id} className="flex h-9 items-center gap-1.5 px-2">
@@ -257,7 +233,7 @@ export default function RecipientSelector({ recipients, onChange }: RecipientSel
               columns={columns}
               data={filteredRecipients}
               totalCount={filteredRecipients.length}
-              getRowId={(row) => row.id}
+              getRowId={rowId}
               sorting={sorting}
               setSorting={setSorting}
               useClientPagination

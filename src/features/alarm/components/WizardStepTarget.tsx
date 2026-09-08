@@ -1,11 +1,6 @@
-import { RadioGroupButton, Select, Textarea, Input } from '@innogrid/ui'
+import { Input, RadioGroupButton, Select, Textarea } from '@innogrid/ui'
+import { RESOURCE_TYPE_OPTIONS } from '../model/options'
 import type { OptionItem, PolicyDraft } from '../types/alarm'
-import {
-  RESOURCE_TYPE_OPTIONS,
-  TARGET_OPTIONS,
-  WIZARD_ROLE_OPTIONS,
-  WIZARD_ZONE_OPTIONS,
-} from '../model/fixtures'
 
 /** 입력 필드 라벨 (Figma 입력 필드_타이틀 — 004 FieldLabel 선례) */
 function FieldLabel({ children, required = false }: { children: string; required?: boolean }) {
@@ -44,11 +39,28 @@ interface WizardStepTargetProps {
   draft: PolicyDraft
   onPatch: (patch: Partial<PolicyDraft>) => void
   showErrors: boolean
+  /** 편집 프리필된 역할·배포영역 표시명(옵션 API 미확정 시 값 대신 표시) */
+  roleLabel?: string
+  deployZoneLabel?: string
 }
 
-/** 마법사 1단계 — 대상 선택 (Figma 24:74640·24:74566) */
-export default function WizardStepTarget({ draft, onPatch, showErrors }: WizardStepTargetProps) {
-  const selectedTargets = TARGET_OPTIONS.filter((option) => draft.targetIds.includes(option.value))
+/**
+ * 마법사 1단계 — 대상 선택 (Figma 24:74640·24:74566).
+ *
+ * ALARM-API-UI-DIFF-019 / ALARM-API-UI-DIFF-035 (specs/010-alarm-management/api-ui-differences.md)
+ * 화면: 역할·배포영역 Select, 대상 자원 유형 3종, 범위 전체/개별, 개별 시 대상 자원 다중 Select(fixture 옵션)
+ * Swagger: AlarmPolicyRequest roleId·deploymentId(옵션 API 키 미확정 DIFF-005), resourceType 자유 문자열(값 체계 미기재),
+ *          targetScope ALL|INDIVIDUAL — ALL = 선택한 역할·배포영역·유형 내 전체, INDIVIDUAL = targetResourceIds(id 체계·후보 API 미기재)
+ * 처리: 역할·배포영역은 옵션 확인 전 비활성(편집 시 서버 값은 유지·표시). 자원 유형 라벨은 Figma 3종. 개별 대상 Select 는 비활성 + 안내,
+ *       ALL 만 제출 가능. 자원 유형 변경 시 2단계 조건·대상을 초기화하고 안내(부모 notice)
+ * 제한: DIFF-005·019 백엔드 확인 후 옵션 로딩·활성화. 확인 전에는 역할·배포영역 필수 조건으로 신규 생성이 제출되지 않는다
+ */
+export default function WizardStepTarget({ draft, onPatch, showErrors, roleLabel, deployZoneLabel }: WizardStepTargetProps) {
+  const handleResourceTypeChange = (next: OptionItem | null) => {
+    const value = next?.value ?? null
+    if (value === draft.resourceType) return
+    onPatch({ resourceType: value, metricType: null, metric: null, threshold: null, operator: null, targetIds: [] })
+  }
 
   return (
     <div className="flex w-[560px] flex-col gap-5">
@@ -85,20 +97,22 @@ export default function WizardStepTarget({ draft, onPatch, showErrors }: WizardS
           <div className="flex min-w-0 flex-1 flex-col gap-2.5">
             <FieldLabel required>역할</FieldLabel>
             <Select
-              options={WIZARD_ROLE_OPTIONS}
-              value={findOption(WIZARD_ROLE_OPTIONS, draft.role)}
-              onChange={(next) => onPatch({ role: next?.value ?? null })}
-              placeholder="선택해주세요."
+              options={[]}
+              value={draft.role === null ? null : { value: draft.role, label: roleLabel ?? draft.role }}
+              isError={draft.role === null}
+              isDisabled
+              placeholder="옵션을 불러올 수 없습니다"
               errMessage={showErrors && draft.role === null ? '역할을 선택해주세요.' : undefined}
             />
           </div>
           <div className="flex min-w-0 flex-1 flex-col gap-2.5">
             <FieldLabel required>배포영역</FieldLabel>
             <Select
-              options={WIZARD_ZONE_OPTIONS}
-              value={findOption(WIZARD_ZONE_OPTIONS, draft.deployZone)}
-              onChange={(next) => onPatch({ deployZone: next?.value ?? null })}
-              placeholder="선택해주세요."
+              options={[]}
+              value={draft.deployZone === null ? null : { value: draft.deployZone, label: deployZoneLabel ?? draft.deployZone }}
+              isError={draft.deployZone === null}
+              isDisabled
+              placeholder="옵션을 불러올 수 없습니다"
               errMessage={showErrors && draft.deployZone === null ? '배포영역을 선택해주세요.' : undefined}
             />
           </div>
@@ -112,12 +126,13 @@ export default function WizardStepTarget({ draft, onPatch, showErrors }: WizardS
             <FieldLabel required>대상 자원 유형</FieldLabel>
             <Select
               options={RESOURCE_TYPE_OPTIONS}
-              value={findOption(RESOURCE_TYPE_OPTIONS, draft.resourceType)}
-              onChange={(next) => onPatch({ resourceType: next?.value ?? null })}
-              placeholder="선택해주세요."
-              errMessage={
-                showErrors && draft.resourceType === null ? '대상 자원 유형을 선택해주세요.' : undefined
+              value={
+                findOption(RESOURCE_TYPE_OPTIONS, draft.resourceType) ??
+                (draft.resourceType === null ? null : { value: draft.resourceType, label: draft.resourceType })
               }
+              onChange={handleResourceTypeChange}
+              placeholder="선택해주세요."
+              errMessage={showErrors && draft.resourceType === null ? '대상 자원 유형을 선택해주세요.' : undefined}
             />
           </div>
           <div className="flex flex-col gap-2.5">
@@ -138,14 +153,16 @@ export default function WizardStepTarget({ draft, onPatch, showErrors }: WizardS
               <FieldLabel required>대상 자원</FieldLabel>
               <Select
                 isMulti
-                options={TARGET_OPTIONS}
-                value={selectedTargets}
-                onChange={(next) => onPatch({ targetIds: next.map((option) => option.value) })}
-                placeholder="선택해주세요."
-                errMessage={
-                  showErrors && draft.targetIds.length === 0 ? '대상 자원을 선택해주세요.' : undefined
-                }
+                options={[]}
+                value={draft.targetIds.map((id) => ({ value: id, label: id }))}
+                isError
+                isDisabled
+                placeholder="대상 자원 목록을 불러올 수 없습니다"
+                errMessage={showErrors && draft.targetIds.length === 0 ? '대상 자원을 선택해주세요.' : undefined}
               />
+              <span className="text-xs font-medium text-gray-600">
+                개별 대상 선택은 대상 자원 조회 API 확인 전까지 지원되지 않습니다. 범위를 &apos;전체&apos;로 선택해주세요.
+              </span>
             </div>
           )}
         </div>

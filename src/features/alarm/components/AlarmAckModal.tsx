@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { Button, Input, Modal } from '@innogrid/ui'
-import type { AlarmHistoryItemViewModel } from '../types/alarm'
+import { mutationErrorMessage, useAcknowledgeAlarm } from '../api/alarmQueries'
 import { LEVEL_LABELS } from '../model/labels'
+import type { AlarmHistoryItemViewModel } from '../types/alarm'
 
 interface AlarmAckModalProps {
   item: AlarmHistoryItemViewModel
@@ -10,11 +11,17 @@ interface AlarmAckModalProps {
 
 /**
  * 알람 확인 Modal (Figma 10:24848, 480px).
- * 확인 내용 미입력 시 확인 버튼 비활성. 확인해도 fixture는 변하지 않고
- * Modal만 닫힌다(Clarifications — 순수 UI 데모, research R-06).
+ *
+ * ALARM-API-UI-DIFF-010 / ALARM-API-UI-DIFF-032 (specs/010-alarm-management/api-ui-differences.md)
+ * 화면: 확인 = Modal 닫힘만(Phase 1 순수 UI 데모). "확인"이 해제/종료인지 불명
+ * Swagger: POST /histories/{alarmId}/acknowledge { content } — "미확인 알람을 확인 처리", 확인자·시각은 서버 기록.
+ *          해제·종료·해결 endpoint 는 화면 태그에 없음(legacy status API 미사용)
+ * 처리: 확인 = acknowledge 1종·단방향. 요청 중 버튼 비활성(중복 제출 방지), 성공 시 닫힘 + 목록 갱신(훅), 실패 시 Modal 유지·서버 message 표시
+ * 제한: 이미 확인된 알람에 대한 서버 동작 미기재 — unacked 행에서만 열린다
  */
 export default function AlarmAckModal({ item, onClose }: AlarmAckModalProps) {
   const [note, setNote] = useState('')
+  const acknowledge = useAcknowledgeAlarm()
 
   const summaryRows: { label: string; value: string }[] = [
     { label: '발생 일시:', value: item.occurredAtText },
@@ -25,17 +32,23 @@ export default function AlarmAckModal({ item, onClose }: AlarmAckModalProps) {
     { label: '관측값:', value: item.observedValue },
   ]
 
+  const handleConfirm = () => {
+    if (acknowledge.isPending || note.trim() === '') return
+    acknowledge.mutate({ alarmId: item.id, body: { content: note.trim() } }, { onSuccess: onClose })
+  }
+
   return (
     <Modal
       isOpen
       title="알람 확인"
       size={{ width: 480 }}
       onRequestClose={onClose}
-      action={onClose}
+      action={handleConfirm}
       buttonTitle="확인"
-      buttonDisabled={note.trim() === ''}
+      buttonDisabled={note.trim() === '' || acknowledge.isPending}
+      isButtonLoading={acknowledge.isPending}
       subButton={
-        <Button color="secondary" onClick={onClose}>
+        <Button color="secondary" onClick={onClose} disabled={acknowledge.isPending}>
           취소
         </Button>
       }
@@ -60,7 +73,13 @@ export default function AlarmAckModal({ item, onClose }: AlarmAckModalProps) {
             placeholder="확인 내용을 입력해주세요."
             description="확인 내용 입력 시 확인자와 확인 시각이 저장됩니다."
             customSize={{ width: '100%' }}
+            disabled={acknowledge.isPending}
           />
+          {acknowledge.isError && (
+            <span role="alert" className="text-xs font-medium text-red-500">
+              {mutationErrorMessage(acknowledge.error, '알람 확인에 실패했습니다.')}
+            </span>
+          )}
         </div>
       </div>
     </Modal>

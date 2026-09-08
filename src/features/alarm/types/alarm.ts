@@ -1,7 +1,7 @@
 /**
- * 관측 > 알람 화면용 ViewModel (specs/010-alarm-management/data-model.md).
- * 실제 API 계약이 아니다 — endpoint·서버 필드를 암시하지 않는다(FR-025).
- * 발생 이력·정책·마법사 Draft는 서로 다른 타입 계열로 유지한다.
+ * 관측 > 알람 화면용 ViewModel (specs/010-alarm-management/data-model.md Phase 2).
+ * API DTO(api/alarmApi.ts)를 mapper(api/alarmMapper.ts)가 이 타입으로 변환한다.
+ * 컴포넌트는 이 타입만 소비한다(FR-029). 발생 이력·정책·마법사 Draft는 서로 다른 타입 계열로 유지한다.
  */
 
 export type AlarmLevel = 'info' | 'warning' | 'critical'
@@ -11,18 +11,22 @@ export type RecipientType = 'person' | 'organization'
 
 // ── 1. 발생 이력 계열 ─────────────────────────────────────────────
 
-/** 알람 확인 상태 — 확인 여부에 따라 셀 버튼과 Modal이 달라진다(R-05) */
-export type AlarmAckState =
-  | { status: 'unacked' }
-  | { status: 'acked'; ackedAtText: string; ackedBy: string; note: string }
+/**
+ * 알람 확인 상태. 확인 상세(확인자·일시·내용)는 별도 API(getAcknowledgement)라 여기 두지 않는다.
+ * 확인은 acknowledge 1종·단방향이며 해제/종료 상태는 없다(ALARM-API-UI-DIFF-032 — AlarmAckModal 참조).
+ */
+export interface AlarmAckState {
+  status: 'unacked' | 'acked'
+}
 
 /** 채널 전송 결과 — 개인(단일 상태)과 조직(카운터)의 표현이 다르다(Figma 10:24005) */
 export type ChannelResultViewModel =
   | { kind: 'single'; channel: AlarmChannel; status: TransmissionStatus }
   | { kind: 'counts'; channel: AlarmChannel; success: number; sending: number; failed: number }
 
-/** 확장 행 1행 = 수신 대상 1건 */
+/** 확장 행 1행 = 전송 이력(delivery) 1건 */
 export interface TransmissionEntryViewModel {
+  /** API deliveryId — 메시지 상세 조회 키 */
   id: string
   targetName: string
   targetType: RecipientType
@@ -31,9 +35,11 @@ export interface TransmissionEntryViewModel {
   messageChannels: AlarmChannel[]
 }
 
-/** 발생 이력 행 (Figma 10:22537 컬럼) */
+/** 발생 이력 행 (Figma 10:22537 컬럼). 전송 이력은 확장 시 별도 조회한다. */
 export interface AlarmHistoryItemViewModel {
+  /** API alarmId → 문자열 */
   id: string
+  occurredAt: Date
   occurredAtText: string
   level: AlarmLevel
   resourceType: string
@@ -42,25 +48,35 @@ export interface AlarmHistoryItemViewModel {
   observedValue: string
   role: string
   deployZone: string
+  policyId: string | null
   policyName: string
+  /** 알림 전송 이력 셀 숫자 — API deliveryCount */
   transmissionCount: number
   ack: AlarmAckState
-  transmissions: TransmissionEntryViewModel[]
+}
+
+/** 알람 확인 내역 Modal(10:24910) — getAcknowledgement 응답 */
+export interface AlarmAckDetailViewModel {
+  occurredAtText: string
+  level: AlarmLevel
+  resourceType: string
+  resourceName: string
+  criterion: string
+  observedValue: string
+  ackedAtText: string
+  ackedBy: string
+  note: string
 }
 
 // ── 2. 메시지 상세 계열 (Modal 10:24972~10:25234) ────────────────
 
+/**
+ * 전송 대상 1건. API `Recipient`는 targetType·targetId만 제공한다
+ * (ALARM-API-UI-DIFF-009 — MessageDetailModal 참조). 이름·주소·결과·일시는 계약에 없어 두지 않는다.
+ */
 export interface MessageRecipientViewModel {
   id: string
-  name: string
-  loginId: string
-  /** 이메일 주소 또는 전화번호 (channel에 따름) */
-  address: string
-  status: TransmissionStatus
-  /** 미전송이면 '-' */
-  sentAtText: string
-  /** 실패 시 ⓘ 툴팁 내용 */
-  failReason: string | null
+  targetType: RecipientType
 }
 
 export interface MessageDetailViewModel {
@@ -71,12 +87,48 @@ export interface MessageDetailViewModel {
   targetType: RecipientType
   /** 조직 변형에만 존재 — 총 대상자 수·성공/실패 카운터 행 (Figma 10:25046) */
   orgSummary: { totalRecipients: number; successCount: number; failedCount: number } | null
-  subject: string
+  /** messageBody 를 줄 단위로 나눈 것 */
   bodyLines: string[]
   recipients: MessageRecipientViewModel[]
 }
 
 // ── 3. 알람 정책 계열 ────────────────────────────────────────────
+
+/** 정책 목록 행 (Figma 10:31004) — 목록 API 응답 범위(알림 방식·수정 일시·설명 없음, DIFF-013) */
+export interface AlarmPolicyListItemViewModel {
+  id: string
+  name: string
+  role: string
+  deployZone: string
+  resourceType: string
+  criterion: string
+  level: AlarmLevel
+  creator: string
+  createdAtText: string
+}
+
+/** 정책 상세 (하단 패널 상세 탭·상세 페이지 카드) — getPolicy 응답 */
+export interface AlarmPolicyViewModel {
+  id: string
+  alarmType: 'METRIC' | 'LOG'
+  name: string
+  roleId: string
+  role: string
+  deploymentId: string
+  deployZone: string
+  resourceType: string
+  targetScope: 'all' | 'individual'
+  criterion: string
+  level: AlarmLevel
+  channels: AlarmChannel[]
+  /** 'Email + SMS' 등 표기 문자열(channels 조합) */
+  notifyMethodsText: string
+  durationSeconds: number
+  creator: string
+  createdAtText: string
+  updatedAtText: string
+  description: string
+}
 
 export interface PolicyTargetViewModel {
   id: string
@@ -91,25 +143,6 @@ export interface PolicyRecipientViewModel {
   type: RecipientType
 }
 
-/** 정책 목록 행 + 상세 (Figma 10:31004 · 10:35625) */
-export interface AlarmPolicyViewModel {
-  id: string
-  name: string
-  role: string
-  deployZone: string
-  resourceType: string
-  criterion: string
-  level: AlarmLevel
-  /** 목록·상세 표기 문자열 ('Email + SMS' 등 — Figma 원문 유지) */
-  notifyMethodsText: string
-  creator: string
-  createdAtText: string
-  updatedAtText: string
-  description: string
-  targets: PolicyTargetViewModel[]
-  recipients: PolicyRecipientViewModel[]
-}
-
 // ── 4. 마법사 Draft 계열 (정책 ViewModel과 분리) ─────────────────
 
 export interface DraftRecipient {
@@ -120,10 +153,12 @@ export interface DraftRecipient {
 
 /** 마법사 1~3단계 입력 상태 — AlarmPolicyWizardPage 지역 useState로만 산다(FR-023) */
 export interface PolicyDraft {
-  /** 알람 종류 — 메트릭 알람만 선택 가능(Figma 24:74640, 로그 알람 비활성) */
+  /** 알람 종류 — 메트릭 알람만 선택 가능(Figma 24:74640) */
   kind: 'metric'
   name: string
+  /** API roleId 값 */
   role: string | null
+  /** API deploymentId 값 */
   deployZone: string | null
   resourceType: string | null
   targetScope: 'all' | 'individual'
@@ -136,31 +171,39 @@ export interface PolicyDraft {
   level: AlarmLevel
   recipients: DraftRecipient[]
   channels: { email: boolean; sms: boolean }
+  /** 편집 시 기존 조건 문자열(읽기 전용 참고 — ALARM-API-UI-DIFF-025) */
+  sourceCriterion: string | null
+  /** 편집(PUT 전체 교체) 시 UI가 편집하지 않는 서버 값 보존 (ALARM-API-UI-DIFF-037) */
+  preserve: { alarmType: 'METRIC' | 'LOG'; durationSeconds: number; targetResourceIds: string[] } | null
 }
 
-export type WizardMode = 'create' | 'edit' | 'clone'
+export type WizardMode = 'create' | 'edit'
 
-// ── 5. 전송 설정 조직 fixture ────────────────────────────────────
+// ── 5. 수신자 후보 (getRecipientCandidates — 1단 트리) ───────────
 
 export interface OrgTreeNodeViewModel {
+  /** API orgId */
   id: string
   name: string
-  /** 회사 > 본부 > 팀 (팀 = leaf) */
-  children?: OrgTreeNodeViewModel[]
+  members: OrgMemberViewModel[]
 }
 
 export interface OrgMemberViewModel {
+  /** API userId */
   id: string
   name: string
-  teamId: string
+  orgId: string
 }
 
-// ── 6. 필터·옵션 ────────────────────────────────────────────────
+// ── 6. 옵션 ────────────────────────────────────────────────────
 
 export interface OptionItem {
   value: string
   label: string
 }
 
-export type HistorySearchColumn = 'resourceName' | 'policyName' | null
-export type PolicySearchColumn = 'name' | 'creator' | null
+/** 메트릭 카탈로그 (getMetricCatalog) */
+export interface MetricCatalogGroupViewModel {
+  metricType: string
+  metrics: { value: string; label: string; unit: string | null }[]
+}

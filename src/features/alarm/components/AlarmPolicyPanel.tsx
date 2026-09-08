@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { useTableSelection } from '@innogrid/ui'
-import type { AlarmPolicyViewModel, PolicySearchColumn } from '../types/alarm'
-import { ALARM_HISTORY, ALARM_POLICIES } from '../model/fixtures'
-import { matchesPolicyFilter } from '../model/listFilters'
+import { alarmErrorMessage, mutationErrorMessage, useAlarmPolicies, useDeletePolicies, useDuplicatePolicy } from '../api/alarmQueries'
+import { initialPolicyQuery, withPolicyFilter, withPolicyPage, type AppliedPolicyQuery } from '../model/alarmQuery'
+import type { AlarmPolicyListItemViewModel } from '../types/alarm'
 import AlarmPolicyTable from './AlarmPolicyTable'
 import AlarmPolicyToolbar from './AlarmPolicyToolbar'
 import PolicyBottomPanel from './PolicyBottomPanel'
@@ -11,44 +11,65 @@ import PolicyDeleteDialog from './PolicyDeleteDialog'
 interface AlarmPolicyPanelProps {
   onNavigateCreate: () => void
   onNavigateEdit: (policyId: string) => void
-  onNavigateClone: (policyId: string) => void
+  /** 복제 API 로 생성된 새 정책의 편집 마법사로 이동(from=duplicate) */
+  onNavigateDuplicated: (newPolicyId: string) => void
   onNavigateDetail: (policyId: string) => void
 }
 
 /**
  * 알람 정책 탭 패널 (Figma 10:31004 — 툴바+다중 선택 테이블+하단 패널).
- * 005 NetworkZonePage 패턴(페이지 수준 사전 필터·toolbarKey 재마운트·하단 패널)을 따른다.
- * 생성·편집·복제·삭제는 순수 UI 데모 — 목록 데이터 불변(FR-016, R-06).
+ * 적용 조회 조건(applied)이 query key 이며, 툴바 입력은 툴바 지역 상태다.
+ *
+ * ALARM-API-UI-DIFF-026 (specs/010-alarm-management/api-ui-differences.md) — 복제 진입
+ * 화면: 복제 = 값 채운 마법사 → 사용자가 확인 후 생성(Phase 1)
+ * Swagger: POST /policies/{id}/duplicate 가 즉시 새 정책 생성(body 없음)
+ * 처리: 복제 클릭 → duplicate mutation → 새 정책 편집 마법사로 이동(clarify 2026-09-08). 요청에 원본 ID·생성자 등 읽기 전용 값 없음
+ * 제한: 마법사 취소 시 새 정책 삭제는 AlarmPolicyWizardPage 가 처리
  */
-export default function AlarmPolicyPanel({
-  onNavigateCreate,
-  onNavigateEdit,
-  onNavigateClone,
-  onNavigateDetail,
-}: AlarmPolicyPanelProps) {
+export default function AlarmPolicyPanel({ onNavigateCreate, onNavigateEdit, onNavigateDuplicated, onNavigateDetail }: AlarmPolicyPanelProps) {
   const { rowSelection, setRowSelection } = useTableSelection()
-  const [role, setRole] = useState<string | null>(null)
-  const [zone, setZone] = useState<string | null>(null)
-  const [searchColumn, setSearchColumn] = useState<PolicySearchColumn>(null)
-  const [keyword, setKeyword] = useState('')
-  const [deleteTarget, setDeleteTarget] = useState<AlarmPolicyViewModel | null>(null)
+  const [applied, setApplied] = useState<AppliedPolicyQuery>(initialPolicyQuery)
+  const [deleteTarget, setDeleteTarget] = useState<AlarmPolicyListItemViewModel | null>(null)
   const [toolbarKey, setToolbarKey] = useState(0)
+  const [duplicateError, setDuplicateError] = useState<string | null>(null)
+
+  const policies = useAlarmPolicies(applied)
+  const deletePolicies = useDeletePolicies()
+  const duplicate = useDuplicatePolicy()
 
   const selectedIds = Object.keys(rowSelection).filter((id) => rowSelection[id])
   const selectedPolicy =
-    selectedIds.length === 1 ? (ALARM_POLICIES.find((policy) => policy.id === selectedIds[0]) ?? null) : null
+    selectedIds.length === 1 ? (policies.data?.items.find((policy) => policy.id === selectedIds[0]) ?? null) : null
 
-  const filter = { role, deployZone: zone, searchColumn, keyword }
-  const filtered = ALARM_POLICIES.filter((policy) => matchesPolicyFilter(policy, filter))
-  const filterActive = role !== null || zone !== null || keyword.trim() !== ''
+  const applyFilter = (patch: Parameters<typeof withPolicyFilter>[1]) => {
+    setApplied((prev) => withPolicyFilter(prev, patch))
+    setRowSelection({})
+  }
 
   const handleRefresh = () => {
-    setRole(null)
-    setZone(null)
-    setSearchColumn(null)
-    setKeyword('')
+    setApplied(initialPolicyQuery())
     setRowSelection({})
+    setDuplicateError(null)
     setToolbarKey((key) => key + 1)
+  }
+
+  const handleClone = () => {
+    if (selectedPolicy === null || duplicate.isPending) return
+    setDuplicateError(null)
+    duplicate.mutate(selectedPolicy.id, {
+      onSuccess: (created) => onNavigateDuplicated(created.id),
+      onError: (error) => setDuplicateError(mutationErrorMessage(error, '정책 복제에 실패했습니다.')),
+    })
+  }
+
+  const handleDelete = () => {
+    if (deleteTarget === null || deletePolicies.isPending) return
+    deletePolicies.mutate([deleteTarget.id], {
+      onSuccess: () => {
+        setDeleteTarget(null)
+        setRowSelection({})
+      },
+    })
   }
 
   return (
@@ -56,41 +77,48 @@ export default function AlarmPolicyPanel({
       <AlarmPolicyToolbar
         key={toolbarKey}
         hasSingleSelection={selectedPolicy !== null}
+        isCloning={duplicate.isPending}
         onClickCreate={onNavigateCreate}
         onClickEdit={() => {
           if (selectedPolicy !== null) onNavigateEdit(selectedPolicy.id)
         }}
-        onClickClone={() => {
-          if (selectedPolicy !== null) onNavigateClone(selectedPolicy.id)
+        onClickClone={handleClone}
+        onClickDelete={() => {
+          deletePolicies.reset()
+          setDeleteTarget(selectedPolicy)
         }}
-        onClickDelete={() => setDeleteTarget(selectedPolicy)}
-        onChangeRole={setRole}
-        onChangeZone={setZone}
-        onChangeSearchColumn={setSearchColumn}
-        onSearch={setKeyword}
+        onSearch={(keyword) => applyFilter({ keyword })}
         onClickRefresh={handleRefresh}
       />
+      {duplicateError !== null && (
+        <p role="alert" className="text-xs font-medium text-red-500">
+          {duplicateError}
+        </p>
+      )}
       <div className="grid h-[520px]">
         <AlarmPolicyTable
-          policies={filtered}
-          filterActive={filterActive}
+          items={policies.data?.items ?? []}
+          totalCount={policies.data?.totalElements ?? 0}
+          pagination={{ pageIndex: applied.page - 1, pageSize: applied.size }}
+          onPaginationChange={(pagination) => {
+            setApplied((prev) => withPolicyPage(prev, pagination.pageIndex + 1))
+            setRowSelection({})
+          }}
+          sort={applied.sort}
+          onSortChange={(sort) => applyFilter({ sort })}
+          isLoading={policies.isPending}
+          isError={policies.isError}
+          errorMessage={alarmErrorMessage(policies.error)}
           rowSelection={rowSelection}
           setRowSelection={setRowSelection}
         />
       </div>
-      {selectedPolicy !== null && (
-        <PolicyBottomPanel
-          policy={selectedPolicy}
-          histories={ALARM_HISTORY.filter((item) => item.policyName === selectedPolicy.name)}
-          onClickDetail={(policy) => onNavigateDetail(policy.id)}
-        />
-      )}
+      {selectedPolicy !== null && <PolicyBottomPanel policyId={selectedPolicy.id} onClickDetail={onNavigateDetail} />}
       <PolicyDeleteDialog
         target={deleteTarget}
-        onConfirm={() => {
-          setDeleteTarget(null)
-          setRowSelection({})
-        }}
+        isPending={deletePolicies.isPending}
+        errorMessage={deletePolicies.isError ? mutationErrorMessage(deletePolicies.error, '정책 삭제에 실패했습니다.') : null}
+        onConfirm={handleDelete}
         onClose={() => setDeleteTarget(null)}
       />
     </div>

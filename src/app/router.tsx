@@ -222,14 +222,8 @@ export const router = createBrowserRouter([
           title: '알람 정책 편집',
         } satisfies AppRouteHandle,
       },
-      {
-        path: 'observability/alarm/policy/:policyId/clone',
-        element: <AlarmPolicyWizardPage mode="clone" />,
-        handle: {
-          breadcrumb: ['CMP', '관측', '알람', '복제'],
-          title: '알람 정책 복제',
-        } satisfies AppRouteHandle,
-      },
+      // 복제 라우트 없음 — 복제는 서버 duplicate 후 새 정책의 편집 마법사(?from=duplicate)로 진입한다
+      // (specs/010-alarm-management ALARM-API-UI-DIFF-026, clarify 2026-09-08).
       // 통합 보고서 (specs/012 contracts C-3). 생성 라우트는 :reportId보다 먼저 선언한다.
       // 상세는 목록 페이지 재사용(마스터-디테일 — Clarifications), breadcrumb는 목록과 동일.
       {
