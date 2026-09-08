@@ -74,3 +74,70 @@ npm run build
 1. `npm run lint` 0 오류 · `npm run build` 성공.
 2. 대표 화면(발생 이력, 메시지 상세 Modal, 정책 목록, 마법사 1·3·4단계) Figma 스크린샷 대조.
 3. 콘솔 오류 0건, 네트워크 요청(가짜 API) 0건.
+
+
+---
+
+# Phase 2 Quickstart: API 연동 검증 (2026-09-08)
+
+## 사전 준비
+
+- 023 로그인 상태(`/login`에서 직접 로그인). `.env.local`에 `VITE_DEV_PROXY_TARGET` 설정. DevTools Network에서 `/api/v1/monitoring/alarms/*` 관찰.
+- **차단**: 알람 endpoint가 ADMIN 토큰에도 403(DIFF-031)이면 모든 절차가 권한 오류 상태로만 확인된다. 백엔드 수정 후 수행.
+- 이 절차의 변경 동작(확인·생성·편집·삭제·복제)은 실제 데이터를 바꾼다. 테스트 정책 이름에 `[TEST]`를 붙이고 종료 시 삭제한다.
+
+## P2-1 발생 이력 목록 (FR-030·035a)
+
+1. 알람 페이지 진입 → `GET /histories?page=1&size=10&from=오늘&to=오늘` 1건, 로딩 → 목록. 페이징 세트 = `totalElements`.
+2. 레벨 Select '심각' → `level=CRITICAL`, page 1. 기간 프리셋 '최근 7일' → 캘린더 값 갱신·`from/to` 변경. 검색어 Enter → `keyword`. 검색대상 Select는 비활성.
+3. 발생 일시 헤더 정렬 → `sort=occurredAt,asc`. 다른 컬럼 정렬 비활성.
+4. 2페이지 → `page=2`. 빠른 조건 변경 시 이전 요청 취소·최종 결과만 표시.
+5. 새로고침 → 오늘~오늘·필터 초기·page 1 재요청.
+6. 역할·배포영역 Select: DIFF-005 확인 전 비활성 + 문구.
+
+## P2-2 확장 행·전송 결과 (FR-034)
+
+1. 알림 전송 이력 숫자 클릭 → `GET /histories/{id}/deliveries` 1건, 서브테이블 로딩 → 개인 단일 상태 칩 / 조직 카운트 칩.
+2. `deliveryCount=0` 행은 확장 불가.
+
+## P2-3 메시지 상세 (FR-035)
+
+1. 이메일/SMS 버튼 → `GET .../deliveries/{deliveryId}/message?channel=EMAIL|SMS`. 본문 줄바꿈 표시, 제목 헤더 없음. 조직이면 요약 행.
+2. 전송 대상 표는 대상 유형·ID 열만(DIFF-009). 재발송 버튼 없음.
+
+## P2-4 알람 확인 (FR-033·045)
+
+1. '미확인' → Modal, 내용 미입력 시 확인 비활성. 입력 후 확인 → `POST .../acknowledge` 1건, 더블클릭 요청 1건.
+2. 성공 → Modal 닫힘, 목록 재조회로 '확인' 버튼으로 바뀜. '확인' 클릭 → `GET .../acknowledgement` → 내역 Modal.
+3. 실패(네트워크 차단) → Modal 유지·오류 문구, 목록 미변경.
+
+## P2-5 정책 목록·상세 (FR-036)
+
+1. 정책 탭 → `GET /policies?page=1&size=10`. 컬럼 7개(알림 방식 제외).
+2. 행 선택 → 하단 패널 `GET /policies/{id}` → KV(알림 방식 = channels 조합). 대상 자원 탭 → `GET .../resources?page=1&size=10`, 전송 대상 탭 → `.../recipients`, 발생 이력 탭 → `GET /histories?policyId=`.
+3. 상세 보기 → `/observability/alarm/policy/:id`, 새로고침 시 동일 화면(캐시 없으면 로딩 → 상세). `/policy/abc` → Not Found 문구, 미존재 id → 404 문구, 권한 없음 → 403 문구.
+
+## P2-6 정책 생성 (FR-037·039~041·047·048)
+
+1. 생성 → 1단계: 역할·배포영역 Select(DIFF-005 확인 전 비활성), 자원 유형 선택, 범위 '전체'(개별은 DIFF-019 확인 전 비활성).
+2. 2단계: `GET /metric-catalog?resourceType=` → 유형·메트릭 옵션(단위 라벨). 자원 유형 변경 후 재진입 시 조건 초기화 + 안내 문구. 미리보기는 안내 문구(DIFF-022).
+3. 3단계: `GET /recipient-candidates` → 1단 트리. 같은 사람 두 번 추가 시 1건만. 채널 ≥1 미충족 시 진행 차단.
+4. 4단계 요약 → '생성' → `POST /policies` 1건(body: alarmType METRIC, targetScope ALL, condition{operator GT 등, threshold 숫자}, delivery{durationSeconds 0, channels, recipients}). 성공 → 목록 복귀·새 정책 표시. 실패 → 4단계 유지·오류 문구.
+
+## P2-7 편집·복제·삭제 (FR-037a·038·042a·049)
+
+1. 편집 → `GET /policies/{id}` + `/recipients`(+ INDIVIDUAL이면 `/resources` 전량) → 1·3단계 채워짐, 2단계 비어 있고 `criterion` 참고 문구. 조건 재입력 전 저장 불가. 저장 → `PUT /policies/{id}` body에 `alarmType`·`durationSeconds` 보존.
+2. 복제 → `POST /policies/{id}/duplicate` → 새 id 편집 마법사로 이동. 취소 → `DELETE /policies?ids=newId` → 목록 복귀(새 정책 없음).
+3. 삭제 → 다이얼로그 확정 → `DELETE /policies?ids=` → 목록 재조회·선택 해제. 삭제된 정책의 발생 이력은 응답 그대로 표시(DIFF-040).
+
+## P2-8 오류·상태 (FR-032)
+
+- 토큰 없음/만료 → 023 처리(로그인 이동). 토큰 보유 403 → 각 화면 권한 문구, 로그아웃 없음. 서버 중단 → 오류 문구. 미지 enum 응답(개발 중 가공) → 오류 상태, 성공 Badge로 표시되지 않음.
+
+## 최종 게이트
+
+1. `npm run lint`·`npm run build` 통과, 콘솔 오류 0.
+2. `grep -rn "ALARM-API-UI-DIFF-" src/features/alarm src/pages/Alarm*` — plan 위치표의 ID 전부 존재, 각 1곳, 4줄 형식.
+3. `src/features/alarm/model/fixtures.ts`·`listFilters.ts` 부재, `ALARM_HISTORY|ALARM_POLICIES|ORG_TREE|TARGET_OPTIONS|METRIC_OPTIONS|PREVIEW_SERIES` 참조 0건.
+4. `grep -rn "fetch(\|axios" src/features/alarm` → 0건(apiClient만). `clone` 라우트 부재.
+5. 테스트로 만든 `[TEST]` 정책 삭제 확인.

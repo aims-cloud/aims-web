@@ -143,3 +143,142 @@ T002 types/alarm.ts ∥ (T003 대기) — 이후 T004 listFilters ∥ T005 공�
 ## Implementation Strategy
 
 MVP = Phase 1~3(US1 발생 이력 조회). 이후 US2·US3로 P1 완성 → 마법사(US4~US8) → 상태 검증(US9) → Polish. 각 Checkpoint에서 quickstart 해당 절 수행.
+
+
+---
+
+# Phase 2 Tasks: API 연동 (2026-09-08)
+
+**Input**: spec.md FR-028~049, plan.md Phase 2, data-model.md Phase 2, contracts/api-contract.md·api-query-contract.md, api-ui-differences.md(ALARM-API-UI-DIFF-001~041), research.md R-08~R-22, quickstart.md Phase 2
+
+**Prerequisites**: 023-common-api-auth 구현 완료(`src/shared/api`·`src/features/auth`, 커밋 a27cbe3·e41609a). **차단**: 알람 endpoint 13개가 ADMIN 토큰에도 403(DIFF-031) — 코드 task는 진행 가능, 실측·브라우저 검증 task는 백엔드 수정 후에만 완료 처리.
+
+**Tests**: 자동 테스트 요청 없음 — quickstart Phase 2(P2-1~P2-8) + lint/build. **변경 동작 검증은 확인된 테스트 환경·`[TEST]` 접두 정책으로만 수행하고 종료 시 삭제한다. 실제 수신자에게 Email/SMS를 보내지 않으며 발송·재발송 API는 호출하지 않는다(부재).**
+
+**완료 처리 규칙**: API 미지원(Excel·재발송)·미확정(DIFF-005·009·019·022)·미검증(403) 항목은 체크하지 않는다.
+
+**Organization**: Phase 1 T001~T039(완료) 보존. Phase 2는 T040부터, 사용자 지정 작업 순서 1~11을 Phase 13~23으로 배치하고 관련 User Story(US1~US9)를 표기한다.
+
+## Phase 13: 공통 Client·인증 의존성 및 API 계약 확인 (순서 1)
+
+- [X] T040 023 구현 대조 — `src/shared/api/index.ts`의 `apiClient.get/post/put/delete<T>`(data 반환·ApiError throw)·`getRaw`, `src/features/auth/hooks/useAuth.ts` 존재와 시그니처를 contracts/api-query-contract.md §2 fetch 함수 요구와 대조. `delete`가 `params`를 받는지 확인(`ids` 콤마 문자열) 후 `specs/010-alarm-management/research.md` R-09에 기록
+- [ ] T041 권한 재확인(계정 제공 시, 읽기만) — `GET /api/v1/monitoring/alarms/histories?page=1&size=1`·`/policies?page=1&size=1` 호출 status를 `specs/010-alarm-management/contracts/api-contract.md` §1에 갱신. 200이면 표본 키·`occurredAt` 포맷·`sort` 허용 필드·`from/to` 포맷·404/400 형태를 §2·§3·§5에 기록하고 api-ui-differences DIFF-001·003·030·031 갱신. **403 지속 시 미체크**
+
+## Phase 14: DTO·mapper·query key (순서 2 — Foundational)
+
+- [X] T042 [P] 옵션 상수 분리 — Figma 라벨 상수만 `src/features/alarm/model/options.ts` 신규(`LEVEL_FILTER_OPTIONS`, `PERIOD_PRESET_OPTIONS`(today/last7/last30/custom), `OPERATOR_OPTIONS`(초과/이상/미만/이하), `PREVIEW_INTERVAL_OPTIONS`(LAST_10M/LAST_1H), `RESOURCE_TYPE_LABELS`, `HISTORY/POLICY_SEARCH_COLUMN_OPTIONS`). 데이터 fixture는 옮기지 않음 (DIFF-003 주석: 프리셋 재정의 근거)
+- [X] T043 [P] 적용 조회 조건 — `AppliedHistoryQuery`·`AppliedPolicyQuery`·`AppliedResourceQuery`, `initialHistoryQuery(today, policyId?)`(오늘~오늘), `rangeFromPreset`, `withHistoryFilter/withHistoryPage/withPolicyFilter/withPolicyPage` in `src/features/alarm/model/alarmQuery.ts` (DIFF-034 주석: 기준 일시 occurredAt)
+- [X] T044 [P] ViewModel 개정 — `AlarmHistoryItemViewModel`(transmissions 제거, `ack:{status}`, `occurredAt: Date`, `policyId`), `AlarmAckDetailViewModel` 신설, `TransmissionEntryViewModel.id=deliveryId`, `MessageDetailViewModel`(subject 제거·recipients {targetType,targetId}), `AlarmPolicyListItemViewModel` 신설, `AlarmPolicyViewModel` 상세 전용 필드, `OrgTreeNodeViewModel` 1단·`OrgMemberViewModel.orgId`, `PolicyDraft.sourceCriterion/preserve`, `WizardMode 'create'|'edit'` in `src/features/alarm/types/alarm.ts` (data-model Phase 2)
+- [X] T045 DTO + fetch — api-contract §2·§3의 13 endpoint DTO(전 필드 optional, enum은 string) + `fetchHistories·fetchDeliveries·fetchMessageDetail·fetchAcknowledgement·acknowledgeAlarm·fetchPolicies·fetchPolicy·createPolicy·updatePolicy·deletePolicies(ids 콤마)·duplicatePolicy·fetchPolicyResources·fetchPolicyRecipients·fetchRecipientCandidates·fetchMetricCatalog·fetchRoleOptions·fetchDeployZones·fetchNodeTrend`(signal 수용, `apiClient`만 호출) in `src/features/alarm/api/alarmApi.ts` (상단 DIFF-029 주석: 023 재사용, DIFF-031 제한: 403) (depends on T040)
+- [X] T046 mapper — `MappingError(field)`, enum 6종 양방향(`mapLevel/toApiLevel`, `mapTransmissionStatus`, `mapRecipientType/toApiRecipientType`, `mapChannel/toApiChannel` — 미지 값 throw), `formatDateTime`(로컬), `serializeRange`(임시 YYYY-MM-DD), `toHistoryParams`(level 1개 배열·''/null 생략·sort), `toPolicyParams`, `mapHistoryItem/mapHistoryPage`, `mapDelivery`(INDIVIDUAL=single·ORGANIZATION=counts, 누락 throw), `mapMessageDetail`(bodyLines split, orgSummary, recipients 축소), `mapAcknowledgement`, `mapPolicyListItem`, `mapPolicyDetail`(channels→'Email + SMS'), `mapResource/mapRecipient`, `mapCandidates`(1단), `mapCatalog`(displayName(unit)), `toCondition`(연산자 4종→GT/GTE/LT/LTE, threshold Number NaN throw), `toRecipients`(동일 쌍 dedupe), `toPolicyRequest(draft, preserve)`(alarmType·durationSeconds 보존, 읽기 전용 미포함), `draftFromDetail(detail, recipients)`(2단계 null + sourceCriterion) in `src/features/alarm/api/alarmMapper.ts` (DIFF 주석 002·006·008·009·013·014·016·019·020·021·023·024·025·033·035·036·038 — 각 1곳) (depends on T043, T044, T045)
+- [X] T047 query·mutation 훅 — `alarmKeys` 13종, `useAlarmHistories(q, enabled)`, `useAlarmDeliveries`, `useAlarmMessage`, `useAlarmAcknowledgement(alarmId, enabled)`, `useAlarmPolicies`, `useAlarmPolicy(id)`(enabled /^\d+$/), `useAlarmPolicyResources`, `useAlarmPolicyRecipients`, `useRecipientCandidates`, `useMetricCatalog`, `useRoleOptions`, `useDeployZoneOptions`, `useAcknowledgeAlarm`(onSuccess setQueryData(ack)+invalidate(histories)), `useCreatePolicy/useUpdatePolicy`(invalidate policies+policy(id)), `useDeletePolicies`(invalidate+removeQueries), `useDuplicatePolicy`(invalidate policies), `classifyAlarmError`(404/403/0/그 외). retry: 401·403·404 없음·그 외 1회, mutation retry 없음, signal 전달, placeholderData 없음 in `src/features/alarm/api/alarmQueries.ts` (DIFF-005 주석: 옵션 훅은 존재·매핑 보류, DIFF-017: policyId key, DIFF-030: 오류 분류) (depends on T046)
+
+**Checkpoint**: `npm run build` 통과(페이지는 아직 fixture 사용)
+
+## Phase 15: 발생 이력 조회·검색·필터·정렬·페이지네이션 (순서 3 — US1 P1) 🎯 MVP
+
+**Independent Test**: quickstart P2-1
+
+- [X] T048 [US1] AlarmHistoryTable 서버 모드 — props `items·totalCount·pagination·onPaginationChange·sort·onSortChange·isLoading·isError·errorMessage`, `useClientPagination` 제거, `occurredAt` 컬럼만 enableSorting, `getRowCanExpand = transmissionCount > 0`, `renderSubComponent → <TransmissionSubTable alarmId>` in `src/features/alarm/components/AlarmHistoryTable.tsx` (DIFF-001 주석: 서버 페이징·정렬 기본 필드만) (depends on T047)
+- [X] T049 [US1] AlarmHistoryPanel 배선 — `applied` state(`initialHistoryQuery(now, policyId)`), `useAlarmHistories(applied, isValidRange)`, 레벨 Select→`level`, 기간 프리셋 Select→`rangeFromPreset`이 DateField 값 채움→from/to, DateField 직접 변경→preset 'custom', 검색어 Enter→keyword(검색대상 Select '전체' 고정 disabled), 역할·배포영역 Select는 `useRoleOptions/useDeployZoneOptions` 준비되나 DIFF-005 확인 전 `isError`+"옵션을 불러올 수 없습니다"로 비활성, refresh→initial 재조회, `variant='policy'`일 때 `policyId` 포함, Excel 시각 유지, `items` prop 제거 in `src/features/alarm/components/AlarmHistoryPanel.tsx` (DIFF 주석 003·004·005·012) (depends on T048)
+- [X] T050 [US1] AlarmPage에서 `ALARM_HISTORY` prop 제거 in `src/pages/AlarmPage.tsx`; `matchesHistoryFilter` 참조 제거 (depends on T049)
+- [ ] T051 [US1] 브라우저 검증 quickstart P2-1 — 초기 요청 파라미터(오늘~오늘·page 1·size 10), `totalElements`=페이징 세트 표시, 레벨→`level=CRITICAL`, 프리셋→from/to, 검색 Enter→keyword, `sort=occurredAt,asc`, page 2, 빠른 변경 시 이전 요청 취소, 새로고침 초기화. 검색 결과 건수가 서버 total과 일치(현재 페이지만 보유). **403 지속 시 미체크**
+
+## Phase 16: 메시지 상세·수신자별 전송 결과 (순서 4 — US2 P1)
+
+**Independent Test**: quickstart P2-2·P2-3
+
+- [X] T052 [P] [US2] TransmissionSubTable — props `{alarmId, onOpenMessage(deliveryId, channel)}`, 내부 `useAlarmDeliveries`, 로딩/오류(권한·서버 구분) 문구, 개인 single·조직 counts 칩 렌더 유지 in `src/features/alarm/components/TransmissionSubTable.tsx` (DIFF-007 주석) (depends on T047)
+- [X] T053 [P] [US2] MessageDetailModal — props `{alarmId, deliveryId, channel, onClose}`, 내부 `useAlarmMessage`, 로딩·오류 상태, 제목 헤더 제거·bodyLines 본문, 조직 요약 행, 전송 대상 표 열을 대상 유형·ID로 축소(주소·결과·사유·일시 열 렌더하지 않음 — DIFF-009 미확정), 재발송 버튼 없음(DIFF-041 주석) in `src/features/alarm/components/MessageDetailModal.tsx` (depends on T047)
+- [X] T054 [US2] AlarmHistoryPanel의 `openModal` 상태를 `{kind:'message', alarmId, deliveryId, channel}`로 변경하고 `MESSAGE_DETAILS` 조회 제거 in `src/features/alarm/components/AlarmHistoryPanel.tsx` (depends on T052, T053)
+- [ ] T055 [US2] 브라우저 검증 quickstart P2-2·P2-3 — 확장 시 deliveries 1건 요청·로딩·칩 2종, `deliveryCount=0` 확장 불가, 이메일/SMS 버튼 → message 요청(channel 파라미터)·본문 줄바꿈·조직 요약, 표 열 축소. **403 지속 시 미체크**
+
+## Phase 17: 알람 확인 Mutation (순서 5 — US2 P1)
+
+**Independent Test**: quickstart P2-4
+
+- [X] T056 [P] [US2] AlarmAckModal — `useAcknowledgeAlarm`, 확인 버튼 `disabled = content.trim()==='' || isPending`, `isLoading`, 성공 시 `onClose`, 실패 시 Modal 유지 + 서버 message(`ApiError.message`) 표시, 완료 표시 없음 in `src/features/alarm/components/AlarmAckModal.tsx` (DIFF-010 주석: 서버 확인 처리, DIFF-032: acknowledge만·해제/종료 없음) (depends on T047)
+- [X] T057 [P] [US2] AlarmAckHistoryModal — props `{alarmId, onClose}`, `useAlarmAcknowledgement(alarmId, true)`, 로딩·오류·KV 9항목(`AlarmAckDetailViewModel`) in `src/features/alarm/components/AlarmAckHistoryModal.tsx` (DIFF-011 주석) (depends on T047)
+- [X] T058 [US2] 확인 셀 배선 — `ack.status` 분기 유지(unacked→AlarmAckModal, acked→AlarmAckHistoryModal), 성공 후 목록 invalidate로 셀 갱신 확인 in `src/features/alarm/components/AlarmHistoryTable.tsx`·`AlarmHistoryPanel.tsx` (depends on T056, T057)
+- [ ] T059 [US2] 브라우저 검증 quickstart P2-4(테스트 환경·테스트 알람) — 빈 내용 비활성, 확인 1회 요청(더블클릭 1건), 성공 후 목록 재조회·'확인' 버튼 전환, 내역 Modal 조회, 실패(네트워크 차단) 시 Modal 유지·목록 미변경. 해제/종료 UI가 없음 확인. **403 지속 시 미체크**
+
+## Phase 18: 정책 목록·상세·정책별 발생 이력 (순서 6 — US3 P1)
+
+**Independent Test**: quickstart P2-5
+
+- [X] T060 [P] [US3] AlarmPolicyTable 서버 모드 — `AlarmPolicyListItemViewModel[]`, 컬럼 7개(알림 방식 제거), `createdAt`만 정렬, `useClientPagination` 제거, controlled pagination, 로딩·오류 in `src/features/alarm/components/AlarmPolicyTable.tsx` (DIFF-013 주석) (depends on T047)
+- [X] T061 [P] [US3] PolicyTargetTable — props `{policyId, paginated}`, `useAlarmPolicyResources(policyId, q)`(keyword·page), `name`만 정렬, 로딩·오류 in `src/features/alarm/components/PolicyTargetTable.tsx` (DIFF-015 주석) (depends on T047)
+- [X] T062 [US3] PolicyBottomPanel — props `{policyId, onClickDetail}`, `useAlarmPolicy` KV(알림 방식=channels 조합), 탭별: 대상 자원 `PolicyTargetTable policyId`, 전송 대상 `useAlarmPolicyRecipients`→`PolicyRecipientTable`, 발생 이력 `AlarmHistoryPanel variant='policy' policyId`, 로딩·오류 in `src/features/alarm/components/PolicyBottomPanel.tsx` (DIFF-014 주석) (depends on T060, T061, T049)
+- [X] T063 [US3] AlarmPolicyPanel 배선 — `applied` state + `useAlarmPolicies`, 툴바 역할·배포영역(DIFF-005 비활성)·검색대상 disabled·keyword, 선택 1건 → `PolicyBottomPanel policyId`, refresh 초기화, `ALARM_POLICIES/ALARM_HISTORY/matchesPolicyFilter` 제거 in `src/features/alarm/components/AlarmPolicyPanel.tsx`·`AlarmPolicyToolbar.tsx` (DIFF-004 주석은 Toolbar 1곳) (depends on T062)
+- [X] T064 [US3] 상세 페이지 — `policyId` 정수 검증(비정수→Not Found), `useAlarmPolicy`: pending→로딩 문구 / 404→미존재 / 403→권한 / 그 외→오류 / success→상세 카드 KV + 탭(대상 자원·전송 대상·발생 이력 각 query), `ALARM_*` fixture 제거 in `src/pages/AlarmPolicyDetailPage.tsx` (depends on T061, T049)
+- [ ] T065 [US3] 브라우저 검증 quickstart P2-5 — 목록 요청·7컬럼, 패널 상세·탭별 요청(`policyId` 이력), 상세 보기 이동·URL 직접 접근·새로고침 동일 화면, `/policy/abc`·미존재·권한 분기. **403 지속 시 미체크**
+
+## Phase 19: 마법사 대상·메트릭·수신자 API 연결 (순서 7 — US5·US6·US7 P2)
+
+**Independent Test**: quickstart P2-6 1~3
+
+- [X] T066 [P] [US5] WizardStepTarget — 역할·배포영역 Select `useRoleOptions/useDeployZoneOptions`(DIFF-005 확인 전 `isError` 비활성·문구), 자원 유형 라벨 `RESOURCE_TYPE_LABELS`, 개별 대상 다중 Select **비활성 + 안내**(DIFF-019 확인 전, ALL만 제출), `resourceType` 변경 시 `onPatch({metricType:null, metric:null, threshold:null, operator:null, targetIds:[]})` + `notice` 콜백, `TARGET_OPTIONS/WIZARD_*` fixture 제거 in `src/features/alarm/components/WizardStepTarget.tsx` (DIFF-019·035 주석) (depends on T047, T042)
+- [X] T067 [P] [US6] WizardStepCondition — `useMetricCatalog(draft.resourceType)` → 유형 Select(metricType)·메트릭 Select(displayName(unit)), 로딩 disabled·오류 `isError`, `metricType` 변경 시 `metric` 초기화, 임계값 옆 단위 라벨, 연산자 4종(`OPERATOR_OPTIONS`), 미리보기: 기간 옵션 LAST_10M/LAST_1H·DIFF-022 확인 전 "대상 자원을 선택하면 미리보기가 표시됩니다" 안내(trend 미호출), 편집 시 `sourceCriterion` 참고 문구, 상위 변경 안내 문구 표시, `METRIC_*`·`PREVIEW_SERIES` fixture 제거 in `src/features/alarm/components/WizardStepCondition.tsx` (DIFF-020·021·022·036 주석) (depends on T047, T042)
+- [X] T068 [P] [US7] RecipientSelector — `useRecipientCandidates(keyword)` 1단 트리(조직 노드 + 멤버 Checkbox), 로딩·오류, 선택 결과 `{id, name, type}`(조직=orgId/organization, 개인=userId/person), 동일 항목 중복 추가 방지, `ORG_TREE/ORG_MEMBERS` 제거 in `src/features/alarm/components/RecipientSelector.tsx` (DIFF-023·038 주석) (depends on T047)
+- [X] T069 [US8] WizardStepSummary — 라벨을 카탈로그 응답·`options.ts`에서 조회(`METRIC_*` fixture 제거), 단위 표시, 조건 지속 시간 '즉시'(preserve.durationSeconds가 0이 아니면 초 표시) in `src/features/alarm/components/WizardStepSummary.tsx` (depends on T067)
+- [ ] T070 [US5] 브라우저 검증 quickstart P2-6 1~3 — 카탈로그 요청·옵션 라벨(단위), 자원 유형 변경 후 조건 초기화·안내, 수신자 후보 1단 트리·중복 방지, 채널 ≥1 게이트, 역할·배포영역·개별 대상 비활성 문구. **403 지속 시 미체크**
+
+## Phase 20: 정책 생성·편집·복제·삭제 (순서 8 — US4·US8 P2)
+
+**Independent Test**: quickstart P2-6 4, P2-7
+
+- [X] T071 [US8] 마법사 저장 — `mode 'create'|'edit'`, 4단계 '생성/저장' → `useCreatePolicy`/`useUpdatePolicy`(`toPolicyRequest(draft, preserve)`), `isPending` 중 버튼 disabled, 성공 → invalidate 후 `/observability/alarm`, 실패 → 단계·draft 유지 + 하단 바 위 서버 message(`role=alert`), 필드 오류 매핑은 하지 않음(DIFF-028) in `src/pages/AlarmPolicyWizardPage.tsx` (DIFF-018·028·037 주석) (depends on T066, T067, T068, T069)
+- [X] T072 [US4] 편집 프리필 — `useAlarmPolicy(policyId)` + `useAlarmPolicyRecipients` + (`targetScope INDIVIDUAL`이면 `fetchPolicyResources` size 100 전량 순회, 부분 실패 시 편집 진입 오류) → `draftFromDetail` → draft·`preserve{alarmType, durationSeconds, targetResourceIds}`, 2단계 `sourceCriterion` 참고·재입력 필수, 로딩 중 마법사 대신 로딩 문구, `ALARM_POLICIES`·`draftFromPolicy` 문자열 파싱 제거 in `src/pages/AlarmPolicyWizardPage.tsx` (DIFF-025 주석) (depends on T071)
+- [X] T073 [US4] 복제 — AlarmPolicyPanel '복제' → `useDuplicatePolicy(policyId)` → 성공 시 `navigate(policy/:newId/edit?from=duplicate)`, 실패 시 오류 문구; 마법사 취소 시 `from=duplicate`면 `useDeletePolicies([newId])` 후 복귀(삭제 실패 → "복제된 정책이 남아 있습니다. 목록에서 삭제해주세요" 안내 후 복귀). `onNavigateClone` 제거, `src/app/router.tsx`의 `policy/:policyId/clone` 라우트·`AlarmPage` clone navigate 제거 in `src/features/alarm/components/AlarmPolicyPanel.tsx`·`src/pages/AlarmPolicyWizardPage.tsx`·`src/app/router.tsx`·`src/pages/AlarmPage.tsx` (DIFF-026 주석: 복제 API 즉시 생성, 요청 body 없음) (depends on T072)
+- [X] T074 [US4] 삭제 — PolicyDeleteDialog props `{target, isPending, errorMessage, onConfirm, onClose}`, AlarmPolicyPanel `useDeletePolicies([id])` 확정 → 성공 시 목록 invalidate·선택 해제·닫힘, 실패 시 다이얼로그 내 오류 in `src/features/alarm/components/PolicyDeleteDialog.tsx`·`AlarmPolicyPanel.tsx` (DIFF-027·040 주석) (depends on T063)
+- [ ] T075 [US4] 브라우저 검증 quickstart P2-6 4·P2-7(테스트 환경·`[TEST]` 정책) — 생성 POST body(alarmType METRIC·targetScope ALL·operator GT 등·threshold 숫자·durationSeconds 0·recipients 쌍), 성공 복귀·목록 반영; 편집 진입 프리필(1·3단계)·2단계 재입력 필수·PUT body에 alarmType·durationSeconds 보존·기존 설정 유실 없음; 복제 duplicate → edit 이동(요청 body 없음 = 원본 ID·생성자 미전송) → 취소 시 DELETE; 삭제 흐름; 저장 실패 시 단계·입력 유지. 종료 시 `[TEST]` 정책 삭제. **403 지속 시 미체크**
+
+## Phase 21: API 기준 폼 검증·오류 표시·cache 갱신 (순서 9 — US9)
+
+- [X] T076 [US9] 마법사 검증 정합 — `isStepValid`를 `toPolicyRequest` 변환 가능 여부와 일치(임계값 Number 실패·연산자 미매핑·채널 0개·개별 범위인데 대상 없음 → 진행 차단·errMessage), Figma 외 규칙 추가 없음 in `src/pages/AlarmPolicyWizardPage.tsx`·`src/features/alarm/api/alarmMapper.ts` (DIFF-039 주석: 채널 ≥1만 클라이언트)
+- [X] T077 [US9] 오류·빈 상태 통일 — 목록 3종(이력·정책·대상 자원) `isError`+문구(권한/서버 구분), 빈 결과 "검색 결과가 없습니다."(초기 기간 존재로 데이터 없음 문구 제거), Modal·패널·상세 페이지 로딩/404/403/서버 분기 `classifyAlarmError` 재사용, 어떤 실패도 빈 목록·성공으로 위장하지 않음 코드 리뷰 in `src/features/alarm/components/*`·`src/pages/Alarm*`
+- [X] T078 [US9] cache 갱신 규칙 확인 — 확인 성공→histories invalidate·ack setQueryData, 정책 생성/편집→policies·policy(id) invalidate, 삭제→policies invalidate·policy(id) removeQueries, 복제→policies invalidate. 정책 발생 이력 key(`policyId`)가 목록 key와 분리됨 확인 in `src/features/alarm/api/alarmQueries.ts`
+
+## Phase 22: Figma/API 차이 주석 및 문서 갱신 (순서 10)
+
+- [X] T079 DIFF 주석 전수 점검 — `grep -rn "ALARM-API-UI-DIFF-" src/features/alarm src/pages/Alarm* src/app/router.tsx` 결과가 plan.md Phase 2 위치표와 일치(각 ID 1곳, 4줄 형식: 화면/Swagger/처리/제한, 단순 TODO·반복 없음, 인증정보·로그 본문 없음)
+- [X] T080 fixture·클라이언트 필터 삭제 — `src/features/alarm/model/fixtures.ts`·`model/listFilters.ts` 삭제, `ALARM_HISTORY|ALARM_POLICIES|MESSAGE_DETAILS|ORG_TREE|ORG_MEMBERS|TARGET_OPTIONS|METRIC_OPTIONS|METRIC_TYPE_OPTIONS|THRESHOLD_OPTIONS|PREVIEW_SERIES|matchesHistoryFilter|matchesPolicyFilter` 참조 0건. fallback 경로 없음 (depends on T050, T054, T063, T064, T066~T069, T072)
+- [X] T081 문서 동기화 — 구현 중 확정된 함수명·파일 경로를 `specs/010-alarm-management/api-ui-differences.md` "관련 코드 위치"와 `contracts/api-query-contract.md`에 반영, 실측 결과(T041)가 있으면 api-contract.md "미기재" 갱신. Phase 1 FR·T001~T039 무수정
+
+## Phase 23: 주요 흐름 검증·build·lint·UI 회귀 (순서 11)
+
+- [X] T082 [US2] 확인 vs 해제/종료 — UI 어디에도 해제·종료·해결 동작이 없고 확인은 `acknowledge` 1종·단방향임을 코드·화면으로 확인(DIFF-032)
+- [ ] T083 [US1] enum·시간대·단위 매핑 — 미지 `level/status/targetType/channel` 값이 오류 상태로 표시되고 성공·정상으로 변환되지 않음(개발 중 응답 가공), `occurredAt` 로컬 표시, 임계값 옆 카탈로그 단위 표시. **실측 불가 시 미체크**
+- [ ] T084 [US1] 검색·필터와 서버 total 일치 — 페이징 세트 전체 건수=`totalElements`, 현재 페이지 데이터만 표시(클라이언트 재필터 없음). **403 지속 시 미체크**
+- [ ] T085 [US3] 정책 상세 URL 직접 접근·새로고침·비정수·미존재·권한 분기. **403 지속 시 미체크**
+- [ ] T086 [US4] 편집 저장 기존 설정 유실 없음 — PUT body에 `alarmType`·`durationSeconds`·INDIVIDUAL 대상 목록 보존, 복제 요청에 원본 ID·생성자·생성 일시 미포함(duplicate body 없음). **403 지속 시 미체크**
+- [X] T087 [US5] 상위 선택 변경 시 하위 값 정리 — 자원 유형 변경 → 조건·대상 초기화 + 안내, 유형 변경 → 메트릭 초기화. fixture 없이 코드 경로로 확인 가능
+- [X] T088 [US8] 저장 실패 시 마법사 입력·단계 유지, 서버 message 표시, 완료 이동 없음(네트워크 차단으로 재현)
+- [X] T089 `npm run lint` 0오류·`npm run build` 성공, 콘솔 오류 0, `grep -rn "fetch(\|axios" src/features/alarm` 0건, `clone` 라우트 부재
+- [ ] T090 UI 회귀 — 발생 이력·확장 행·Modal 3종·정책 목록·패널·상세·마법사 4단계를 Figma(10:22537·10:24847·10:31004·10:35625·24:74xxx)와 대조. 의도된 차이(정렬 아이콘 축소·검색대상 비활성·정책 컬럼 7개·메시지 표 열 축소·미리보기 안내·개별 대상 비활성)만 존재하고 그 외 레이아웃 무변화
+
+## Phase 2 진행 상태 (2026-09-08)
+
+- 코드 구현 완료(lint 0·build 성공): T040·T042~T050·T052~T054·T056~T058·T060~T064·T066~T069·T071~T074·T076~T082·T087~T089. fixtures.ts·listFilters.ts 삭제, clone 라우트 제거, DIFF 주석 41개 ID 코드 존재.
+- **미완(차단)**: T041 실측, 브라우저 검증 T051·T055·T059·T065·T070·T075·T083~T086·T090 — 알람 endpoint 13개가 ADMIN 토큰에도 403(DIFF-031). 현재 화면은 목록·패널·Modal 모두 "조회할 권한이 없습니다" 오류 상태로 표시된다. 백엔드 수정 후 quickstart P2-1~P2-8 수행.
+- **미확정으로 비활성 구현**: 역할·배포영역 Select(DIFF-005), 개별 대상 자원 Select(DIFF-019), 미리보기 차트(DIFF-022), 메시지 수신자 상세 열(DIFF-009). 역할·배포영역 필수 조건 때문에 **신규 정책 생성은 DIFF-005 확인 전까지 제출 불가**(편집은 서버 값 보존으로 가능).
+
+## Dependencies & Execution Order (Phase 2)
+
+- Phase 13: T040 → T045. T041은 계정·권한 종속(코드 진행 불필요).
+- Phase 14: T042∥T043∥T044 → T045 → T046 → T047.
+- Phase 15(US1 MVP) → Phase 16·17(US2, T052·T053·T056·T057은 T047 직후 병렬 가능) → Phase 18(US3, T062는 T049 의존) → Phase 19(US5~7 병렬 T066∥T067∥T068) → Phase 20(US4·8) → Phase 21 → 22 → 23.
+- T080(fixture 삭제)은 모든 fixture 참조 제거 task 이후.
+
+## Parallel Example: Phase 14·19
+
+```text
+T042 options ∥ T043 alarmQuery ∥ T044 types → T045 api → T046 mapper → T047 queries
+T066 StepTarget ∥ T067 StepCondition ∥ T068 RecipientSelector → T069 Summary → T071 저장
+```
+
+## Implementation Strategy
+
+- MVP = Phase 13~15(서버 발생 이력 목록). 이후 전송·메시지(16) → 확인(17) → 정책 조회(18) → 마법사 조회(19) → 변경(20) → 검증·문서·게이트(21~23).
+- 403(DIFF-031) 상태에서는 코드 task(T040·T042~T050·T052~T054·T056~T058·T060~T064·T066~T069·T071~T074·T076~T081·T087~T089)를 진행하고, 브라우저·실측 task(T041·T051·T055·T059·T065·T070·T075·T083~T086·T090의 API 의존 부분)는 백엔드 수정 후 수행한다.
+- 미확정 DIFF-005·009·019·022는 비활성·안내로 구현하고 백엔드 확인 후 매핑만 추가한다. 변경 동작 검증은 테스트 환경·`[TEST]` 정책·수신자 없이 수행하며 실제 발송을 유발하는 수신자를 넣지 않는다.

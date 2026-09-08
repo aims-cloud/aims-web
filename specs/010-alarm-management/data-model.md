@@ -175,3 +175,42 @@ RecipientSelector 지역 상태: 펼침 노드 set, 선택 팀 id, 체크된 팀
 - `MESSAGE_DETAILS` — 4변형(Email/SMS × 개인/조직) 이상.
 - 옵션 상수: `LEVEL_OPTIONS`(전체/심각/주의/정보 — 008 동일), `ROLE_OPTIONS`, `ZONE_OPTIONS`, `PERIOD_OPTIONS`(기간), `SEARCH_COLUMN_OPTIONS`(화면별), `RESOURCE_TYPE_OPTIONS`, `METRIC_TYPE_OPTIONS`, `METRIC_OPTIONS`, `THRESHOLD_OPTIONS`, `OPERATOR_OPTIONS`, `TARGET_OPTIONS`(개별 대상 다중 선택), `ORG_TREE`, `ORG_MEMBERS`, `PREVIEW_SERIES`(2단계 미리보기 고정 시계열).
 - 날짜·상태는 전부 고정 문자열/값(FR-027). 파생 값(필터 결과 등)은 저장하지 않고 계산한다.
+
+
+---
+
+# Phase 2 Data Model: API 연동 (2026-09-08)
+
+Phase 1 ViewModel은 이력으로 보존한다. Phase 2에서 ViewModel은 mapper 출력이 되고, fixture 전용 필드는 제거·분리된다. DTO·mapper는 [contracts/api-query-contract.md](./contracts/api-query-contract.md) §2·§3.
+
+## 변경 요약
+
+| 타입 | 변경 | 근거 |
+|------|------|------|
+| `AlarmHistoryItemViewModel` | `transmissions` 제거(확장 시 `useAlarmDeliveries`), `ack`를 `{ status: 'unacked' \| 'acked' }`로 축소(상세는 `AlarmAckDetailViewModel`), `occurredAt: Date` 추가, `policyId: string` 추가 | DIFF-007·011·017 |
+| `AlarmAckDetailViewModel` (신설) | `occurredAtText, level, resourceType, resourceName, criterion, observedValue, ackedAtText, ackedBy, note` | DIFF-011 |
+| `TransmissionEntryViewModel` | `id = String(deliveryId)` — 메시지 조회 키 | DIFF-007·009 |
+| `MessageDetailViewModel` | `subject` 제거, `recipients: { targetType, targetId }[]`로 축소, `orgSummary` 유지 | DIFF-009 |
+| `AlarmPolicyListItemViewModel` (신설) | 목록 전용: `id, name, role, deployZone, resourceType, criterion, level, creator, createdAtText` | DIFF-013 |
+| `AlarmPolicyViewModel` | 상세 전용으로: `notifyMethodsText`(channels 조합)·`updatedAtText`·`description`·`durationSeconds`·`alarmType`·`targetScope`·`roleId`·`deploymentId` 추가, `targets`·`recipients` 제거(별도 query) | DIFF-014 |
+| `OrgTreeNodeViewModel` | `children` 제거(1단), `id = orgId` | DIFF-023 |
+| `OrgMemberViewModel` | `teamId → orgId`, `id = userId` | DIFF-023·038 |
+| `PolicyDraft` | 유지 + `sourceCriterion: string \| null`(편집 참고 문구), `preserve: { alarmType, durationSeconds, targetResourceIds } \| null`(PUT 전체 교체 보존값) | DIFF-025·037 |
+| `WizardMode` | `'create' \| 'edit'` (`clone` 제거) | DIFF-026 |
+| 옵션 상수 | `model/options.ts`: 레벨 필터·기간 프리셋(`today/last7/last30/custom`)·연산자 4종·미리보기 기간(`LAST_10M/LAST_1H`)·자원 유형 라벨. 값 목록(대상·메트릭·수신자)은 API | DIFF-003·019·020·022·023 |
+
+## 상태 전이
+
+| 대상 | 전이 | 트리거 |
+|------|------|--------|
+| 알람 확인 | `unacked → acked` (단방향) | `acknowledgeAlarm` 200 → 목록 invalidate |
+| 정책 | 없음 → 생성 / 편집(전체 교체) / 삭제. 복제 = 서버 생성 후 편집 | mutation 성공 시 목록 invalidate |
+| 마법사 draft | 단계 이동은 draft만. `resourceType` 변경 → 2단계 값·`targetIds` 초기화(+안내). `metricType` 변경 → `metric` 초기화 | onPatch |
+| 조회 조건 | 필터·정렬 변경 → page 1. 새로고침 → `initialHistoryQuery(now)`/`initialPolicyQuery()` | 툴바 |
+
+## 검증 규칙 (mapper)
+
+- 필수: `alarmId/policyId/deliveryId`(safe integer), `occurredAt/createdAt`(파싱 가능), enum 필드(허용 값). 실패 → `MappingError(field)`, 부분 렌더 없음.
+- 선택(null·''→"-"): `resourceName`, `criterion`, `observedValue`, `roleName`, `deploymentId`, `policyName`, `description`, `updatedAt`.
+- `ChannelSummary`: INDIVIDUAL이면 `status` 필수, ORGANIZATION이면 카운트 3종 필수.
+- 요청: `toPolicyRequest`가 enum·숫자 변환 실패를 필드 오류로 반환(제출 차단).
