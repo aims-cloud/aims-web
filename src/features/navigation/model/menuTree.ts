@@ -49,7 +49,7 @@ export const menuTree: MenuItem[] = [
     depth: 1,
     icon: networkIcon,
     children: [
-      { path: '/network/topology', label: '토폴로지 관리', depth: 2 },
+      // { path: '/network/topology', label: '토폴로지 관리', depth: 2 },
       { path: '/network/zone', label: '네트워크 구역', depth: 2 },
       { path: '/network/subnet', label: '서브넷', depth: 2 },
       { path: '/network/ip-address', label: 'IP주소', depth: 2 },
