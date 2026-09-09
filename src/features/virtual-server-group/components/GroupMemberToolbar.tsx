@@ -7,6 +7,7 @@ interface GroupMemberToolbarProps {
   onDetach: () => void
   onSearch: (keyword: string) => void
   onRefresh: () => void
+  isRefreshing?: boolean
 }
 
 /**
@@ -19,6 +20,7 @@ export default function GroupMemberToolbar({
   onDetach,
   onSearch,
   onRefresh,
+  isRefreshing = false,
 }: GroupMemberToolbarProps) {
   const [keyword, setKeyword] = useState('')
 
@@ -44,7 +46,7 @@ export default function GroupMemberToolbar({
       </div>
       <div className="flex items-center gap-1.5">
         <IconButton icon="list" tooltip="확인 필요" disabled />
-        <IconButton icon="refresh" tooltip="새로고침" onClick={onRefresh} />
+        <IconButton icon="refresh" tooltip="새로고침" isLoading={isRefreshing} onClick={onRefresh} />
       </div>
     </div>
   )

@@ -7,6 +7,8 @@ interface ColorSwatchPickerProps {
   value: string
   onChange: (hex: string) => void
   error?: string
+  /** VSG-API-UI-DIFF-009: 선 스타일 API 미지원 시 비활성(팔레트 열리지 않음) */
+  disabled?: boolean
 }
 
 /**
@@ -14,7 +16,7 @@ interface ColorSwatchPickerProps {
  * innogrid-ui에 ColorPicker·범용 Popover가 없어 직접 구현한다(research R-2, plan Complexity Tracking).
  * 입력 컨트롤(Input·NumberField)은 innogrid-ui를 사용한다.
  */
-export default function ColorSwatchPicker({ value, onChange, error }: ColorSwatchPickerProps) {
+export default function ColorSwatchPicker({ value, onChange, error, disabled = false }: ColorSwatchPickerProps) {
   const [open, setOpen] = useState(false)
   const [hexInput, setHexInput] = useState(value.replace('#', ''))
   const [syncedValue, setSyncedValue] = useState(value)
@@ -74,7 +76,11 @@ export default function ColorSwatchPicker({ value, onChange, error }: ColorSwatc
         aria-haspopup="dialog"
         className={`h-8 w-20 rounded-[4px] border ${error ? 'border-red-500' : 'border-gray-75'}`}
         style={{ backgroundColor: swatchColor }}
-        onClick={() => setOpen((prev) => !prev)}
+        disabled={disabled}
+        aria-disabled={disabled}
+        onClick={() => {
+          if (!disabled) setOpen((prev) => !prev)
+        }}
       />
       {error !== undefined && <span className="text-xs text-red-500">{error}</span>}
       {open && (

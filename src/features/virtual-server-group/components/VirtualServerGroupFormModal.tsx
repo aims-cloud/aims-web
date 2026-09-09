@@ -5,7 +5,7 @@ import {
   isGroupDraftSubmittable,
   type GroupFormDraft,
 } from '../model/virtualServerGroupForm'
-import type { GroupInput } from '../types/virtualServerGroup'
+import type { DeployZoneOption, GroupInput } from '../types/virtualServerGroup'
 
 interface FieldLabelProps {
   children: string
@@ -29,41 +29,69 @@ interface ZoneOption {
 
 interface VirtualServerGroupFormModalProps {
   mode: 'create' | 'edit'
+  /** 편집 시 현재 그룹 4필드 전체로 채운다(전체 교체 PUT에서 유실 방지) */
   initial: GroupFormDraft
-  deploymentZones: string[]
-  /** 편집 시 소속 가상서버가 있으면 배포영역 변경 불가(FR-025) */
+  /** GET /topology/deploy-zones — 페이지가 query 결과를 내린다 */
+  deploymentZones: DeployZoneOption[]
+  zonesLoading: boolean
+  zonesError: boolean
+  /**
+   * VSG-API-UI-DIFF-020 / VSG-API-UI-DIFF-028: 편집 시 `memberCount > 0`이면 배포영역 변경 불가(FR-025).
+   * 서버 제약은 Swagger에 없어 클라이언트 규칙으로만 막고, 서버가 거부하면 message를 표시한다.
+   * memberCount가 없으면(undefined) 추측하지 않고 비활성으로 둔다.
+   */
   zoneLocked: boolean
+  zoneLockedReason?: string
+  isSubmitting: boolean
   onSubmit: (input: GroupInput) => void
   onClose: () => void
 }
 
 /**
  * 가상서버 그룹 생성·편집 공통 폼 (Figma 1:38091 — 480px, 배포영역*·그룹명*·사용 여부*·설명).
- * 편집 제목·버튼 문구는 Figma에 없어 spec [제안]을 따른다. repository를 모른다.
+ * VSG-API-UI-DIFF-004: 배포영역 옵션 값 = name, configured=false는 "(미설정)" 표기.
+ * pending 중 저장 버튼 로딩·닫기 차단(중복 제출 방지). 결과는 공통 Mutation 토스트가 알리고 실패 시 모달·입력값을 유지한다.
  */
 export default function VirtualServerGroupFormModal({
   mode,
   initial,
   deploymentZones,
+  zonesLoading,
+  zonesError,
   zoneLocked,
+  zoneLockedReason = '소속 가상서버가 있어 배포영역을 변경할 수 없습니다.',
+  isSubmitting,
   onSubmit,
   onClose,
 }: VirtualServerGroupFormModalProps) {
   const [draft, setDraft] = useState<GroupFormDraft>(initial)
-  const zoneOptions: ZoneOption[] = deploymentZones.map((zone) => ({ value: zone, label: zone }))
-  const zoneValue = zoneOptions.find((option) => option.value === draft.deploymentZone) ?? null
+  const zoneOptions: ZoneOption[] = deploymentZones.map((zone) => ({
+    value: zone.name,
+    label: zone.configured ? zone.name : `${zone.name} (미설정)`,
+  }))
+  // 편집 중인 그룹의 배포영역이 옵션에 없어도(목록 변경) 현재 값을 잃지 않도록 표시용 옵션을 보강한다.
+  const zoneValue =
+    zoneOptions.find((option) => option.value === draft.deploymentZone) ??
+    (draft.deploymentZone === '' ? null : { value: draft.deploymentZone, label: draft.deploymentZone })
+
+  const handleClose = () => {
+    if (!isSubmitting) onClose()
+  }
 
   return (
     <Modal
       isOpen
       title={mode === 'create' ? '가상서버 그룹 생성' : '가상서버 그룹 편집'}
       size={{ width: 480 }}
-      onRequestClose={onClose}
-      action={() => onSubmit(inputFromDraft(draft))}
+      onRequestClose={handleClose}
+      action={() => {
+        if (!isSubmitting) onSubmit(inputFromDraft(draft))
+      }}
       buttonTitle={mode === 'create' ? '생성' : '저장'}
-      buttonDisabled={!isGroupDraftSubmittable(draft)}
+      buttonDisabled={!isGroupDraftSubmittable(draft) || isSubmitting}
+      isButtonLoading={isSubmitting}
       subButton={
-        <Button color="secondary" onClick={onClose}>
+        <Button color="secondary" onClick={handleClose} disabled={isSubmitting}>
           취소
         </Button>
       }
@@ -75,9 +103,11 @@ export default function VirtualServerGroupFormModal({
             options={zoneOptions}
             value={zoneValue}
             onChange={(next) => setDraft({ ...draft, deploymentZone: next?.value ?? '' })}
-            placeholder="선택해주세요."
-            isDisabled={zoneLocked}
-            description={zoneLocked ? '소속 가상서버가 있어 배포영역을 변경할 수 없습니다.' : undefined}
+            placeholder={zonesError ? '배포영역을 불러오지 못했습니다.' : '선택해주세요.'}
+            isLoading={zonesLoading}
+            isError={zonesError}
+            isDisabled={zoneLocked || zonesError}
+            description={zoneLocked ? zoneLockedReason : undefined}
             customSize={{ width: '100%' }}
           />
         </div>
@@ -109,6 +139,7 @@ export default function VirtualServerGroupFormModal({
             customSize={{ width: '100%', height: 80 }}
           />
         </div>
+        {/* VSG-API-UI-DIFF-014: 400/409 형태 미기재 → 서버 message는 공통 실패 토스트로 표시(specs/025), 모달·입력값 유지 */}
       </div>
     </Modal>
   )

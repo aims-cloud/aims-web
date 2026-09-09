@@ -10,11 +10,11 @@ import {
 } from '../model/edgeForm'
 import {
   ARROW_OPTIONS,
+  DEFAULT_EDGE_STYLE,
   LINE_TYPE_OPTIONS,
   SHAPE_OPTIONS,
-  type LabeledOption,
 } from '../model/virtualServerGroupPresentation'
-import type { EdgeArrow, EdgeLineType, EdgeShape, NetworkMapEdge } from '../types/virtualServerGroup'
+import type { NetworkMapEdge } from '../types/virtualServerGroup'
 import ColorSwatchPicker from './ColorSwatchPicker'
 
 interface FieldLabelProps {
@@ -44,37 +44,39 @@ interface EdgeInfoModalProps {
   edge: NetworkMapEdge
   sourceName: string
   targetName: string
-  sourceIps: string[]
-  targetIps: string[]
-  /** 검증 통과 간선 — 맵 draft에만 반영된다(FR-054) */
+  /** VSG-API-UI-DIFF-017: 노드 ip는 단일 문자열 → 옵션 0~1개. 빈 값이면 행 저장 불가 */
+  sourceIp: string
+  targetIp: string
+  /** 검증 통과 간선 — 맵 draft에만 반영된다(FR-054, 요청 0건) */
   onSubmit: (edge: NetworkMapEdge) => void
   onClose: () => void
 }
 
 /**
  * 연결 정보 수정 모달 (Figma 15:183364 — 720px, Edge 정보 5필드 + 가상서버 간 연결 행 반복).
- * 기본 상태와 반복 행 추가 상태를 하나의 컴포넌트로 구현한다(US5). repository·맵 draft를 모른다.
+ *
+ * VSG-API-UI-DIFF-009: 선 색상·두께·종류·형태·화살표는 API(EdgeRequest)에 없어 저장되지 않는다.
+ *   Figma 레이아웃 유지를 위해 필드는 두되 비활성 + 안내로 표시하고 값은 DEFAULT_EDGE_STYLE 고정(가짜 저장 금지).
+ * VSG-API-UI-DIFF-011: 연결 행 = API 간선 1건("{ip}:{port}"). 파싱 실패 행(raw)은 읽기 전용으로 원문을 보이고
+ *   편집 시 재입력을 요구하되, 그대로 두면 저장 시 원문이 전송된다(유실 방지).
  */
 export default function EdgeInfoModal({
   edge,
   sourceName,
   targetName,
-  sourceIps,
-  targetIps,
+  sourceIp,
+  targetIp,
   onSubmit,
   onClose,
 }: EdgeInfoModalProps) {
   const [draft, setDraft] = useState<EdgeFormDraft>(() => draftFromSeed(edge))
-  const validation = useMemo(
-    () => validateEdgeDraft(draft, sourceIps, targetIps),
-    [draft, sourceIps, targetIps],
-  )
+  const sourceIps = useMemo(() => (sourceIp === '' ? [] : [sourceIp]), [sourceIp])
+  const targetIps = useMemo(() => (targetIp === '' ? [] : [targetIp]), [targetIp])
+  const validation = useMemo(() => validateEdgeDraft(draft, sourceIps, targetIps), [draft, sourceIps, targetIps])
 
   const sourceIpOptions: IpOption[] = sourceIps.map((ip) => ({ value: ip, label: ip }))
   const targetIpOptions: IpOption[] = targetIps.map((ip) => ({ value: ip, label: ip }))
-
-  const findOption = <T extends string>(options: LabeledOption<T>[], value: T | '') =>
-    options.find((option) => option.value === value) ?? null
+  const ipMissing = sourceIps.length === 0 || targetIps.length === 0
 
   const updateRow = (index: number, patch: Partial<EndpointRowDraft>) => {
     setDraft((prev) => ({
@@ -82,6 +84,9 @@ export default function EdgeInfoModal({
       endpoints: prev.endpoints.map((row, i) => (i === index ? { ...row, ...patch } : row)),
     }))
   }
+
+  /** raw 행을 편집 가능 행으로 전환(재입력 요구) */
+  const editRawRow = (index: number) => updateRow(index, { raw: undefined })
 
   const addRow = () => setDraft((prev) => ({ ...prev, endpoints: [...prev.endpoints, emptyEndpointRow()] }))
   const removeRow = (index: number) =>
@@ -105,54 +110,49 @@ export default function EdgeInfoModal({
       <div className="flex flex-col gap-6">
         <div className="flex flex-col gap-5">
           <SectionTitle>Edge 정보</SectionTitle>
+          <p role="note" className="text-[12px] text-gray-300">
+            선 스타일은 서버가 지원하지 않아 저장되지 않습니다. 기본 스타일로 표시됩니다.
+          </p>
           <div className="flex flex-col gap-2.5">
-            <FieldLabel required>선 색상</FieldLabel>
-            <ColorSwatchPicker
-              value={draft.color}
-              onChange={(color) => setDraft((prev) => ({ ...prev, color }))}
-              error={validation.colorError}
-            />
+            <FieldLabel>선 색상</FieldLabel>
+            <ColorSwatchPicker value={DEFAULT_EDGE_STYLE.color} onChange={() => undefined} disabled />
           </div>
           <div className="flex flex-col gap-2.5">
-            <FieldLabel required>선 두께</FieldLabel>
+            <FieldLabel>선 두께</FieldLabel>
             <NumberField
               id="edge-width"
-              value={draft.width}
-              min={0}
+              value={DEFAULT_EDGE_STYLE.width}
+              min={1}
               max={20}
-              onChange={(_, width) => setDraft((prev) => ({ ...prev, width }))}
-              variant={validation.widthError === undefined ? 'default' : 'err'}
-              errMessage={validation.widthError}
+              disabled
+              onChange={() => undefined}
               customSize={{ width: 120 }}
             />
           </div>
           <div className="flex flex-col gap-2.5">
-            <FieldLabel required>선 종류</FieldLabel>
+            <FieldLabel>선 종류</FieldLabel>
             <Select
               options={LINE_TYPE_OPTIONS}
-              value={findOption(LINE_TYPE_OPTIONS, draft.lineType)}
-              onChange={(next) => setDraft((prev) => ({ ...prev, lineType: (next?.value ?? '') as EdgeLineType | '' }))}
-              placeholder="선택해주세요."
+              value={LINE_TYPE_OPTIONS.find((o) => o.value === DEFAULT_EDGE_STYLE.lineType) ?? null}
+              isDisabled
               customSize={{ width: 304 }}
             />
           </div>
           <div className="flex flex-col gap-2.5">
-            <FieldLabel required>형태</FieldLabel>
+            <FieldLabel>형태</FieldLabel>
             <Select
               options={SHAPE_OPTIONS}
-              value={findOption(SHAPE_OPTIONS, draft.shape)}
-              onChange={(next) => setDraft((prev) => ({ ...prev, shape: (next?.value ?? '') as EdgeShape | '' }))}
-              placeholder="선택해주세요."
+              value={SHAPE_OPTIONS.find((o) => o.value === DEFAULT_EDGE_STYLE.shape) ?? null}
+              isDisabled
               customSize={{ width: 304 }}
             />
           </div>
           <div className="flex flex-col gap-2.5">
-            <FieldLabel required>화살표 방향</FieldLabel>
+            <FieldLabel>화살표 방향</FieldLabel>
             <Select
               options={ARROW_OPTIONS}
-              value={findOption(ARROW_OPTIONS, draft.arrow)}
-              onChange={(next) => setDraft((prev) => ({ ...prev, arrow: (next?.value ?? '') as EdgeArrow | '' }))}
-              placeholder="선택해주세요."
+              value={ARROW_OPTIONS.find((o) => o.value === DEFAULT_EDGE_STYLE.arrow) ?? null}
+              isDisabled
               customSize={{ width: 304 }}
             />
           </div>
@@ -170,8 +170,27 @@ export default function EdgeInfoModal({
               <span className="font-medium text-gray-600">{targetName}</span>
             </div>
           </div>
+          {ipMissing && (
+            <p role="alert" className="text-[12px] text-red-500">
+              가상서버 IP 정보가 없어 연결 행을 저장할 수 없습니다.
+            </p>
+          )}
           <div className="flex flex-col gap-2.5">
             {draft.endpoints.map((row, index) => {
+              if (row.raw !== undefined) {
+                return (
+                  <div key={index} className="flex items-center gap-3 rounded border border-gray-75 bg-gray-10 px-3 py-2 text-[13px]">
+                    <span className="text-gray-300">형식 확인 필요</span>
+                    <span className="min-w-0 flex-1 truncate text-gray-600" title={`${row.raw.source} → ${row.raw.target}`}>
+                      {row.raw.source} → {row.raw.target}
+                    </span>
+                    <Button size="small" color="secondary" onClick={() => editRawRow(index)}>
+                      다시 입력
+                    </Button>
+                    {index !== 0 && <IconButton icon="minus" tooltip="연결 제거" onClick={() => removeRow(index)} />}
+                  </div>
+                )
+              }
               const rowError = validation.rowErrors[index]
               const rowVariant = rowError === undefined ? 'default' : 'err'
               return (

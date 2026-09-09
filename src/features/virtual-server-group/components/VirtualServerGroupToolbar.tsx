@@ -10,11 +10,13 @@ interface VirtualServerGroupToolbarProps {
   /** Enter로 확정된 검색어 */
   onSearch: (keyword: string) => void
   onRefresh: () => void
+  isRefreshing?: boolean
 }
 
 /**
  * 목록 툴바 (Figma 1:33413 — 생성/편집/삭제/동작 + 구분선 + 검색창 240 + 우측 새로고침).
  * "동작" 드롭다운은 메뉴 항목이 미확정이라 버튼만 비활성으로 둔다(spec Clarification Q3).
+ * VSG-API-UI-DIFF-027: API 발견을 이유로 메뉴 항목을 만들지 않는다(그룹 CRUD는 별도 버튼으로 연결됨).
  * 새로고침은 부모가 key 재마운트로 입력 상태를 초기화한다(014 선례).
  */
 export default function VirtualServerGroupToolbar({
@@ -24,6 +26,7 @@ export default function VirtualServerGroupToolbar({
   onDelete,
   onSearch,
   onRefresh,
+  isRefreshing = false,
 }: VirtualServerGroupToolbarProps) {
   const [keyword, setKeyword] = useState('')
 
@@ -53,7 +56,7 @@ export default function VirtualServerGroupToolbar({
           customSize={{ width: 240 }}
         />
       </div>
-      <IconButton icon="refresh" tooltip="새로고침" onClick={onRefresh} />
+      <IconButton icon="refresh" tooltip="새로고침" isLoading={isRefreshing} onClick={onRefresh} />
     </div>
   )
 }

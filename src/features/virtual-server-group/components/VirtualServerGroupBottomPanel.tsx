@@ -3,45 +3,40 @@ import { Badge, Button, Table, Tabs, type ColDef, type TableRow } from '@innogri
 import EmptyTabContent from '../../../shared/components/EmptyTabContent'
 import KeyValueTable from '../../../shared/components/KeyValueTable'
 import {
+  connectionsText,
   enabledBadgeColor,
   enabledLabel,
   statusBadgeColor,
   textOrDash,
   statusLabel,
 } from '../model/virtualServerGroupPresentation'
-import type { VirtualServer, VirtualServerGroup } from '../types/virtualServerGroup'
+import type { GroupMember, VirtualServerGroup } from '../types/virtualServerGroup'
 
 interface MemberReadonlyTableProps {
-  members: VirtualServer[]
-  connectionTextOf: (virtualServerId: string) => string
+  members: GroupMember[]
+  isLoading: boolean
+  isError: boolean
+  errorMessage?: string
 }
 
-/** 하단 패널 가상서버 탭 — 체크박스 없는 읽기 전용 6컬럼(ui-contract §2) */
-function MemberReadonlyTable({ members, connectionTextOf }: MemberReadonlyTableProps) {
-  const columns = useMemo<ColDef<VirtualServer>[]>(
+/** 하단 패널 가상서버 탭 — 체크박스 없는 읽기 전용 5컬럼(VSG-API-UI-DIFF-005: 생성 일시 없음) */
+function MemberReadonlyTable({ members, isLoading, isError, errorMessage }: MemberReadonlyTableProps) {
+  const columns = useMemo<ColDef<GroupMember>[]>(
     () => [
-      { id: 'host', header: 'Host', accessorKey: 'host' },
+      { id: 'host', header: 'Host', accessorFn: (row: GroupMember) => (row.host === '' ? '-' : row.host) },
       { id: 'name', header: '가상서버명', accessorKey: 'name' },
-      { id: 'ip', header: 'IP', accessorFn: (row: VirtualServer) => row.ipAddresses.join(', ') },
-      {
-        id: 'connection',
-        header: '연결 (IP:PORT)',
-        enableSorting: false,
-        accessorFn: (row: VirtualServer) => connectionTextOf(row.id),
-      },
+      { id: 'ip', header: 'IP', accessorFn: (row: GroupMember) => (row.ip === '' ? '-' : row.ip) },
+      { id: 'connection', header: '연결 (IP:PORT)', enableSorting: false, accessorFn: connectionsText },
       {
         id: 'status',
         header: '상태',
-        accessorFn: (row: VirtualServer) => statusLabel(row.status),
-        cell: ({ row }: { row: TableRow<VirtualServer> }) => (
-          <Badge color={statusBadgeColor(row.original.status)}>
-            {statusLabel(row.original.status)}
-          </Badge>
+        accessorFn: (row: GroupMember) => statusLabel(row.status),
+        cell: ({ row }: { row: TableRow<GroupMember> }) => (
+          <Badge color={statusBadgeColor(row.original.status)}>{statusLabel(row.original.status)}</Badge>
         ),
       },
-      { id: 'createdAt', header: '생성 일시', accessorKey: 'createdAt' },
     ],
-    [connectionTextOf],
+    [],
   )
 
   return (
@@ -50,8 +45,11 @@ function MemberReadonlyTable({ members, connectionTextOf }: MemberReadonlyTableP
         columns={columns}
         data={members}
         totalCount={members.length}
-        getRowId={(row) => row.id}
+        getRowId={(row) => row.memberId}
         usePagination={false}
+        isLoading={isLoading}
+        isError={isError}
+        errorMessage={errorMessage}
         emptyMessage="소속된 가상서버가 없습니다."
       />
     </div>
@@ -60,22 +58,25 @@ function MemberReadonlyTable({ members, connectionTextOf }: MemberReadonlyTableP
 
 interface VirtualServerGroupBottomPanelProps {
   group: VirtualServerGroup
-  members: VirtualServer[]
-  connectionTextOf: (virtualServerId: string) => string
+  /** GET /servers query 결과 — 페이지가 내린다(컴포넌트는 훅을 호출하지 않음) */
+  members: GroupMember[]
+  membersLoading: boolean
+  membersError: boolean
+  membersErrorMessage?: string
   onClickDetail: (group: VirtualServerGroup) => void
 }
 
 /**
  * Row 선택 시 하단 패널 (Figma 1:41376 — 탭 상세·가상서버·행위 이력 + 우측 상세 보기).
- * Tabs에는 우측 슬롯이 없어 버튼을 절대 배치로 얹는다(014 선례).
- * 설치본 Tabs는 외부 value 변경으로 내부 활성 인덱스를 갱신하지 않으므로
- * 선택 그룹이 바뀔 때 탭을 '상세'로 되돌리려면 페이지가 key={group.id}로 재마운트한다.
- * 행위 이력은 컬럼·데이터 미확정 → EmptyTabContent(spec Clarification Q3).
+ * Tabs에는 우측 슬롯이 없어 버튼을 절대 배치로 얹는다(014 선례). 선택 그룹 변경 시 페이지가 key={group.id}로 재마운트.
+ * VSG-API-UI-DIFF-012: 행위 이력은 API(/histories)가 있어도 탭 디자인 미확정 → EmptyTabContent 유지(요청 없음).
  */
 export default function VirtualServerGroupBottomPanel({
   group,
   members,
-  connectionTextOf,
+  membersLoading,
+  membersError,
+  membersErrorMessage,
   onClickDetail,
 }: VirtualServerGroupBottomPanelProps) {
   const detailItems = [
@@ -86,8 +87,8 @@ export default function VirtualServerGroupBottomPanel({
       label: '사용 여부',
       value: <Badge color={enabledBadgeColor(group.enabled)}>{enabledLabel(group.enabled)}</Badge>,
     },
-    { label: '생성자', value: group.createdBy },
-    { label: '생성 일시', value: group.createdAt },
+    { label: '생성자', value: textOrDash(group.createdBy) },
+    { label: '생성 일시', value: textOrDash(group.createdAt) },
   ]
 
   return (
@@ -99,7 +100,12 @@ export default function VirtualServerGroupBottomPanel({
             <KeyValueTable items={detailItems} />
           </div>,
           <div key="members" className="pt-2">
-            <MemberReadonlyTable members={members} connectionTextOf={connectionTextOf} />
+            <MemberReadonlyTable
+              members={members}
+              isLoading={membersLoading}
+              isError={membersError}
+              errorMessage={membersErrorMessage}
+            />
           </div>,
           <EmptyTabContent key="history" />,
         ]}

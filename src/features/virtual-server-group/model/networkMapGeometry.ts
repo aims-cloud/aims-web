@@ -4,6 +4,17 @@ import type { EdgeLineType, EdgeShape, NetworkMapEdge, NetworkMapNode } from '..
 export const NODE_SIZE = 40
 export const LABEL_SPACE = 44
 
+/**
+ * VSG-API-UI-DIFF-008: 좌표는 API에 없다 — serverId 정렬 순 인덱스로 결정적 자동 배치(6열, 행 간격 140).
+ * 매 조회 시 재계산되며 저장되지 않는다(data-model §4 규칙 승계).
+ */
+export function autoLayoutNodes(count: number): Point[] {
+  return Array.from({ length: count }, (_, index) => ({
+    x: 80 + 160 * (index % 6),
+    y: 80 + 140 * Math.floor(index / 6),
+  }))
+}
+
 export interface Point {
   x: number
   y: number
@@ -118,7 +129,8 @@ export function canvasSize(nodes: NetworkMapNode[]): { width: number; height: nu
 export function edgeLabelText(edge: NetworkMapEdge): string {
   const first = edge.endpoints[0]
   if (first === undefined) return ''
-  const base = `${first.targetIp}:${first.targetPort}`
+  // VSG-API-UI-DIFF-011 / VSG-API-UI-DIFF-030: 파싱 실패(raw) 행은 서버 원문을 그대로 라벨로 쓴다(":0" 같은 위장 값 금지)
+  const base = first.raw !== undefined ? first.raw.target : `${first.targetIp}:${first.targetPort}`
   const rest = edge.endpoints.length - 1
   return rest > 0 ? `${base} 외 ${rest}` : base
 }

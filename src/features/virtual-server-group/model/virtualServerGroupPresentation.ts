@@ -5,6 +5,7 @@ import type {
   EdgeShape,
   EdgeStyle,
   VirtualServerStatus,
+  VirtualServerStatusKind,
 } from '../types/virtualServerGroup'
 
 /** 'YYYY-MM-DD HH:mm:ss' (Figma 목록 표기, 014·017 선례) */
@@ -17,18 +18,28 @@ export function textOrDash(value: string): string {
   return value.trim() === '' ? '-' : value
 }
 
-export const VIRTUAL_SERVER_STATUS_LABELS: Record<VirtualServerStatus, string> = {
+/** VSG-API-UI-DIFF-005: 연결(IP:PORT) 컬럼 = 서버 계산 `connections[]` 표시 — 빈 배열은 '-' */
+export function connectionsText(member: { connections: string[] }): string {
+  return member.connections.length === 0 ? '-' : member.connections.join(', ')
+}
+
+export const VIRTUAL_SERVER_STATUS_LABELS: Record<VirtualServerStatusKind, string> = {
   'powered-on': 'Powered On',
   'powered-off': 'Powered Off',
+  unknown: '알 수 없음',
 }
 
+/** VSG-API-UI-DIFF-016: 미지 상태는 "알 수 없음 · 원문"으로 표시하고 켜짐으로 취급하지 않는다 */
 export function statusLabel(status: VirtualServerStatus): string {
-  return VIRTUAL_SERVER_STATUS_LABELS[status]
+  if (status.kind === 'unknown') {
+    return status.raw === '' ? VIRTUAL_SERVER_STATUS_LABELS.unknown : `${VIRTUAL_SERVER_STATUS_LABELS.unknown} · ${status.raw}`
+  }
+  return VIRTUAL_SERVER_STATUS_LABELS[status.kind]
 }
 
-/** important = 녹색(Figma 1:51354 "Powered On"), neutral = 회색 */
+/** important = 녹색(Figma 1:51354 "Powered On"), neutral = 회색(꺼짐·미지) */
 export function statusBadgeColor(status: VirtualServerStatus): BadgeProps['color'] {
-  return status === 'powered-on' ? 'important' : 'neutral'
+  return status.kind === 'powered-on' ? 'important' : 'neutral'
 }
 
 export const ENABLED_LABELS = { true: '사용', false: '미사용' } as const
@@ -69,6 +80,7 @@ export const ARROW_OPTIONS: LabeledOption<EdgeArrow>[] = [
 /** 가상서버 선택 모달 제목 — Figma 10:116771은 "가상서버 그룹 생성"(오기 추정). spec Q4 확정 시 교체. */
 export const PICKER_MODAL_TITLE = '가상서버 추가'
 
+/** VSG-API-UI-DIFF-009: 스타일은 API 미지원 — 모든 간선이 이 값으로 렌더된다(저장되지 않음) */
 export const DEFAULT_EDGE_STYLE: EdgeStyle = {
   color: '#525252',
   width: 1,
@@ -76,6 +88,3 @@ export const DEFAULT_EDGE_STYLE: EdgeStyle = {
   shape: 'straight',
   arrow: 'forward',
 }
-
-/** 신규 그룹 생성자 — fixture 고정값(spec Assumptions) */
-export const CURRENT_USER_NAME = '관리자'

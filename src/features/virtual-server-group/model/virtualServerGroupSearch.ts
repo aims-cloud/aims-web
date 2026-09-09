@@ -1,4 +1,4 @@
-import type { VirtualServer, VirtualServerGroup } from '../types/virtualServerGroup'
+import type { VirtualServerGroup } from '../types/virtualServerGroup'
 
 function includesKeyword(text: string, keyword: string): boolean {
   const trimmed = keyword.trim()
@@ -12,6 +12,6 @@ export function matchesGroupSearch(group: VirtualServerGroup, keyword: string): 
 }
 
 /** 상세 표·선택 모달 검색 — 가상서버명 부분 일치 */
-export function matchesVirtualServerSearch(server: VirtualServer, keyword: string): boolean {
+export function matchesVirtualServerSearch(server: { name: string }, keyword: string): boolean {
   return includesKeyword(server.name, keyword)
 }

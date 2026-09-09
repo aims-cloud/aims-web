@@ -23,6 +23,9 @@ interface VirtualServerGroupTableProps {
   setRowSelection: React.Dispatch<React.SetStateAction<RowSelection>>
   /** "네트워크 맵 > 보기" — 행 선택과 분리된다(FR-013) */
   onViewMap: (groupId: string) => void
+  isLoading: boolean
+  isError: boolean
+  errorMessage?: string
 }
 
 /**
@@ -37,6 +40,9 @@ export default function VirtualServerGroupTable({
   rowSelection,
   setRowSelection,
   onViewMap,
+  isLoading,
+  isError,
+  errorMessage,
 }: VirtualServerGroupTableProps) {
   const { sorting, setSorting } = useTableSort()
   const { pagination, setPagination } = useTablePagination({
@@ -79,8 +85,8 @@ export default function VirtualServerGroupTable({
           </div>
         ),
       },
-      { id: 'createdBy', header: '생성자', accessorKey: 'createdBy' },
-      { id: 'createdAt', header: '생성 일시', accessorKey: 'createdAt' },
+      { id: 'createdBy', header: '생성자', accessorFn: (row: VirtualServerGroup) => textOrDash(row.createdBy) },
+      { id: 'createdAt', header: '생성 일시', accessorFn: (row: VirtualServerGroup) => textOrDash(row.createdAt) },
     ],
     [onViewMap],
   )
@@ -98,6 +104,9 @@ export default function VirtualServerGroupTable({
       setPagination={setPagination}
       rowSelection={rowSelection}
       setRowSelection={setRowSelection}
+      isLoading={isLoading}
+      isError={isError}
+      errorMessage={errorMessage}
       emptyMessage={searchApplied ? '검색 결과가 없습니다.' : '등록된 가상서버 그룹이 없습니다.'}
     />
   )
