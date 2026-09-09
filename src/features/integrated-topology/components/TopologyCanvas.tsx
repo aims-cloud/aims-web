@@ -1,4 +1,4 @@
-import { useMemo, type PointerEvent as ReactPointerEvent, type RefObject } from 'react'
+import { useMemo, type PointerEvent as ReactPointerEvent, type Ref } from 'react'
 import { Loading } from '@innogrid/ui'
 import type { LayoutResult, PositionedNode, Selection, Viewport, VmRow } from '../types/topology'
 import GroupBox from './nodes/GroupBox'
@@ -12,7 +12,7 @@ interface TopologyCanvasProps {
   onSelect: (selection: Selection | null) => void
   viewport: Viewport
   dragging: boolean
-  containerRef: RefObject<HTMLDivElement | null>
+  containerRef: Ref<HTMLDivElement>
   onPointerDown: (event: ReactPointerEvent<HTMLDivElement>) => void
   onPointerMove: (event: ReactPointerEvent<HTMLDivElement>) => void
   /** true를 반환하면 드래그였으므로 빈 영역 클릭 해제를 하지 않는다. */
@@ -62,7 +62,8 @@ export default function TopologyCanvas({
     <div
       ref={containerRef}
       data-testid="topology-canvas"
-      className={`relative h-full w-full overflow-hidden bg-white ${dragging ? 'cursor-grabbing' : 'cursor-grab'}`}
+      // select-none: 캔버스 클릭·드래그 시 노드 내부 텍스트가 선택(드래그)되는 현상 방지
+      className={`relative h-full w-full select-none overflow-hidden bg-white ${dragging ? 'cursor-grabbing' : 'cursor-grab'}`}
       style={{
         backgroundImage: 'radial-gradient(var(--color-gray-75) 1px, transparent 1px)',
         backgroundSize: '20px 20px',

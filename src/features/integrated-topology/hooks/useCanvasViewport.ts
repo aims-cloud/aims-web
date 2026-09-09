@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react'
+import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { CANVAS_PADDING, ZOOM_STEP } from '../model/layoutConstants'
 import { clampScale, fitTransform } from '../model/topologyGeometry'
 import type { NodeSize, Viewport } from '../types/topology'
@@ -17,8 +17,16 @@ interface DragState {
   moved: boolean
 }
 
-export function useCanvasViewport(contentSize: NodeSize, containerRef: RefObject<HTMLDivElement | null>) {
+export function useCanvasViewport(contentSize: NodeSize) {
   const [viewport, setViewport] = useState<Viewport>({ scale: 1, tx: CANVAS_PADDING, ty: CANVAS_PADDING })
+  // 캔버스 div는 로딩이 끝난 뒤 마운트되므로 useRef 대신 콜백 ref로 마운트 시점을 상태로 받는다.
+  // (useRef만 쓰면 wheel·ResizeObserver 등록 effect가 ref가 null인 시점에 한 번 돌고 끝나 리스너가 붙지 않는다.)
+  const [container, setContainer] = useState<HTMLDivElement | null>(null)
+  const containerRef = useRef<HTMLDivElement | null>(null)
+  const attachContainer = useCallback((el: HTMLDivElement | null) => {
+    containerRef.current = el
+    setContainer(el)
+  }, [])
   const dragRef = useRef<DragState | null>(null)
   const [dragging, setDragging] = useState(false)
 
@@ -33,12 +41,11 @@ export function useCanvasViewport(contentSize: NodeSize, containerRef: RefObject
 
   // 컨테이너 크기(외부 시스템)를 구독해 콘텐츠·뷰포트 크기가 바뀔 때 fit — observe 시점에 1회 콜백된다
   useEffect(() => {
-    const el = containerRef.current
-    if (el === null) return
+    if (container === null) return
     const observer = new ResizeObserver(() => fit())
-    observer.observe(el)
+    observer.observe(container)
     return () => observer.disconnect()
-  }, [containerRef, fit])
+  }, [container, fit])
 
   const zoomAt = useCallback((factor: number, cx: number, cy: number) => {
     setViewport((prev) => {
@@ -68,9 +75,9 @@ export function useCanvasViewport(contentSize: NodeSize, containerRef: RefObject
     [viewportSize],
   )
 
-  // 휠 줌 — passive:false 로 등록해야 preventDefault 가 유효하다
+  // 휠 = 커서 기준 줌. passive:false 로 등록해야 preventDefault 가 유효하다(마운트된 container에 바인딩)
   useEffect(() => {
-    const el = containerRef.current
+    const el = container
     if (el === null) return
     const onWheel = (event: WheelEvent) => {
       event.preventDefault()
@@ -80,13 +87,15 @@ export function useCanvasViewport(contentSize: NodeSize, containerRef: RefObject
     }
     el.addEventListener('wheel', onWheel, { passive: false })
     return () => el.removeEventListener('wheel', onWheel)
-  }, [containerRef, zoomAt])
+  }, [container, zoomAt])
 
   const onPointerDown = useCallback(
     (event: ReactPointerEvent<HTMLDivElement>) => {
       if (event.button !== 0) return
       // 노드·컨트롤 위에서 시작한 포인터는 팬으로 취급하지 않는다
       if ((event.target as HTMLElement).closest('[data-canvas-interactive]') !== null) return
+      // 빈 영역 드래그(팬)가 노드 텍스트 선택으로 번지지 않게 기본 동작을 막는다
+      event.preventDefault()
       dragRef.current = { startX: event.clientX, startY: event.clientY, originTx: viewport.tx, originTy: viewport.ty, moved: false }
       event.currentTarget.setPointerCapture(event.pointerId)
     },
@@ -113,5 +122,5 @@ export function useCanvasViewport(contentSize: NodeSize, containerRef: RefObject
     return drag?.moved ?? false
   }, [])
 
-  return { viewport, dragging, zoomIn, zoomOut, fit, centerOn, onPointerDown, onPointerMove, onPointerUp, viewportSize }
+  return { viewport, dragging, zoomIn, zoomOut, fit, centerOn, onPointerDown, onPointerMove, onPointerUp, viewportSize, attachContainer }
 }

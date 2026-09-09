@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { topologyErrorMessage } from '../features/integrated-topology/api/topologyQueries'
 import CanvasControls from '../features/integrated-topology/components/CanvasControls'
 import CanvasMinimap from '../features/integrated-topology/components/CanvasMinimap'
@@ -55,9 +55,8 @@ export default function IntegratedTopologyPage() {
       ? rawSelection
       : null
 
-  const containerRef = useRef<HTMLDivElement>(null)
   const contentSize = useMemo(() => ({ width: layout.width, height: layout.height }), [layout.width, layout.height])
-  const canvas = useCanvasViewport(contentSize, containerRef)
+  const canvas = useCanvasViewport(contentSize)
 
   const detailQuery = useTopologyDetailQuery(selection)
   const clearSelection = useCallback(() => setSelection(null), [])
@@ -109,7 +108,7 @@ export default function IntegratedTopologyPage() {
               onSelect={setSelection}
               viewport={canvas.viewport}
               dragging={canvas.dragging}
-              containerRef={containerRef}
+              containerRef={canvas.attachContainer}
               onPointerDown={canvas.onPointerDown}
               onPointerMove={canvas.onPointerMove}
               onPointerUp={canvas.onPointerUp}

@@ -85,7 +85,7 @@
 
 ## R-08. 줌·팬·화면 맞춤·미니맵
 
-**Decision**: `useCanvasViewport(contentSize, viewportRef)` 훅 — `{scale, tx, ty}` 로컬 상태. 콘텐츠 레이어에 `transform: translate(tx,ty) scale(s)`(`transform-origin: 0 0`). 휠(ctrl 없이도) 줌 0.25~2.0 커서 기준, 빈 영역 pointer drag 팬, `+/−` 1.2배 단계, `fullScreen` = fit(viewport/content 비율, padding 24). 미니맵: 우하단 200×130 카드, 콘텐츠 bbox를 축소한 SVG에 노드 rect + 뷰포트 rect, 클릭/드래그로 중심 이동. 초기 진입·데이터 변경 시 fit 1회. 모든 조작은 데이터 요청 없음(FR-024). 노드 드래그 이동 없음(FR-027).
+**Decision**: `useCanvasViewport(contentSize, viewportRef)` 훅 — `{scale, tx, ty}` 로컬 상태. 콘텐츠 레이어에 `transform: translate(tx,ty) scale(s)`(`transform-origin: 0 0`). 휠 줌 0.25~2.0 커서 기준(컨테이너는 콜백 ref로 마운트 후 리스너 등록 — 2026-09-09 버그 수정), 빈 영역 pointer drag 팬, `+/−` 1.2배 단계, `fullScreen` = fit(viewport/content 비율, padding 24). 미니맵: 우하단 200×130 카드, 콘텐츠 bbox를 축소한 SVG에 노드 rect + 뷰포트 rect, 클릭/드래그로 중심 이동. 초기 진입·데이터 변경 시 fit 1회. 모든 조작은 데이터 요청 없음(FR-024). 노드 드래그 이동 없음(FR-027).
 
 ## R-09. 선택·상세 패널
 
