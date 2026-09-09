@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useTableSelection } from '@innogrid/ui'
-import { alarmErrorMessage, mutationErrorMessage, useAlarmPolicies, useDeletePolicies, useDuplicatePolicy } from '../api/alarmQueries'
+import { alarmErrorMessage, useAlarmPolicies, useDeletePolicies, useDuplicatePolicy } from '../api/alarmQueries'
 import { initialPolicyQuery, withPolicyFilter, withPolicyPage, type AppliedPolicyQuery } from '../model/alarmQuery'
 import type { AlarmPolicyListItemViewModel } from '../types/alarm'
 import AlarmPolicyTable from './AlarmPolicyTable'
@@ -31,7 +31,6 @@ export default function AlarmPolicyPanel({ onNavigateCreate, onNavigateEdit, onN
   const [applied, setApplied] = useState<AppliedPolicyQuery>(initialPolicyQuery)
   const [deleteTarget, setDeleteTarget] = useState<AlarmPolicyListItemViewModel | null>(null)
   const [toolbarKey, setToolbarKey] = useState(0)
-  const [duplicateError, setDuplicateError] = useState<string | null>(null)
 
   const policies = useAlarmPolicies(applied)
   const deletePolicies = useDeletePolicies()
@@ -49,17 +48,12 @@ export default function AlarmPolicyPanel({ onNavigateCreate, onNavigateEdit, onN
   const handleRefresh = () => {
     setApplied(initialPolicyQuery())
     setRowSelection({})
-    setDuplicateError(null)
     setToolbarKey((key) => key + 1)
   }
 
   const handleClone = () => {
     if (selectedPolicy === null || duplicate.isPending) return
-    setDuplicateError(null)
-    duplicate.mutate(selectedPolicy.id, {
-      onSuccess: (created) => onNavigateDuplicated(created.id),
-      onError: (error) => setDuplicateError(mutationErrorMessage(error, '정책 복제에 실패했습니다.')),
-    })
+    duplicate.mutate(selectedPolicy.id, { onSuccess: (created) => onNavigateDuplicated(created.id) })
   }
 
   const handleDelete = () => {
@@ -90,11 +84,6 @@ export default function AlarmPolicyPanel({ onNavigateCreate, onNavigateEdit, onN
         onSearch={(keyword) => applyFilter({ keyword })}
         onClickRefresh={handleRefresh}
       />
-      {duplicateError !== null && (
-        <p role="alert" className="text-xs font-medium text-red-500">
-          {duplicateError}
-        </p>
-      )}
       <div className="grid h-[520px]">
         <AlarmPolicyTable
           items={policies.data?.items ?? []}
@@ -117,7 +106,6 @@ export default function AlarmPolicyPanel({ onNavigateCreate, onNavigateEdit, onN
       <PolicyDeleteDialog
         target={deleteTarget}
         isPending={deletePolicies.isPending}
-        errorMessage={deletePolicies.isError ? mutationErrorMessage(deletePolicies.error, '정책 삭제에 실패했습니다.') : null}
         onConfirm={handleDelete}
         onClose={() => setDeleteTarget(null)}
       />

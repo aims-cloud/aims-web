@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError } from '../../../shared/api'
+import { mutationToast, toastMessages, type MutationToastMeta } from '../../../shared/notification/mutationToast'
 import type { AppliedHistoryQuery, AppliedPolicyQuery, AppliedResourceQuery } from '../model/alarmQuery'
 import type { AlarmChannel } from '../types/alarm'
 import {
@@ -120,6 +121,7 @@ export function useAcknowledgeAlarm() {
   return useMutation({
     mutationFn: ({ alarmId, body }: { alarmId: string; body: AlarmAcknowledgeRequest }) =>
       acknowledgeAlarm(alarmId, body).then(mapAcknowledgement),
+    meta: mutationToast({ success: '알람이 확인 처리되었습니다.', failure: toastMessages.failed('알람 확인') }),
     onSuccess: async (detail, { alarmId }) => {
       queryClient.setQueryData(alarmKeys.ack(alarmId), detail)
       await queryClient.invalidateQueries({ queryKey: ['alarms', 'histories'] })
@@ -128,6 +130,8 @@ export function useAcknowledgeAlarm() {
 }
 
 // ── 정책 ────────────────────────────────────────────────────────
+// 결과 알림은 공통 Mutation 토스트(meta.toast, specs/025-common-mutation-toast). 성공은 API 성공 직후, 재조회 결과와 무관.
+const POLICY = '알람 정책'
 
 export function useAlarmPolicies(query: AppliedPolicyQuery) {
   return useQuery({
@@ -216,6 +220,7 @@ export function useCreatePolicy() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (body: AlarmPolicyRequest) => createPolicy(body).then(mapPolicyDetail),
+    meta: mutationToast({ success: toastMessages.created(POLICY), failure: toastMessages.failed('알람 정책 생성') }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['alarms', 'policies'] })
     },
@@ -227,6 +232,7 @@ export function useUpdatePolicy() {
   return useMutation({
     mutationFn: ({ policyId, body }: { policyId: string; body: AlarmPolicyRequest }) =>
       updatePolicy(policyId, body).then(mapPolicyDetail),
+    meta: mutationToast({ success: toastMessages.updated(POLICY), failure: toastMessages.failed('알람 정책 수정') }),
     onSuccess: async (_detail, { policyId }) => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['alarms', 'policies'] }),
@@ -238,10 +244,17 @@ export function useUpdatePolicy() {
   })
 }
 
-export function useDeletePolicies() {
+const DELETE_POLICY_TOAST: MutationToastMeta = {
+  success: toastMessages.deleted(POLICY),
+  failure: toastMessages.failed('알람 정책 삭제'),
+}
+
+/** @param toast 호출 맥락별 문구(복제 취소 정리 등). 생략 시 표준 삭제 문구 */
+export function useDeletePolicies(toast: MutationToastMeta = DELETE_POLICY_TOAST) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (ids: string[]) => deletePolicies(ids),
+    meta: mutationToast(toast),
     onSuccess: async (_void, ids) => {
       for (const id of ids) queryClient.removeQueries({ queryKey: alarmKeys.policy(id) })
       await queryClient.invalidateQueries({ queryKey: ['alarms', 'policies'] })
@@ -260,6 +273,7 @@ export function useDuplicatePolicy() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (policyId: string) => duplicatePolicy(policyId).then(mapPolicyDetail),
+    meta: mutationToast({ success: '알람 정책이 복제되었습니다. 내용을 확인한 뒤 저장해주세요.', failure: toastMessages.failed('알람 정책 복제') }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['alarms', 'policies'] })
     },

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Button, Input, Modal } from '@innogrid/ui'
-import { mutationErrorMessage, useAcknowledgeAlarm } from '../api/alarmQueries'
+import { useAcknowledgeAlarm } from '../api/alarmQueries'
 import { LEVEL_LABELS } from '../model/labels'
 import type { AlarmHistoryItemViewModel } from '../types/alarm'
 
@@ -75,11 +75,6 @@ export default function AlarmAckModal({ item, onClose }: AlarmAckModalProps) {
             customSize={{ width: '100%' }}
             disabled={acknowledge.isPending}
           />
-          {acknowledge.isError && (
-            <span role="alert" className="text-xs font-medium text-red-500">
-              {mutationErrorMessage(acknowledge.error, '알람 확인에 실패했습니다.')}
-            </span>
-          )}
         </div>
       </div>
     </Modal>

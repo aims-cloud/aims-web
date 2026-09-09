@@ -5,7 +5,6 @@ import { fetchPolicyResources } from '../features/alarm/api/alarmApi'
 import { draftFromDetail, isValidationError, mapResourcePage, toPolicyRequest } from '../features/alarm/api/alarmMapper'
 import {
   alarmErrorMessage,
-  mutationErrorMessage,
   useAlarmPolicy,
   useAlarmPolicyRecipients,
   useCreatePolicy,
@@ -105,7 +104,11 @@ export default function AlarmPolicyWizardPage({ mode }: AlarmPolicyWizardPagePro
   const recipients = useAlarmPolicyRecipients(editId)
   const createPolicy = useCreatePolicy()
   const updatePolicy = useUpdatePolicy()
-  const deletePolicies = useDeletePolicies()
+  // 복제 취소 정리용 삭제 — 사용자 관점의 작업은 '취소'이므로 성공 토스트 없이 실패만 알린다(DIFF-026)
+  const deletePolicies = useDeletePolicies({
+    success: null,
+    failure: '복제된 정책을 정리하지 못했습니다. 목록에서 삭제해주세요.',
+  })
 
   const [draft, setDraft] = useState<PolicyDraft | null>(mode === 'create' ? EMPTY_DRAFT : null)
   const [prefillError, setPrefillError] = useState<string | null>(null)
@@ -114,7 +117,6 @@ export default function AlarmPolicyWizardPage({ mode }: AlarmPolicyWizardPagePro
   const [showErrors, setShowErrors] = useState(false)
   const [conditionNotice, setConditionNotice] = useState<string | null>(null)
   const [submitError, setSubmitError] = useState<string | null>(null)
-  const [cancelError, setCancelError] = useState<string | null>(null)
 
   // 편집 프리필 — 상세·수신자 + (INDIVIDUAL) 대상 자원 전량. 부분 실패 시 편집 진입을 오류로 처리(불완전 목록으로 PUT 금지)
   useEffect(() => {
@@ -167,10 +169,7 @@ export default function AlarmPolicyWizardPage({ mode }: AlarmPolicyWizardPagePro
     if (isSaving) return
     if (mode === 'edit' && fromDuplicate && editId !== null) {
       // 복제(duplicate)로 생긴 정책을 사용자가 확정하지 않았으므로 제거한다(DIFF-026)
-      deletePolicies.mutate([editId], {
-        onSuccess: exitToAlarmPage,
-        onError: (error) => setCancelError(mutationErrorMessage(error, '복제된 정책이 남아 있습니다. 목록에서 삭제해주세요.')),
-      })
+      deletePolicies.mutate([editId], { onSuccess: exitToAlarmPage })
       return
     }
     exitToAlarmPage()
@@ -186,11 +185,11 @@ export default function AlarmPolicyWizardPage({ mode }: AlarmPolicyWizardPagePro
       return
     }
     setSubmitError(null)
-    const onError = (error: unknown) => setSubmitError(mutationErrorMessage(error, '정책 저장에 실패했습니다.'))
+    // 저장 실패는 공통 Mutation 토스트가 알리고 마법사·입력값은 유지된다(specs/025). submitError 는 필드 검증용으로만 남긴다
     if (mode === 'edit' && editId !== null) {
-      updatePolicy.mutate({ policyId: editId, body: request }, { onSuccess: exitToAlarmPage, onError })
+      updatePolicy.mutate({ policyId: editId, body: request }, { onSuccess: exitToAlarmPage })
     } else {
-      createPolicy.mutate(request, { onSuccess: exitToAlarmPage, onError })
+      createPolicy.mutate(request, { onSuccess: exitToAlarmPage })
     }
   }
 
@@ -256,9 +255,9 @@ export default function AlarmPolicyWizardPage({ mode }: AlarmPolicyWizardPagePro
           )}
         </div>
       </div>
-      {(submitError !== null || cancelError !== null) && (
+      {submitError !== null && (
         <p role="alert" className="px-6 pb-2 text-xs font-medium text-red-500">
-          {submitError ?? cancelError}
+          {submitError}
         </p>
       )}
       <div className="flex items-center justify-between border-t border-gray-50 p-6">
