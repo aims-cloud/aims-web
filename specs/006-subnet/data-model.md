@@ -110,3 +110,64 @@ IpAddressSearchColumn = 'ip' | 'description' | null    // 신규 — IP 탭 검�
   IP 체크박스 → 다중 선택 (편집/삭제 활성 토글, 동작 없음)
   행위 이력 탭 → 빈 상태
 ```
+
+---
+
+# Phase 2: API 연동 데이터 모델 (2026-09-09)
+
+Phase 1 ViewModel·화면 상태는 유지한다. DTO 정의는 [contracts/api-contract.md](./contracts/api-contract.md), 매핑 규칙은 [contracts/api-query-contract.md](./contracts/api-query-contract.md) §4를 기준으로 하며 여기서는 ViewModel 변경과 상태 소유만 적는다.
+
+## 1. ViewModel 변경
+
+### SubnetViewModel (features/subnet/types/subnet.ts)
+
+| 필드 | Phase 1 | Phase 2 | 이유 |
+|---|---|---|---|
+| ipUsed / ipTotal | `number` | `number \| null` | 서버 미제공을 0으로 바꾸지 않음(DIFF-019). 표시 "-" |
+| usagePercent | `number?`(005 추가) | 유지 | 서버 계산값 우선 |
+| (표시용 백분율) | `ipUsagePercent(used,total)` | `usagePercent`가 있으면 floor, 없고 둘 다 숫자면 계산, 아니면 표시 없음 | 진행 막대 값(0~100)과 원본 수치 분리 |
+| id / zoneId | fixture 문자열 | `String(정수)` | DIFF-002 |
+
+### SubnetFormValue
+
+변경 없음(`zoneId: string \| null; cidr; gateway; description`). 수정 모드에서 `zoneId`·`cidr`는 잠금(DIFF-010). `toSubnetRequest` 변환 규칙은 api-query-contract §4.
+
+### IpAddressViewModel (features/ip-address/types/ipAddress.ts — 007 소유, 최소 확장)
+
+| 필드 | Phase 1 | Phase 2 |
+|---|---|---|
+| status | `'allocated' \| 'reserved'` | `'allocated' \| 'reserved' \| 'unknown'` + `statusRaw: string`(원문) |
+| resourceType | `'openstack' \| null` | 유지(아이콘 키) + `resourceKind: string \| null`(서버 원문 `INSTANCE` 등, 텍스트) |
+| portGroupId | `string \| null` | 항상 null(계약 없음) |
+| 기타 nullable | | null·'' → null |
+
+### HistoryViewModel (shared/api/historyMapper.ts — 005 `ZoneHistoryViewModel` 이동)
+
+`{ id, performedBy, clientIp, target, action, result, detail, startedAt, completedAt }` — 변경 없음, 위치만 shared.
+
+## 2. 화면 상태 (Phase 2 변경)
+
+| 상태 | Phase 1 | Phase 2 |
+|---|---|---|
+| 목록 데이터 | `SUBNET_FIXTURES` | `useSubnetsQuery(zoneFilter)` — 구역 필터가 서버 파라미터·key |
+| 구역 옵션 | `NETWORK_ZONE_FIXTURES` | `useNetworkZonesQuery()`(005) → 페이지가 `{value,label}` 주입 |
+| 상세 데이터 | fixture `find` | `useSubnetQuery(subnetId)`(목록 캐시 initialData) |
+| 상세·하단 패널 IP 탭 | `IP_ADDRESS_FIXTURES.filter` | `useSubnetIpsQuery(subnetId, active)`(007 feature) |
+| 행위 이력 탭 | 빈 상태 | `useSubnetHistoriesQuery(subnetId, active)` |
+| zoneFilter·검색·정렬·페이지·선택·활성 탭·IP 다중 선택 | 지역 상태 | 유지 |
+| formModal / deleteTarget | 지역 상태 | 유지 + `isPending` 가드 |
+| 로딩·오류 | 없음 | query 상태 파생 |
+
+## 3. 상태 전이 (Phase 2 추가)
+
+```
+[목록 진입] → zones·subnets(list 'all') 로딩 → 표 / 빈 / 오류
+  구역 필터 선택 → list(zoneId) 조회(캐시 있으면 즉시) → 선택 행 소실 시 패널 해제
+  생성 확정 → POST → 성공: 닫힘·토스트·list(all,zone)·byZone·zone list/detail invalidate·새 행 선택 / 실패: 모달·입력 유지·토스트
+  편집 확정 → PUT(구역·CIDR 잠금, 4필드 전송) → 성공: 닫힘·토스트·갱신 / 실패: 유지
+  삭제 확정 → DELETE → 성공: 닫힘·토스트·선택 해제·페이지 보정 / 거부(4xx): 다이얼로그 유지·message 토스트
+[상세 진입] → id 패턴 불일치: 미존재(요청 없음) → 로딩 → 404 미존재 / 403 권한 / 오류+재시도 / 성공
+  IP 주소 탭(기본) → by-subnet 1회 조회(staleTime ∞) → 표 / 빈 / 오류. 새로고침만 refetch
+  행위 이력 탭 → histories 조회
+  삭제 성공 → 목록 이동
+```

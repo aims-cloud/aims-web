@@ -1,6 +1,6 @@
 # Implementation Plan: 서브넷 관리 UI
 
-**Branch**: `006-subnet` | **Date**: 2026-09-01 | **Spec**: [spec.md](./spec.md)
+**Branch**: `006-subnet` | **Date**: 2026-09-01 (Phase 1) · 2026-09-09 (Phase 2 API 연동 계획 추가) | **Spec**: [spec.md](./spec.md)
 
 **Input**: Feature specification from `/specs/006-subnet/spec.md`
 
@@ -154,3 +154,90 @@ src/
 ## Complexity Tracking
 
 위반 없음 — 해당 없음.
+
+---
+
+# Phase 2: API 연동 계획 (2026-09-09)
+
+Phase 1 계획·결정은 위에 그대로 보존한다. 기준: [contracts/api-contract.md](./contracts/api-contract.md) · [contracts/api-query-contract.md](./contracts/api-query-contract.md) · [api-ui-differences.md](./api-ui-differences.md) · spec Clarifications 2026-09-09.
+
+## Summary (Phase 2)
+
+서브넷 목록(구역 서버 필터)·상세·생성·수정(게이트웨이·설명만)·삭제를 `/network/subnets*`로, 상세·하단 패널 IP 주소 탭을 `/network/ip-addresses/by-subnet/{id}`로, 행위 이력 탭을 `/network/subnets/{id}/histories`로 연동한다. 005 Phase 2가 만든 `features/subnet/api·hooks`와 `useNetworkZonesQuery`, 025 공통 토스트를 재사용하고, IP 조회 계층은 007 feature에, 공용 행위 이력 표는 `shared`에 둔다. UI 구조·컴포넌트·Phase 1 완료 이력은 유지한다.
+
+## Technical Context (Phase 2)
+
+- **Dependencies**: @tanstack/react-query 5(기존), `src/shared/api`(023), `src/shared/notification/mutationToast.ts`(025 구현 확인 — 선행 의존성 아님), 005 `useNetworkZonesQuery`·`zoneKeys`. 신규 패키지 없음.
+- **Storage**: 서버. QueryClient 캐시. Zustand 미사용.
+- **Testing**: lint·build + quickstart §C(실서버 조회, fetch 대체로 변경·오류 경로, 실서버 변경은 테스트 대상 승인 후).
+- **Constraints**: 스키마 required·nullable·enum·오류 응답 미기재 → 실측·description 기반 mapper 관용. IP 조회는 OpenStack 동기화 부작용 → 자동 재조회 금지. CIDR·구역 불변. 인증정보 미기록. fixture fallback 금지. feature 간 import 금지.
+- **Unknowns**: NEEDS CLARIFICATION 없음(Clarify 2026-09-09 완료). 백엔드 확인 항목은 api-ui-differences §E.
+
+## Constitution Check (Phase 2)
+
+| 원칙 | 판정 | 근거 |
+|---|---|---|
+| I. Design System First | PASS | 신규 UI는 Table 로딩/오류·행위 이력 임시 표(005와 동일 Table 표준형)·수정 모달 필드 `isDisabled/disabled` + 안내(`description` prop). 직접 구현 추가 없음 |
+| II. Spec-Driven | PASS | endpoint·필드 전부 Swagger+실측. 형식·중복·삭제 정책은 추측하지 않고 서버 위임·미확정 기록 |
+| III. Reuse | PASS | 023 client, 025 토스트, 005 구역 query·행위 이력 표(shared 승격), 006 기존 api/hooks 확장, 007 IP 탭 컴포넌트·타입 재사용 |
+| IV. Type Safety | PASS | DTO optional + mapper `MappingError`, `ipUsed/ipTotal` nullable 확장, status `'unknown'` 명시 |
+| V. Minimal Scope | PASS | 페이지 2개 데이터 출처 교체, 모달·다이얼로그 props 확장, 007에는 조회 계층 4파일 + 타입 2필드 + 배지 1분기, shared 승격은 파일 이동. 007 화면 미변경 |
+
+**Post-Phase-1 재평가**: PASS 유지.
+
+## Project Structure (Phase 2 변경분)
+
+```text
+src/
+├── shared/
+│   ├── components/HistoryTable.tsx          # [이동] ← features/network-zone/components/ZoneHistoryTable.tsx
+│   └── api/historyMapper.ts                 # [이동] HistoryResponse·HistoryViewModel·mapHistories ← network-zone
+├── pages/
+│   ├── SubnetPage.tsx                       # [수정] useSubnetsQuery(zoneFilter)·useNetworkZonesQuery 옵션·mutation·로딩/오류
+│   └── SubnetDetailPage.tsx                 # [수정] useSubnetQuery 5상태, IP 탭 useSubnetIpsQuery, 이력 탭, 수정·삭제 연동
+└── features/
+    ├── subnet/
+    │   ├── api/subnetApi.ts                 # [확장] fetchSubnet·create·update·delete·fetchSubnetHistories
+    │   ├── api/subnetMapper.ts              # [확장] mapSubnet·toSubnetRequest, ipUsed/ipTotal nullable
+    │   ├── api/subnetQueries.ts             # [확장] list/detail/histories key, SUBNET_ID_PATTERN, classifySubnetError
+    │   ├── hooks/useSubnetQueries.ts        # [확장] useSubnetsQuery·useSubnetQuery·useSubnetHistoriesQuery
+    │   ├── hooks/useSubnetMutations.ts      # [신규]
+    │   ├── components/SubnetToolbar.tsx     # [수정] zonesLoading/zonesError·isRefreshing
+    │   ├── components/SubnetFormModal.tsx   # [수정] isSubmitting·onSubmit·edit 잠금(구역·CIDR)+안내
+    │   ├── components/SubnetDeleteDialog.tsx# [수정] isPending·onConfirm·return false·문구
+    │   ├── components/SubnetBottomPanel.tsx # [수정] Tabs 제어, 행위 이력 탭(shared HistoryTable), IP 주소 탭은 slot prop(renderIpTab)로 pages가 007 컴포넌트 주입(feature 간 import 금지)
+    │   ├── components/SubnetTable.tsx       # [수정] 마지막 페이지 보정
+    │   ├── components/IpUsageIndicator.tsx  # [수정] used/total null → "-"
+    │   ├── types/subnet.ts                  # [수정] ipUsed/ipTotal: number|null
+    │   └── model/fixtures.ts                # [수정] 헤더 주석(007 소비용 잔존)
+    ├── ip-address/
+    │   ├── api/ipAddressApi.ts · ipAddressMapper.ts · ipAddressQueries.ts   # [신규]
+    │   ├── hooks/useIpAddressQueries.ts     # [신규] useSubnetIpsQuery
+    │   ├── types/ipAddress.ts               # [수정] status 'unknown'·statusRaw·resourceKind
+    │   ├── components/IpStatusBadge.tsx     # [수정] unknown 분기
+    │   ├── components/SubnetIpAddressTable.tsx  # [수정] isLoading/isError/errorMessage, resourceKind 텍스트
+    │   └── components/SubnetIpAddressToolbar.tsx# [수정] isRefreshing, DIFF-016 주석
+    └── network-zone/                        # [수정] ZoneHistoryTable·mapHistories import 경로를 shared로 교체(동작 무변경)
+```
+
+**Structure Decision**: 도메인 소유를 유지(서브넷=features/subnet, IP=features/ip-address, 구역=features/network-zone)하고 pages가 조합한다. 공용 행위 이력 표는 세 도메인이 같은 `HistoryRow`를 쓰므로 `shared`로 승격(R-07 선례). 005 `zoneKeys` invalidate는 key 리터럴 상수로 수행해 feature import를 만들지 않는다.
+
+## 설계 결정 요약 (Phase 2)
+
+| 결정 | 근거 | 대안 |
+|---|---|---|
+| query key에 `zoneId`만, 검색·정렬·페이지 미포함 | 서버 파라미터가 `zoneId`뿐(DIFF-004·006). 넣으면 동일 응답 중복 캐시 | 서버 조건 도입 시 추가 |
+| "전체" = 파라미터 생략 | 계약(`zoneId?` optional) | `zoneId=all` 같은 변환값(계약 없음, 기각) |
+| 구역 옵션 = `GET /network/zones` 전체(페이지 없음) | 계약에 페이지 없음 → 첫 페이지 일부만 표시하는 문제 없음 | — |
+| IP 탭 `by-subnet` + `staleTime Infinity` + 자동 재조회 금지 | description "해당 서브넷만 동기화 후 반환" → 호출 부작용 최소화 | `list_5?subnetId=` |
+| 수정 모달 구역·CIDR 잠금 | Clarify Q1=A, description "불변" | 편집 허용 후 서버 거부 |
+| 클라이언트 형식 검증 없음, 게이트웨이 필수 유지 | 계약에 형식·필수 없음, Figma 필수 표시 | 정규식 검증(정책 추측, 기각) |
+| `ipUsed/ipTotal` nullable, 미제공 → "-" | "미제공 값을 0으로 바꾸지 않는다" | 0 대체(위장, 기각) |
+| IPv6 배열 전개 없음 | 서버가 범위·수치·IP 행을 제공 | — |
+| 변경 후 invalidate 범위 = 006 list(all·zone)·detail + 005 byZone·zone list/detail(subnetCount) | 실제 영향받는 query만 | 전체 캐시 초기화(금지) |
+| 행위 이력 표 shared 승격 | 구역·서브넷·IP 공용 `HistoryRow`, feature 간 import 금지 | 006에 복제(중복) |
+| IP status unknown 분기 | enum 미기재, ACTIVE 위장 금지(022 선례) | MappingError(데이터 숨김) |
+
+## Phase 0/1 산출물 (Phase 2)
+
+- research.md R-11~R-14, data-model.md §Phase 2, contracts/api-contract.md, contracts/api-query-contract.md, quickstart.md §C, api-ui-differences.md

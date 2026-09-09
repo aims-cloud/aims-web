@@ -1,5 +1,7 @@
 # Tasks: 서브넷 관리 UI
 
+> Phase 1(T001~T030, 2026-09-01 완료)과 Phase 2 API 연동(T031~T068, 2026-09-09 추가)을 한 파일에 둔다. Phase 1 항목은 수정하지 않는다.
+
 **Input**: Design documents from `/specs/006-subnet/`
 
 **Prerequisites**: plan.md, spec.md, research.md, data-model.md, contracts/ui-contract.md, quickstart.md
@@ -176,3 +178,107 @@ Task: "IpAddressToolbar.tsx 생성 (T021)"
 
 - 기존 파일 수정은 `router.tsx`, `NetworkZoneDetailPage.tsx`, `NetworkZoneBottomPanel.tsx`(import), network-zone fixtures·types(서브넷 제거)로 한정 — constitution V
 - 이관(T003~T009)은 한 커밋으로 묶어 리뷰 가능하게 유지 권장, 이후 스토리 체크포인트별 커밋
+
+---
+
+# Phase 2: API 연동 (2026-09-09 추가)
+
+**Input**: spec.md Phase 2(FR-016~019·025·027·028 개정, FR-029~035, Clarifications 2026-09-09), plan.md Phase 2, contracts/api-contract.md, contracts/api-query-contract.md, data-model.md §Phase 2, api-ui-differences.md(SUBNET-API-UI-DIFF-001~021), quickstart.md §C
+
+Phase 1 태스크 T001~T030과 완료 체크는 그대로 보존한다. Phase 2 태스크는 T031부터 부여하며 사용자 지정 작업 순서(1 기반 확인 → 2 DTO·mapper·key → 3 구역 선택지·필터 → 4 목록 → 5 하단 패널·상세 → 6 CRUD → 7 IP·하위 탭 → 8 토스트·오류·pending → 9 cache 정합성 → 10 주석·문서 → 11 검증)를 Phase 10~20으로 배치한다.
+
+**공통 규칙(Phase 2)**: 023 `apiClient`만 사용(토큰 미접촉), 조회는 TanStack Query·변경은 Mutation, 컴포넌트에 HTTP 금지, feature 간 import 금지(subnet ↔ network-zone ↔ ip-address, pages가 조합), API 오류 시 fixture fallback 금지, 계약에 없는 정책(CIDR 형식·중복·삭제 제한) 추측 금지, DIFF 주석은 `// SUBNET-API-UI-DIFF-0NN: <요구> ↔ <계약> → <처리·제한>`. **실서버 변경 검증은 승인된 테스트 서브넷으로만, IP 해제·삭제 금지. 미검증 항목은 `[ ]` 유지.**
+
+## Phase 10: 기반 확인 (작업 순서 1)
+
+- [X] T031 `/v3/api-docs` 직접 재조회·GET 실측·Figma 444-78073 비교 → `specs/006-subnet/contracts/api-contract.md`, `api-ui-differences.md`, `research.md` R-11~R-14 (2026-09-09 조사·clarify·plan 단계 완료)
+- [X] T032 [FR-035] 구현 착수 직전 재확인 — `/v3/api-docs`에서 `/network/subnets*` 6개·`/network/ip-addresses/by-subnet/{subnetId}`·`/network/subnets/{id}/histories`의 method·파라미터·스키마가 api-contract §0과 같은지, `SubnetRequest`에 required가 추가되지 않았는지 확인해 `quickstart.md` §C 상단에 1줄 기록. 변경 시 계약·DIFF를 먼저 갱신하고 보고
+- [X] T033 공통 기반 확인(코드 변경 없음) — `src/shared/api/index.ts`, `src/shared/notification/mutationToast.ts`, 005 `src/features/network-zone/hooks/useNetworkZoneQueries.ts useNetworkZonesQuery`·`api/networkZoneQueries.ts zoneKeys`, 006 기존 `src/features/subnet/api/*`·`hooks/useSubnetQueries.ts`, 007 `src/features/ip-address/types/ipAddress.ts`·`components/SubnetIpAddressTable.tsx`·`IpStatusBadge.tsx` 열람해 확장 지점 확정
+
+## Phase 11: DTO·mapper·query key (작업 순서 2)
+
+- [X] T034 [P] `src/shared/api/historyMapper.ts` 생성 — 005 `features/network-zone/api/networkZoneMapper.ts`의 `mapHistories`와 `types/networkZone.ts`의 `ZoneHistoryViewModel`을 `HistoryResponse`·`HistoryViewModel`·`mapHistories`로 이동(로직 무변경, `MappingError`는 shared용 최소 정의). `src/shared/components/HistoryTable.tsx` 생성 — `features/network-zone/components/ZoneHistoryTable.tsx` 이동(props 동일). 005의 import 경로만 교체하고 원본 삭제, 005 화면 동작 무변경(DIFF-017, R-14)
+- [X] T035 [P] `src/features/subnet/api/subnetApi.ts` 확장 — `fetchSubnet(subnetId, signal)`=`GET /api/v1/network/subnets/{id}`, `createSubnet(body: SubnetRequest)`=POST, `updateSubnet(subnetId, body)`=PUT, `deleteSubnet(subnetId)`=DELETE, `fetchSubnetHistories(subnetId, signal)`=`GET .../histories`, `SubnetRequest{zoneId:number; cidr; gateway; description}` DTO. 헤더에 DIFF-001·021, `updateSubnet`에 DIFF-010("CIDR·구역 불변") 주석
+- [X] T036 [P] `src/features/subnet/types/subnet.ts` 수정 — `ipUsed: number | null`, `ipTotal: number | null`(DIFF-019 "미제공을 0으로 바꾸지 않음"), 헤더 주석을 Phase 2 mapper 출력으로 갱신. 영향: `SubnetTable` ipUsage accessor·`IpUsageIndicator`·`SubnetBottomPanel`·`SubnetDetailPage`·fixtures(값 그대로, 타입 호환)
+- [X] T037 [FR-032] `src/features/subnet/api/subnetMapper.ts` 확장(DIFF-003 일시 주석 유지) — `mapSubnet(raw, field)`(단건, `mapSubnets` 내부 재사용), `usedCount/totalHosts` 누락·null → `null`(숫자 아닌 값은 MappingError), `toSubnetRequest(form: SubnetFormValue): SubnetRequest`(`zoneId: Number(form.zoneId)`, `cidr·gateway trim`, description 그대로 — DIFF-009·010 주석). 기존 `mapSubnets(raw, networkId?)` 시그니처 유지(005 구역 탭 사용 중)
+- [X] T038 `src/features/subnet/api/subnetQueries.ts` 확장 — `subnetKeys.list(zoneFilter: string|null)`→`['subnets','list', zoneFilter ?? 'all']`, `detail(id)`, `histories(id)`(기존 `all`·`byZone` 유지), `SUBNET_ID_PATTERN=/^\d+$/`(DIFF-002), `SubnetErrorKind`·`classifySubnetError`·`subnetErrorMessage` 확장(404 "존재하지 않는 서브넷입니다." / 403 / 0 / MappingError / 4xx message / 기본, DIFF-020), `ZONE_CACHE_KEYS={ list:['network-zones','list'], detail:(zoneId)=>['network-zones','detail',zoneId] }` 상수 + "005 zoneKeys와 동기화" 주석(DIFF-004·R-14). key에 검색·정렬·페이지를 넣지 않는 사유(DIFF-004·006) 주석
+- [X] T039 [P] `src/features/ip-address/api/ipAddressApi.ts` 생성(007 소유) — `IpRowResponse` DTO(api-contract §2 18필드 optional), `fetchIpsBySubnet(subnetId, signal)`=`GET /api/v1/network/ip-addresses/by-subnet/{id}`. 헤더에 DIFF-014·021(`/ips/*` IP 관리·`list_5` 미사용 사유·동기화 부작용) 주석
+- [X] T040 [P] `src/features/ip-address/types/ipAddress.ts` 수정 — `status: 'allocated' | 'reserved' | 'unknown'`, `statusRaw: string`, `resourceKind: string | null` 추가(DIFF-015). fixture는 `statusRaw`·`resourceKind` 채움(`'ALLOCATED'`/`'RESERVED'`, `'INSTANCE'`/null)
+- [X] T041 [FR-033] `src/features/ip-address/api/ipAddressMapper.ts` 생성 — `MappingError`, `mapIpRows(raw): IpAddressViewModel[]`: id/subnetId/zoneId `String(정수)`, `ip=ipAddress`, `subnetCidr=cidr`, status `ALLOCATED→allocated`·`RESERVED→reserved`·그 외 `unknown`+`statusRaw`, `resourceType` 값 있으면 `'openstack'` + `resourceKind=원문`, null 필드 → null, `portGroupId=null`, 일시 로컬 변환(005 규칙). DIFF-015 주석
+- [X] T042 [P] `src/features/ip-address/api/ipAddressQueries.ts` 생성 — `ipKeys{all, bySubnet(id)}`, `shouldRetry`, `ipErrorMessage`(기본 "IP 주소를 불러오지 못했습니다.")
+
+**Checkpoint**: `npx tsc -p tsconfig.app.json --noEmit` 통과, 005 구역 화면(서브넷 탭·행위 이력 탭) 회귀 없음(quickstart C19)
+
+## Phase 12: 구역 선택지·목록 필터 연결 (작업 순서 3, US2)
+
+- [X] T043 [US2] `src/features/subnet/hooks/useSubnetQueries.ts` 확장 — `COMMON` 옵션, `useSubnetsQuery(zoneFilter: string|null)`(`subnetKeys.list(zoneFilter)`, `fetchSubnets({zoneId: zoneFilter ?? undefined})`→`mapSubnets(raw, zoneFilter ?? undefined)`), `useSubnetQuery(subnetId)`(`detail`, `enabled: SUBNET_ID_PATTERN`, `initialData`는 `list('all')`→`list(zoneId)` 캐시에서 `find`, `staleTime 0`), `useSubnetHistoriesQuery(subnetId, enabled)`. 기존 `useZoneSubnetsQuery` 유지
+- [X] T044 [US2] `src/features/subnet/components/SubnetToolbar.tsx` 수정 — `zonesLoading?: boolean`·`zonesError?: boolean`·`isRefreshing?: boolean` props: 구역 필터 Select `isLoading`/`isError`/`isDisabled`(오류 시 placeholder "구역을 불러오지 못했습니다."), refresh IconButton `disabled={isRefreshing}`. DIFF-005·007 주석
+- [X] T045 [US2] `src/pages/SubnetPage.tsx` 수정(구역 부분) — `NETWORK_ZONE_FIXTURES` import 제거 → `useNetworkZonesQuery()`(005 훅, pages 계층 import 허용)로 `zoneOptions={value:String(id), label:name}` 생성·주입(전체 목록, 페이지 없음), `zonesLoading/zonesError` 전달. `zoneFilter` 변경 → `useSubnetsQuery(zoneFilter)` 재조회, 선택 행 소실 시 해제. "전체"는 `null`(파라미터 생략). DIFF-004·005 주석
+
+**Checkpoint**: quickstart C2·C3 통과(구역 필터 = 서버 요청, 전체 = 캐시)
+
+## Phase 13: 서브넷 목록·검색·정렬·페이지네이션 (작업 순서 4, US1)
+
+- [X] T046 [US1] `src/features/subnet/components/SubnetTable.tsx` 수정 — `ipUsage` accessor를 null 허용(`ipUsed/ipTotal` null이면 정렬값 -1), `IpUsageIndicator`에 null 전달, 마지막 페이지 보정(`pageIndex > lastPage`면 lastPage — 005 `NetworkZoneTable` 동일 파생), `emptyMessage` "등록된 서브넷이 없습니다." / "검색 결과가 없습니다." 유지. DIFF-006·019 주석. `showZoneColumn` 링크 셀의 `data-skip-row-click` 유지(행 선택 분리)
+- [X] T047 [P] [US1] [FR-032] `src/features/subnet/components/IpUsageIndicator.tsx` 수정 — `used: number|null`, `total: number|null`: 둘 중 하나라도 null이면 라벨 "-", 막대 미표시(0 위장 금지). `Number.isSafeInteger(total)` 아니면 라벨 원문 문자열. 백분율 우선순위: `usagePercent` floor → `used/total` 버림(total≤0 → 0). DIFF-019 주석
+- [X] T048 [US1] `src/pages/SubnetPage.tsx` 수정(목록 부분) — `SUBNET_FIXTURES` import 제거 → `useSubnetsQuery(zoneFilter)`; `subnets = isError ? [] : data ?? []`(재조회 실패 시 이전 행 미표시, 005 DIFF-019); 검색(`matchesSubnetSearch`)·정렬·페이지·전체 건수는 클라이언트 유지(FR-030·DIFF-006); Table `isLoading/isError/errorMessage(subnetErrorMessage)`; 새로고침 = 필터·검색·선택 초기화 + `refetch()`(DIFF-007). 헤더 DIFF-001 주석
+
+**Checkpoint**: quickstart C1·C4·C8·C9 통과 → MVP(실서버 목록) 데모 가능
+
+## Phase 14: 하단 패널·상세 조회 (작업 순서 5, US3·US5)
+
+- [X] T049 [US3] `src/features/subnet/components/SubnetBottomPanel.tsx` 수정 — Tabs 제어 상태(`value={String(activeTab)}`·`onValueChange`), 상세 탭은 목록 항목 그대로(요청 0건, DIFF-008), `IpUsageIndicator` null 대응. 헤더 DIFF-008·018 주석(IP·이력 탭 내용은 T057·T058에서 연결)
+- [X] T050 [US5] [FR-031] `src/pages/SubnetDetailPage.tsx` 수정(상세 부분) — `SUBNET_FIXTURES`·`NETWORK_ZONE_FIXTURES`·`IP_ADDRESS_FIXTURES` import 제거. `subnetId` 패턴 불일치 → 요청 없이 미존재 안내(DIFF-002). `useSubnetQuery(subnetId)`로 로딩 / 404 미존재+목록 링크 / 403 권한+목록 링크 / 그 외 오류+"다시 시도" / 성공(ContentCard+KeyValueTable 10항목, `createdBy/updatedBy`) 5상태 분기(DIFF-020). 구역 옵션은 `useNetworkZonesQuery()` 주입(수정 모달용)
+
+**Checkpoint**: quickstart C5·C14(상세 진입·404·abc) 통과
+
+## Phase 15: 생성·수정·삭제 Mutation 및 검증 (작업 순서 6, US4·US6)
+
+- [X] T051 [US4] [US6] [FR-019] [FR-027] `src/features/subnet/hooks/useSubnetMutations.ts` 생성 — `useCreateSubnet()`(`createSubnet(toSubnetRequest(v))→mapSubnet`, `meta: mutationToast({success: toastMessages.created('서브넷'), failure: toastMessages.failed('서브넷 생성')})`, onSuccess: `setQueryData(detail)`, invalidate `list('all')`·`list(zoneId)`·`byZone(zoneId)`·`ZONE_CACHE_KEYS.list`·`ZONE_CACHE_KEYS.detail(zoneId)`), `useUpdateSubnet(subnetId)`(PUT, 성공 문구 수정, invalidate 동일 + `histories(id)`), `useDeleteSubnet()`(DELETE, 삭제 문구, remove `detail/histories(id)`·`ipKeys.bySubnet(id)`(리터럴 `['ip-addresses','by-subnet',id]`), invalidate 목록·구역 캐시). 헤더에 DIFF-009~012 주석, 025 규칙(성공 토스트는 API 성공 직후, 재조회 실패는 화면 조회 오류가 담당)
+- [X] T052 [US4] [US6] `src/features/subnet/components/SubnetFormModal.tsx` 수정 — props `isSubmitting: boolean`, `onSubmit(value: SubnetFormValue)`, `zonesLoading?/zonesError?`; 검증은 존재 검증만 유지(FR-017, DIFF-009·013 주석 — 형식·중복·게이트웨이 정책은 서버 판정); `mode==='edit'`면 구역 Select `isDisabled` + CIDR Input `disabled` + 두 필드 아래 "생성 후 변경할 수 없습니다." 안내(`description`, Clarify Q1=A, DIFF-010); 저장 버튼 `isButtonLoading`, 요청 중 닫기·취소 차단; 실패 시 입력 유지(inline 오류 없음, 토스트가 안내)
+- [X] T053 [P] [US6] `src/features/subnet/components/SubnetDeleteDialog.tsx` 수정 — `isPending`·`onConfirm(target)`, `onClickConfirm` `return false`(실패 시 유지), 확인 문구 "'{cidr}' 서브넷을 삭제하시겠습니까? 할당·예약된 IP 주소는 함께 삭제되지 않으며, 남아 있으면 서버가 삭제를 거부할 수 있습니다."(DIFF-011 — IP 해제·삭제 임의 실행 금지 주석)
+- [X] T054 [US4] [US6] `src/pages/SubnetPage.tsx` 수정(변경 부분) — 생성: `useCreateSubnet` 성공 시 필터·검색 초기화·새 행 선택·모달 닫기. 수정: `EditSubnetModal`(target별 `useUpdateSubnet(target.id)`, 최신 목록 항목 프리필). 삭제: `useDeleteSubnet` 성공 시 선택 해제·닫기(마지막 페이지 보정은 SubnetTable 파생). 툴바 `isRefreshing`
+- [X] T055 [US6] `src/pages/SubnetDetailPage.tsx` 수정(변경 부분) — 편집: `useUpdateSubnet(subnetId)` + 최신 상세 응답 프리필, 삭제: `useDeleteSubnet` 성공 시 `navigate('/network/subnet')`
+
+**Checkpoint**: quickstart C10~C13·C18(fetch 대체) 통과
+
+## Phase 16: 서브넷별 IP 주소와 확정된 하위 탭 조회 (작업 순서 7, US3·US5)
+
+- [X] T056 [US5] `src/features/ip-address/hooks/useIpAddressQueries.ts` 생성 — `useSubnetIpsQuery(subnetId, enabled)`: `ipKeys.bySubnet`, `fetchIpsBySubnet→mapIpRows`, `enabled && /^\d+$/`, `staleTime: Infinity`, `refetchOnWindowFocus/Reconnect false`(DIFF-014 동기화 부작용 — 명시적 `refetch`만)
+- [X] T057 [US5] [FR-033] `src/features/ip-address/components/SubnetIpAddressTable.tsx` 수정 — `isLoading/isError/errorMessage` props, 자원 종류 셀 텍스트를 `resourceKind ?? '-'`(아이콘은 `resourceType==='openstack'`), `IpStatusBadge`에 `unknown`(중립색, 라벨 `알 수 없음 · {statusRaw}`) 분기(`src/features/ip-address/components/IpStatusBadge.tsx`), `emptyMessage` "등록된 IP 주소가 없습니다."; `SubnetIpAddressToolbar.tsx`에 `isRefreshing` + DIFF-016 주석(생성·편집·삭제·내보내기 비활성 유지 — 007 범위). DIFF-015 주석
+- [X] T058 [US5] [FR-034] `src/pages/SubnetDetailPage.tsx` IP 탭 수정 — `IpAddressTabContent`가 `useSubnetIpsQuery(subnetId, activeTab===IP)` 사용, 검색은 클라이언트(`matchesIpAddressSearch`), 새로고침 = 검색·선택 초기화 + `refetch()`, `rowSelection`은 `subnetId` 변경 시 초기화(다른 서브넷으로 선택 이월 금지), 페이지 이동 시 유지. 행위 이력 탭 = `useSubnetHistoriesQuery(subnetId, activeTab===HISTORY)` + `HistoryTable`(shared, DIFF-017). Tabs 제어 상태로 탭 활성 시에만 조회
+- [X] T059 [US3] [FR-034] `src/features/subnet/components/SubnetBottomPanel.tsx` IP·이력 탭 연결 — Clarify Q2=A: IP 주소 탭 `useSubnetIpsQuery(subnet.id, activeTab===IP)` + `SubnetIpAddressTable`(작업 버튼 비활성 툴바 포함, 고정 높이 260px), 행위 이력 탭 `useSubnetHistoriesQuery` + `HistoryTable`. **feature 간 import 금지**: `SubnetBottomPanel`은 features/subnet 소유라 007 컴포넌트를 직접 import할 수 없음 → 패널에 `renderIpTab?: (subnet) => ReactNode` 등 slot props를 두고 `pages/SubnetPage.tsx`가 007 훅·컴포넌트로 채운다(DIFF-018 주석에 구조 명시)
+
+**Checkpoint**: quickstart C6·C7·C15·C16 통과
+
+## Phase 17: 공통 토스트·오류·pending 처리 (작업 순서 8)
+
+- [X] T060 점검 — 3개 mutation의 `meta` 문구·실패 fallback, `isPending` 가드(모달 저장 버튼·취소·AlertDialog return false), 조회 5분류 문구(`subnetErrorMessage`·`ipErrorMessage`)가 api-query-contract §6과 일치하는지 코드 검토. inline 완료·실패 문구·`useToast` 직접 호출 0건 확인. 취소(Abort)·401은 공통 계층이 생략함을 주석으로 확인
+
+## Phase 18: 005/006/007 cache 정합성 (작업 순서 9)
+
+- [X] T061 cache 정합성 검토·기록 — 생성/수정/삭제 후 invalidate 대상이 실제 영향 query만인지 확인: 006 `list('all')`·`list(zoneId)`·`detail(id)`, 005 `byZone(zoneId)`(구역 상세 서브넷 탭)·`['network-zones','list']`·`['network-zones','detail',zoneId]`(subnetCount), 007 `ipKeys.bySubnet(id)`는 삭제 시 remove만. 전체 캐시 초기화 없음. `ZONE_CACHE_KEYS` 리터럴이 005 `zoneKeys`와 동일함을 grep으로 확인하고 양쪽 주석에 상호 참조
+- [X] T062 `src/features/subnet/model/fixtures.ts`·`src/features/ip-address/model/fixtures.ts` 헤더 주석 — "006 페이지 미참조(실서버). 007 페이지·IP fixture가 소비 중 → 007 Phase 2에서 제거. fallback import 금지"(DIFF-001)
+
+## Phase 19: 차이 주석·문서 갱신 (작업 순서 10)
+
+- [X] T063 DIFF 주석 교차 확인 — `grep -rn "SUBNET-API-UI-DIFF" src`로 api-query-contract §8 매트릭스(001~021, 003·019·008·018 병기 포함)와 코드가 1:1인지 확인. 구현 중 새 차이는 `api-ui-differences.md`에 022부터 추가 후 주석
+- [X] T064 문서 갱신 — `api-ui-differences.md` "관련 코드 위치" 실제 경로 확정, `spec.md` Phase 2 상태 "구현 완료", `contracts/api-contract.md`에 T032 재확인 결과, 005 `specs/005-network-zone/api-ui-differences.md` DIFF-004·009 코드 위치를 shared 경로로 갱신
+
+## Phase 20: 기능 검증·build·lint (작업 순서 11)
+
+- [X] T065 `npm run lint`·`npm run build` 0 오류. `src/features/subnet`·`src/pages/Subnet*`에서 fixture import 0건, 005·007 화면 회귀(quickstart C19·C20·C21)
+- [X] T066 quickstart §C 실행 기록 — 실서버 조회(C1~C9·C14·C15·C19·C20)와 fetch 대체(C10~C13·C16~C18)를 수행하고 결과를 `specs/006-subnet/quickstart.md` "실행 기록(2026-MM-DD)"에 기록. 검증 항목: CIDR/IP 형식·버전은 **클라이언트 검증 없음을 확인**(서버 400 message 토스트), 게이트웨이 null/생략 → "-", 수정 불가 필드 비활성 + 서버 거부 message, 삭제 거부 시 다이얼로그·데이터 유지, 구역 필터 결과와 전체 건수 일치, 구역 링크 클릭 시 행 선택 없음, 상세 URL 직접 접근, IP 사용량 0·누락·큰 수, IP 선택이 다른 서브넷으로 이월되지 않음, CRUD 후 006 목록·상세·005 구역 탭 갱신, 토스트 중복 없음. **미검증은 `[ ]` 유지**
+- [ ] T067 실서버 실제 생성→수정→삭제 검증 — **사용자 승인 후** 테스트 구역 아래 테스트 서브넷(예 `10.250.250.0/24`)으로 수행·정리. IP 해제·삭제 금지. 승인 전 `[ ]`
+- [X] T068 완료 보고 — 연동한 기능·API, AI 판단 변경(DIFF-004·009·010·011·014·015·017·018·019)과 근거, DIFF 주석 파일 위치, 미지원·미확정(§E), 검증 결과·미검증
+
+## Dependencies (Phase 2)
+
+- Phase 10(T032·T033) → Phase 11(T034·T035·T036·T039·T040·T042 병렬 → T037·T038·T041) → Phase 12(T043 → T044 ∥ T045) → Phase 13(T046 ∥ T047 → T048) → Phase 14(T049 ∥ T050) → Phase 15(T051 → T052 ∥ T053 → T054 ∥ T055) → Phase 16(T056 → T057 → T058 ∥ T059) → Phase 17(T060) → Phase 18(T061 ∥ T062) → Phase 19(T063 → T064) → Phase 20(T065 → T066 → T068; T067 승인 대기)
+- T034(shared 승격)는 005 파일을 건드리므로 005 회귀(C19)를 Phase 11 체크포인트에서 즉시 확인한다.
+- 007 파일 수정(T039~T042·T056·T057)은 조회 계층 신규·타입 2필드·배지 1분기·표/툴바 선택 props에 한정하며 007 화면 동작을 바꾸지 않는다.
+
+## Implementation Strategy (Phase 2)
+
+- MVP = Phase 10~13(실서버 목록·구역 필터·검색). 이후 상세(14) → CRUD(15) → IP·이력 탭(16) → 점검·정합성·문서(17~19) → 검증(20).
+- 완료 처리 규칙: T066은 실행 기록이 문서에 남은 뒤, T067은 사용자 승인·수행 후에만 체크. 인증정보는 어디에도 기록하지 않는다.
