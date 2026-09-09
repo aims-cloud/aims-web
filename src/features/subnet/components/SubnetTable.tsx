@@ -23,6 +23,10 @@ interface SubnetTableProps {
   /** 단일 선택 상태(서브넷 목록 전용 — 구역 상세 탭은 선택 없음). */
   rowSelection?: RowSelection
   setRowSelection?: React.Dispatch<React.SetStateAction<RowSelection>>
+  /** 서버 조회 상태(005 Phase 2 구역 상세 탭). 006 화면은 기본값 */
+  isLoading?: boolean
+  isError?: boolean
+  errorMessage?: string
 }
 
 /**
@@ -37,6 +41,9 @@ export default function SubnetTable({
   onClickZone,
   rowSelection,
   setRowSelection,
+  isLoading = false,
+  isError = false,
+  errorMessage,
 }: SubnetTableProps) {
   const { sorting, setSorting } = useTableSort()
   const { pagination, setPagination } = useTablePagination({
@@ -80,7 +87,12 @@ export default function SubnetTable({
         // 선언하지 않아 ColDef의 콜백 시그니처가 추론되지 않는다(설치본 결함).
         cell: ({ row }: { row: TableRow<SubnetViewModel> }) => (
           // 목록 컬럼은 균등 분할(약 170px 가용)이라 기본 200px가 잘린다(Figma도 목록은 셀 폭 맞춤).
-          <IpUsageIndicator used={row.original.ipUsed} total={row.original.ipTotal} width={150} />
+          <IpUsageIndicator
+            used={row.original.ipUsed}
+            total={row.original.ipTotal}
+            usagePercent={row.original.usagePercent}
+            width={150}
+          />
         ),
       },
       {
@@ -111,6 +123,9 @@ export default function SubnetTable({
       setPagination={setPagination}
       rowSelection={rowSelection}
       setRowSelection={setRowSelection}
+      isLoading={isLoading}
+      isError={isError}
+      errorMessage={errorMessage}
       emptyMessage={searchApplied ? '검색 결과가 없습니다.' : '등록된 서브넷이 없습니다.'}
     />
   )

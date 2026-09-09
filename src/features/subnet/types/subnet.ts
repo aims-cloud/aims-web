@@ -14,6 +14,8 @@ export interface SubnetViewModel {
   ipRange: string
   ipUsed: number
   ipTotal: number
+  /** NETWORK-ZONE-API-UI-DIFF-006: 서버가 계산한 이용률(소수). 있으면 표시 백분율 = floor(usagePercent), 없으면 used/total 버림 */
+  usagePercent?: number
   gateway: string | null
   description: string | null
   creator: string
