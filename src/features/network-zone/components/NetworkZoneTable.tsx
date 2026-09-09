@@ -15,6 +15,10 @@ interface NetworkZoneTableProps {
   searchKeyword: string
   rowSelection: RowSelection
   setRowSelection: React.Dispatch<React.SetStateAction<RowSelection>>
+  /** NETWORK-ZONE-API-UI-DIFF-016: 서버 조회 로딩·오류를 Table 내장 표현으로 구분한다 */
+  isLoading?: boolean
+  isError?: boolean
+  errorMessage?: string
 }
 
 /**
@@ -27,6 +31,9 @@ export default function NetworkZoneTable({
   searchKeyword,
   rowSelection,
   setRowSelection,
+  isLoading = false,
+  isError = false,
+  errorMessage,
 }: NetworkZoneTableProps) {
   const { sorting, setSorting } = useTableSort()
   const { pagination, setPagination } = useTablePagination({
@@ -52,6 +59,11 @@ export default function NetworkZoneTable({
   // Table의 globalFilterFn은 함수 교체(검색 컬럼 변경)를 재계산 의존성으로 삼지
   // 않아 컬럼 전환이 반영되지 않는 것을 실행 검증에서 확인했다(research.md R-11b 대안).
   // globalFilter를 쓰지 않으므로 검색 결과 없음 문구는 emptyMessage로 직접 분기한다.
+  // 마지막 페이지의 마지막 행이 삭제되면 pageIndex가 범위를 벗어나므로 파생값으로 보정한다(api-query-contract §6).
+  const lastPageIndex = Math.max(0, Math.ceil(zones.length / pagination.pageSize) - 1)
+  const clampedPagination =
+    pagination.pageIndex > lastPageIndex ? { ...pagination, pageIndex: lastPageIndex } : pagination
+
   return (
     <Table
       columns={columns}
@@ -61,10 +73,14 @@ export default function NetworkZoneTable({
       sorting={sorting}
       setSorting={setSorting}
       useClientPagination
-      pagination={pagination}
+      pagination={clampedPagination}
       setPagination={setPagination}
       rowSelection={rowSelection}
       setRowSelection={setRowSelection}
+      isLoading={isLoading}
+      isError={isError}
+      errorMessage={errorMessage}
+      // NETWORK-ZONE-API-UI-DIFF-014: 정렬·페이지·검색은 클라이언트(서버 파라미터 없음)
       emptyMessage={searchKeyword === '' ? '등록된 네트워크 구역이 없습니다.' : '검색 결과가 없습니다.'}
     />
   )

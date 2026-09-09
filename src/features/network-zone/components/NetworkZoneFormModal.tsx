@@ -20,8 +20,11 @@ function FieldLabel({ children, required = false }: FieldLabelProps) {
 
 interface NetworkZoneFormModalProps {
   mode: 'create' | 'edit'
-  /** edit 모드에서 현재 값을 미리 채운다(FR-024). */
+  /** edit 모드에서 현재 값을 미리 채운다(FR-024). 최신 조회값을 넘긴다 */
   initialValue?: NetworkZoneFormValue
+  /** 요청 중 — 저장 버튼 로딩·닫기 차단(중복 제출 방지) */
+  isSubmitting: boolean
+  onSubmit: (value: NetworkZoneFormValue) => void
   onClose: () => void
 }
 
@@ -29,29 +32,38 @@ interface NetworkZoneFormModalProps {
  * 네트워크 구역 생성·편집 모달 (생성: Figma 1:41004 — 3:56096.
  * 편집 모달은 Figma 미정의로 생성 모달 구조를 재사용한다 — clarification Q3).
  *
- * 확정해도 목록 데이터는 변하지 않으며(UI 흐름만 — clarification Q1),
- * 서버 저장 성공을 가장하는 메시지를 표시하지 않는다(FR-018).
+ * NETWORK-ZONE-API-UI-DIFF-002: ZoneRequest{name,description}에 required·길이 제한이 없어 클라이언트 검증은
+ *   이름 필수(trim)만 유지한다(FR-016). 서버 거부(4xx message)는 025 공통 토스트가 안내하고 모달·입력값은 유지된다.
  * 열 때마다 조건부 마운트되므로 입력 상태는 닫힘과 함께 폐기된다(FR-017).
  */
 export default function NetworkZoneFormModal({
   mode,
   initialValue,
+  isSubmitting,
+  onSubmit,
   onClose,
 }: NetworkZoneFormModalProps) {
   const [name, setName] = useState(initialValue?.name ?? '')
   const [description, setDescription] = useState(initialValue?.description ?? '')
+
+  const handleClose = () => {
+    if (!isSubmitting) onClose()
+  }
 
   return (
     <Modal
       isOpen
       title={mode === 'create' ? '네트워크 구역 생성' : '네트워크 구역 편집'}
       size={{ width: 480 }}
-      onRequestClose={onClose}
-      action={onClose}
+      onRequestClose={handleClose}
+      action={() => {
+        if (!isSubmitting && name.trim() !== '') onSubmit({ name, description })
+      }}
       buttonTitle={mode === 'create' ? '생성' : '확인'}
-      buttonDisabled={name.trim() === ''}
+      buttonDisabled={name.trim() === '' || isSubmitting}
+      isButtonLoading={isSubmitting}
       subButton={
-        <Button color="secondary" onClick={onClose}>
+        <Button color="secondary" onClick={handleClose} disabled={isSubmitting}>
           취소
         </Button>
       }

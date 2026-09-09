@@ -1,6 +1,10 @@
 import type { NetworkZoneViewModel } from '../types/networkZone'
 
 /**
+ * NETWORK-ZONE-API-UI-DIFF-012: 005 Phase 2부터 네트워크 구역 페이지는 이 fixture를 참조하지 않는다(실서버 조회).
+ * 006 Phase 1(pages/SubnetPage.tsx·SubnetDetailPage.tsx)이 구역 필터 옵션으로 소비 중이라 유지하며 006 Phase 2에서 제거한다.
+ * API 오류 시 fallback 용도로 import하지 않는다.
+ *
  * 화면 표시용 mock fixture (specs/005-network-zone/data-model.md).
  * 런타임에 변경되지 않는다 — 생성·편집·삭제 확정은 UI 흐름까지만 구현한다(FR-018).
  * 가짜 네트워크 지연이나 요청을 만들지 않는다(FR-026).

@@ -27,12 +27,17 @@ interface NetworkZoneToolbarProps {
   /** 검색창에서 Enter로 확정된 검색어(FR-007). */
   onSearch: (keyword: string) => void
   onClickRefresh: () => void
+  /** 재조회 중 새로고침 중복 요청 방지 */
+  isRefreshing?: boolean
 }
 
 /**
  * 목록 상단 툴바 (Figma 1:40469).
  * 좌측: 생성/편집/삭제 + 구분선 + 검색 컬럼 드롭다운(140px) + 검색창(260px),
  * 우측: 새로고침. 입력 중 검색어는 확정 전까지 목록에 반영되지 않는다.
+ *
+ * NETWORK-ZONE-API-UI-DIFF-002: 2026-09-09 오후 Swagger 갱신으로 POST/PUT/DELETE 확인 → Figma대로 생성 활성,
+ *   편집·삭제는 선택 시 활성(FR-013). 오전 결정(비활성+사유)은 폐기.
  */
 export default function NetworkZoneToolbar({
   selectedZone,
@@ -42,6 +47,7 @@ export default function NetworkZoneToolbar({
   onChangeSearchColumn,
   onSearch,
   onClickRefresh,
+  isRefreshing = false,
 }: NetworkZoneToolbarProps) {
   const [keyword, setKeyword] = useState('')
   const [columnOption, setColumnOption] = useState<SearchColumnOption | null>(null)
@@ -83,7 +89,7 @@ export default function NetworkZoneToolbar({
           />
         </div>
       </div>
-      <IconButton icon="refresh" tooltip="새로고침" onClick={onClickRefresh} />
+      <IconButton icon="refresh" tooltip="새로고침" onClick={onClickRefresh} disabled={isRefreshing} />
     </div>
   )
 }

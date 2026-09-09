@@ -1,6 +1,6 @@
 /**
  * 네트워크 구역 화면 표시용 ViewModel (specs/005-network-zone/data-model.md).
- * 실제 API 계약이 아니다 — 백엔드 연동 시 서버 스키마 기준 타입과 매퍼를 별도 도입한다(FR-026).
+ * Phase 2: contracts/api-contract.md의 DTO(ZoneResponse)를 api/networkZoneMapper.ts가 변환한 출력이다(FR-026 개정).
  */
 export interface NetworkZoneViewModel {
   id: string
@@ -14,7 +14,30 @@ export interface NetworkZoneViewModel {
   updatedAt: string
 }
 
-/** 생성·편집 모달 입력값. 확정해도 목록 데이터에는 반영되지 않는다(FR-018). */
+/** NETWORK-ZONE-API-UI-DIFF-009: 상세 네트워크 인터페이스 탭 임시 표 행(실측 키 기반) */
+export interface ZoneInterfaceViewModel {
+  id: string
+  deploymentZone: string
+  networkName: string
+  openstackNetworkId: string
+  datacenter: string | null
+}
+
+/** NETWORK-ZONE-API-UI-DIFF-004: 상세 행위 이력 탭 임시 표 행(HistoryRow). action·result·target은 서버 원문 */
+export interface ZoneHistoryViewModel {
+  id: string
+  performedBy: string
+  clientIp: string
+  target: string
+  action: string
+  result: string
+  detail: string
+  /** YYYY-MM-DD HH:mm:ss, 없음 '' */
+  startedAt: string
+  completedAt: string
+}
+
+/** 생성·편집 모달 입력값 → ZoneRequest{name(trim), description} (DIFF-002). */
 export interface NetworkZoneFormValue {
   name: string
   description: string
