@@ -265,7 +265,8 @@ Phase 1 태스크 T001~T028과 완료 체크는 그대로 보존한다. Phase 2 
 - [X] T063 quickstart §C 실행 기록 — 실서버(확인된 테스트 환경) 조회 시나리오 C1~C11·C16, fetch 대체로 C12~C15 수행 결과를 `specs/005-network-zone/quickstart.md` "실행 기록(2026-MM-DD)"에 기록. 검증 항목: 목록·상세 데이터 일치(같은 id 6필드 동일), 직접 상세 URL 접근, 검색 조건과 전체 건수 일치(필터 결과 길이), null·빈 설명 "-"·일시 로컬 변환, IP 사용률 0·누락·정밀도, API 실패 시 fixture fallback 없음(오류 표시), 토스트 미표시(mutation 없음). **미검증 항목은 `[ ]` 유지**
 - [X] T066 [US5] [FR-035] 행위 이력 탭 연동(사용자 지시 2026-09-09, DIFF-004) — `api/networkZoneApi.ts fetchZoneHistories`·`HistoryResponse`, `mapHistories`→`ZoneHistoryViewModel`, `zoneKeys.histories`, `useZoneHistoriesQuery`, `components/ZoneHistoryTable.tsx`(8컬럼 임시 표), 상세 페이지 탭 연결, 편집 성공 시 histories invalidate, 삭제 시 remove
 - [X] T067 [US3] [FR-035] 하단 패널 행위 이력 탭 연동(사용자 요구 2026-09-09, DIFF-008 개정) — `NetworkZoneBottomPanel.tsx`에 Tabs 제어 상태 + `HistoryPanelTab`(`useZoneHistoriesQuery` 탭 활성 시, `ZoneHistoryTable` 재사용, 고정 높이 260px)
-- [ ] T064 **[UI 검증 진행 중]** 변경 계열 검증 — 생성/수정 실패 시 입력 보존, 하위 자원 존재 시 삭제 오류 안내, 마지막 행 삭제 후 페이지 보정, 성공/실패 토스트 중복 없음. 변경 API 도입·확인된 테스트 대상 승인 후 수행. 계약 확인 전 `[ ]` 유지
+- [X] T064 **[fetch 대체로 UI 검증 완료 — quickstart C19~C25; 실서버 실제 변경(C24)은 승인 대기로 `[ ]` 별도 유지]** 변경 계열 검증 — 생성/수정 실패 시 입력 보존, 하위 자원 존재 시 삭제 오류 안내, 마지막 행 삭제 후 페이지 보정, 성공/실패 토스트 중복 없음. 변경 API 도입·확인된 테스트 대상 승인 후 수행. 계약 확인 전 `[ ]` 유지
+- [ ] T068 실서버 실제 생성→편집→삭제 검증(C24) — 사용자 승인 후 테스트 구역으로 수행·정리
 - [X] T065 완료 보고 — 연동한 기능·API, AI 판단 변경(DIFF-002·005·006·009·011·012·014)과 근거, DIFF 주석 파일 위치, 미지원·미확정(생성·편집·삭제·행위 이력·전용 서브넷 endpoint 403·nullable), 검증 결과·미검증 항목
 
 ## Dependencies (Phase 2)
