@@ -97,3 +97,42 @@ MCP `list_components` 46종 전수 + 설치본 `dist/exports/*.d.ts` 전수 대�
 | R-11a | 상세 경로에서 LNB 활성 유지 | **수정 불필요** — `useMenuActivation.ts:18-20`의 `matchesPrefix`가 세그먼트 경계 prefix 매칭(`itemPath + '/'`)이라 `/network/zone/:zoneId`에서 "네트워크 구역" 활성 유지. 실행 화면으로도 확인 |
 | R-11b | `globalFilterFn` 컬럼 한정 검색 | **대안 채택** — 함수 자체는 동작하나 tanstack table이 `globalFilterFn` 교체(검색 컬럼 변경)를 필터 재계산 의존성으로 삼지 않아 컬럼 전환이 반영되지 않음(실행 검증). 페이지 사전 필터링(`matchesZoneSearch`/`matchesSubnetSearch`) + 검색어 유무로 `emptyMessage` 문구 분기로 구현 |
 | R-11c | Tabs 활성 탭 스타일 | 기본(primary) type이 Figma small 탭(13px, 활성 밑줄 #268EFF)과 시각적으로 일치 — 육안 대조 통과 |
+
+## R-12. Phase 2 — 네트워크 구역 API 조사 (2026-09-09, Swagger MCP + 실서버 실측)
+
+**Decision**: 조회 4종(목록·상세·구역별 서브넷·구역별 네트워크 인터페이스)만 연동한다. 생성·편집·삭제는 계약이 없어 차단 상태로 두고 버튼을 비활성화한다. **Rationale**: Swagger 전수에서 `network/zones` 관련 path는 GET 4개뿐이고, 이름이 비슷한 `/network/vpcs*`(Tumblebug VPC, `connectionName` 필수)·`/topology/deploy-zones`(배포영역)·`/ips/subnets`(IP 관리)는 다른 자원이다. **Alternatives**: VPC API로 CRUD 대체(자원 불일치, 기각), Phase 1처럼 "확정 시 닫힘만"(실서버 화면에서 저장을 가장할 여지, 기각).
+
+**Decision**: 서브넷 탭은 `GET /network/subnets?networkId=`로 조회한다. **Rationale**: 전용 `GET /network/zones/{id}/subnets`가 ADMIN 토큰으로도 403 빈 body(id 2·3 동일)인 반면 `listSubnets`는 description에 "networkId(네트워크 구역)로 필터 가능"이 명시되고 200으로 해당 구역 행만 반환됐다. 응답 `zoneId`로 교차 검증한다. **Alternatives**: 403 원인 확인까지 서브넷 탭 보류(사용자 가치 손실, 기각).
+
+**Decision**: 응답 필드는 실측 기준으로 mapper에서 확정하고 선택 필드는 관용한다. **Rationale**: 스키마가 `Map<String,Object>`로 키 미정의(010 deploy-zones 선례와 동일). 실측 키는 contracts/api-contract.md §1~§3.
+
+**Decision**: 네트워크 인터페이스 탭은 Clarify(2026-09-09 Q2=B)에 따라 innogrid Table 표준형 임시 4컬럼으로 조회 표시한다(DIFF-009). **Rationale**: 계약·실측이 확정됐고 Table 표준 표현은 디자인 시스템 안에 있어 임의 디자인이 아니며, 디자인 확정 시 컬럼만 조정하면 된다. **Alternatives**: 빈 상태 보류(확정 계약 미활용, 기각). 행위 이력은 API 부재로 미지원 표시(DIFF-004).
+
+**Decision**: `model/fixtures.ts`는 006 Phase 1이 소비 중이라 유지하고 005 페이지 참조만 제거한다(DIFF-012).
+
+## R-13. Phase 2 — 공통 기반 재사용 확인
+
+| 기반 | 실제 구현 | 재사용 방식 |
+|---|---|---|
+| API Client·인증 | `src/shared/api`(`apiClient.get<T>` envelope 언래핑, `ApiError`, 401/403 갱신 1회), `src/app/apiClientSetup.ts` | `features/network-zone/api/networkZoneApi.ts`에서 `apiClient.get`만 사용. 토큰·헤더 미접촉 |
+| 조회 패턴 | 022 `vsgApi/vsgMapper/vsgQueries` + `hooks/useVsgQueries.ts`(`refetchOnWindowFocus:false`, `shouldRetry` 401/403/404·MappingError 제외 1회) | 동일 3파일 + 훅 구조. query key `zoneKeys{all,list,detail(id),subnets(id),interfaces(id)}` |
+| Mutation 토스트 | `src/shared/notification/mutationToast.ts`(025) | 현재 연동 mutation 없음. 변경 API 추가 시 `meta: mutationToast` 선언 |
+| 일시 포맷 | 022 `formatDateTime(Date)` + `formatServerDateTime`(ISO→로컬, 파싱 실패 시 원문) | 동일 규칙 적용(feature 내 헬퍼 또는 공통화 검토는 구현 단계) |
+| IP 이용률 | 006 `features/subnet/model/ipUsage.ts ipUsagePercent`(버림, 0~100 보정) | 서버 `usagePercent` 버림값과 규칙 일치 — 재사용 |
+
+## R-14. Phase 2 — Figma 439-78069 비교
+
+`get_metadata`(Section 439:78069) 결과 프레임 3개의 노드 ID(1:40444·1:41004·1:43528)와 하위 구성이 R-1 조사와 동일하다. 신규 프레임·컨트롤 없음. 스크린샷 육안 확인: 목록 4컬럼·하단 패널 탭 4종·생성 모달 2필드·상세 탭 3종·서브넷 7컬럼. 따라서 Phase 2에서 화면 구조 변경은 없고, 변경점은 데이터 출처(API)와 미지원 버튼 비활성(DIFF-002)뿐이다.
+
+## R-15. Phase 2 — 006 서브넷 재사용 조사 (2026-09-09)
+
+| 006 자산 | 위치 | 재사용 결정 |
+|---|---|---|
+| `SubnetViewModel` | `features/subnet/types/subnet.ts` | 005 상세 서브넷 탭이 이미 사용(R-01 이관). Phase 2 mapper 출력 타입으로 그대로 사용. 표시용 `usagePercent?: number` 선택 필드 추가(fixture는 미지정 → 기존 계산 경로) |
+| `SubnetTable`·`SubnetTabToolbar`·`IpUsageIndicator` | `features/subnet/components` | 그대로 사용. `SubnetTable`에 `isLoading/isError/errorMessage` 선택 props 추가(006 화면은 기본값) |
+| `ipUsagePercent(used,total)` | `features/subnet/model/ipUsage.ts` | 버림·0~100 보정 규칙이 서버 `usagePercent` 표시 규칙과 일치 — `usagePercent` 부재 시 fallback으로 재사용 |
+| `matchesSubnetSearch` | `features/subnet/model/subnetSearch.ts` | 클라이언트 검색 그대로 |
+| API/query/mapper | 없음(006은 fixture 단계) | **신규**: `features/subnet/api/{subnetApi,subnetMapper,subnetQueries}.ts`, `hooks/useSubnetQueries.ts`를 005 Phase 2에서 만들고 006 Phase 2가 목록(`listSubnets` 무필터)·상세(`getSubnet`)에 확장 |
+| `SUBNET_FIXTURES`·`NETWORK_ZONE_FIXTURES` | 006 페이지가 소비 | 006 Phase 2까지 유지(DIFF-012). 005 페이지 참조만 제거 |
+
+**Decision**: 서브넷 조회 계층은 `features/subnet`에 둔다. **Rationale**: 도메인 소유(R-01)·feature 간 import 금지(006 R-02) 유지, 006 Phase 2 중복 방지. **Alternatives**: 005에 서브넷 mapper 중복 구현(006과 이중 유지, 기각).

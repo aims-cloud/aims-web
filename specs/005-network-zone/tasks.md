@@ -1,5 +1,7 @@
 # Tasks: 네트워크 구역 관리 UI
 
+> Phase 1(T001~T028, 2026-08-31 완료)과 Phase 2 API 연동(T029~T065, 2026-09-09 추가)을 한 파일에 둔다. Phase 1 항목은 수정하지 않는다.
+
 **Input**: Design documents from `/specs/005-network-zone/`
 
 **Prerequisites**: plan.md, spec.md, research.md, data-model.md, contracts/ui-contract.md, quickstart.md
@@ -176,3 +178,102 @@ Task: "SubnetToolbar.tsx 생성 (T019)"
 
 - 전 태스크가 신규 파일 또는 `NetworkZonePage/NetworkZoneDetailPage/router` 3개 기존·신규 파일 수정에 한정 — constitution V
 - 커밋 단위: 스토리 체크포인트별 권장
+
+---
+
+# Phase 2: API 연동 (2026-09-09 추가)
+
+**Input**: spec.md Phase 2(FR-026 개정·FR-027~033, Clarifications 2026-09-09), plan.md Phase 2, contracts/api-contract.md, contracts/api-query-contract.md, data-model.md §Phase 2, api-ui-differences.md(DIFF-001~018), quickstart.md §C
+
+Phase 1 태스크 T001~T028과 완료 체크는 그대로 보존한다. Phase 2 태스크는 T029부터 부여하며, 사용자 지정 작업 순서(1 기반 확인 → 2 DTO·mapper·key → 3 목록 → 4 하단 패널·상세 → 5 CRUD Mutation → 6 하위 탭 조회 → 7 토스트·오류·pending → 8 cache·삭제 후 처리 → 9 차이 주석 → 10 검증)를 Phase 10~19로 배치한다.
+
+**공통 규칙(Phase 2)**: 023 `apiClient`만 사용(토큰·헤더 미접촉), 조회는 TanStack Query, 컴포넌트에 HTTP 금지, API 오류 시 fixture fallback 금지, 실측에 없는 필드·정책 추측 금지, DIFF 주석은 `// NETWORK-ZONE-API-UI-DIFF-0NN: <요구> ↔ <계약> → <처리·제한>` 형식으로 api-ui-differences.md와 동일 ID. **변경 API가 없는 항목(생성·편집·삭제·토스트 적용)은 구현하지 않고 `[ ]`로 남긴다.**
+
+## Phase 10: 기반 확인 (작업 순서 1)
+
+- [X] T029 Swagger MCP·실서버 실측·Figma 439-78069 비교 → `specs/005-network-zone/contracts/api-contract.md`, `api-ui-differences.md`, `research.md` R-12~R-15 기록 (2026-09-09 조사·clarify·plan 단계에서 완료)
+- [X] T030 [FR-033] (2026-09-09 재확인: zones GET 4개·변경 API 없음·전용 서브넷 endpoint 403 유지 — quickstart §C 기록) 구현 착수 직전 재확인 — Swagger `list-api-endpoints`에서 `network/zones` 관련 path가 GET 4개인지, `POST/PUT/DELETE`가 추가되지 않았는지, `GET /network/zones/{id}/subnets`가 여전히 403인지 확인해 결과를 `specs/005-network-zone/quickstart.md` §C 상단에 1줄 기록. 변경이 있으면 구현 전에 api-contract.md·DIFF-002/005를 갱신하고 사용자에게 보고
+- [X] T031 공통 기반 확인 — `src/shared/api/index.ts` export(`apiClient`·`ApiError`·`isAbortError`), `src/shared/notification/mutationToast.ts` export(`mutationToast`·`toastMessages`), 022 `src/features/virtual-server-group/api/vsgQueries.ts`의 `shouldRetry`·`GROUP_ID_PATTERN` 패턴을 열람해 재사용 대상을 확정(코드 변경 없음)
+
+## Phase 11: DTO·mapper·query key (작업 순서 2)
+
+- [X] T032 [P] `src/features/network-zone/api/networkZoneApi.ts` 생성 — `ZoneResponse`·`InterfaceResponse` DTO(전 필드 optional, api-contract §1·§3 키 그대로), `fetchZones(signal)`=`GET /api/v1/network/zones`, `fetchZone(zoneId, signal)`=`GET /api/v1/network/zones/{encodeURIComponent(zoneId)}`, `fetchZoneInterfaces(zoneId, signal)`. `apiClient.get<T>`만 사용. 파일 헤더에 DIFF-001, `fetchZoneInterfaces`에 DIFF-009 주석
+- [X] T033 [P] `src/features/subnet/api/subnetApi.ts` 생성 — `SubnetResponse` DTO(api-contract §2), `fetchSubnets({ networkId }, signal)`=`GET /api/v1/network/subnets` params `{networkId}`. 주석에 DIFF-005(`/network/zones/{id}/subnets` 403 대체, 복구 시 교체 지점) 병기
+- [X] T034 `src/features/network-zone/api/networkZoneMapper.ts` 생성 — `MappingError(field, reason)`(022 동형), `requireId`(정수→String)·`requireString`·`stringOrEmpty`·`formatServerDateTime`(ISO→로컬 `YYYY-MM-DD HH:mm:ss`, 파싱 불가 원문, 빈 값 `''`), `mapZone(raw, field)`→`NetworkZoneViewModel`(description `undefined|null|''`→`null`; `subnetCount`·`interfaceCount` 미매핑), `mapZones`, `mapInterfaces`→`ZoneInterfaceViewModel[]`(datacenter null 보존). DIFF-011·013·017 주석
+- [X] T035 `src/features/subnet/api/subnetMapper.ts` 생성 — `mapSubnets(raw, networkId)`→`SubnetViewModel[]`: `id/zoneId` String, `zoneId !== networkId` 행 제외(DIFF-005), `ipRange = first && last ? \`${first} ~ ${last}\` : ''`(DIFF-006), `ipUsed=usedCount`·`ipTotal=totalHosts`(숫자 아니면 MappingError), `usagePercent`는 숫자면 그대로 보존(선택 필드), 날짜 변환은 T034와 동일 규칙 — 포맷터는 022 동형으로 feature 내 헬퍼에 둔다(공통화는 별도 정리 작업, constitution V)
+- [X] T036 [P] `src/features/network-zone/types/networkZone.ts` 수정 — `ZoneInterfaceViewModel { id; deploymentZone; networkName; openstackNetworkId; datacenter: string|null }` 추가, 파일 헤더 "API 계약 아님" 주석을 "Phase 2: contracts/api-contract.md DTO의 mapper 출력"으로 갱신
+- [X] T037 [P] `src/features/subnet/types/subnet.ts` 수정 — `SubnetViewModel`에 `usagePercent?: number`(서버 제공 시) 선택 필드 추가, 주석에 DIFF-006. fixture는 미지정
+- [X] T038 `src/features/network-zone/api/networkZoneQueries.ts` 생성 — `zoneKeys{all,list,detail(id),interfaces(id)}`(api-query-contract §2, 검색·정렬·페이지 미포함 사유 DIFF-014 주석), `ZONE_ID_PATTERN=/^\d+$/`(DIFF-011), `shouldRetry`(401/403/404·MappingError 미재시도, 그 외 1회), `ZoneErrorKind`·`classifyZoneError`·`zoneErrorMessage`(§4 문구, DIFF-016)
+- [X] T039 [P] `src/features/subnet/api/subnetQueries.ts` 생성 — `subnetKeys{all, byZone(zoneId)}`, `shouldRetry`(동일 규칙, `MappingError`는 subnetMapper의 것)
+
+**Checkpoint**: `npx tsc -p tsconfig.app.json --noEmit` 통과. 아직 화면 변경 없음
+
+## Phase 12: 목록·검색·정렬·페이지네이션 (작업 순서 3, US1·US2)
+
+- [X] T040 [US1] `src/features/network-zone/hooks/useNetworkZoneQueries.ts` 생성 — `COMMON={retry:shouldRetry, refetchOnWindowFocus:false, refetchOnReconnect:false}`, `useNetworkZonesQuery()`(`zoneKeys.list`, `fetchZones→mapZones`), `useNetworkZoneQuery(zoneId)`(`enabled: ZONE_ID_PATTERN.test`, `initialData: () => queryClient.getQueryData(zoneKeys.list)?.find(z=>z.id===zoneId)`, `staleTime:0`), `useZoneInterfacesQuery(zoneId, enabled)`. 헤더에 DIFF-018(mutation 대기) 주석
+- [X] T041 [US1] `src/features/network-zone/components/NetworkZoneTable.tsx` 수정 — props `isLoading?: boolean`·`isError?: boolean`·`errorMessage?: string` 추가해 innogrid Table `isLoading`/`isError`/`errorMessage`로 전달. 기존 `emptyMessage` 분기(데이터 없음/검색 결과 없음) 유지. DIFF-014·016 주석
+- [X] T042 [US1] `src/pages/NetworkZonePage.tsx` 수정 — `NETWORK_ZONE_FIXTURES` import 제거 → `useNetworkZonesQuery()`; `zones = data ?? []`; 검색 필터·정렬·페이지는 기존 클라이언트 로직 유지(`matchesZoneSearch`), 전체 건수 = 필터 결과 길이(FR-030); Table에 `isLoading={isPending}`·`isError`·`errorMessage={zoneErrorMessage(error)}`; 오류 시 `rowSelection={}`. 파일 헤더 DIFF-001 주석
+- [X] T043 [US2] `src/pages/NetworkZonePage.tsx`·`src/features/network-zone/components/NetworkZoneToolbar.tsx` 수정 — 새로고침 = 검색·선택 초기화 + `refetch()`; 툴바 `isRefreshing` prop으로 refresh IconButton 비활성(요청 중 중복 방지). DIFF-015 주석
+
+**Checkpoint**: quickstart C1·C2·C4·C12·C13 통과 → MVP(실서버 목록) 데모 가능
+
+## Phase 13: 하단 패널·상세 조회 (작업 순서 4, US3·US5)
+
+- [X] T044 [US3] `src/pages/NetworkZonePage.tsx` 수정 — `selectedZone = zones.find(id)`(query 데이터 기준), 재조회·검색 후 소실 시 `setRowSelection({})`, 하단 패널은 목록 항목 그대로 전달(추가 요청 없음, FR-031). `src/features/network-zone/components/NetworkZoneBottomPanel.tsx` 서브넷·네트워크 인터페이스 탭은 빈 상태 유지 + DIFF-008 주석, 행위 이력 탭 문구 "행위 이력 API가 제공되지 않아 표시할 수 없습니다." + DIFF-004 주석
+- [X] T045 [US5] [FR-028] `src/pages/NetworkZoneDetailPage.tsx` 수정 — `NETWORK_ZONE_FIXTURES`·`SUBNET_FIXTURES` import 제거. `zoneId` 패턴 불일치 → 요청 없이 기존 미존재 안내(DIFF-011). `useNetworkZoneQuery(zoneId)`로 4상태 분기: 로딩 문구 / `classifyZoneError==='not-found'` 미존재 안내+목록 링크 / `'forbidden'` 권한 문구+목록 링크 / 그 외 오류 문구+"다시 시도"(`refetch`) 버튼 / 성공 시 ContentCard+KeyValueTable(`createdBy/updatedBy` 그대로, FR-029). DIFF-016 주석
+- [X] T046 [US5] `src/pages/NetworkZoneDetailPage.tsx` — 편집·삭제 Button `disabled` + 사유 텍스트(툴바와 동일 문구, T049와 통일). `formModal`·`deleteTarget` 상태·모달 렌더는 유지(항상 null). DIFF-002 주석
+
+**Checkpoint**: quickstart C3·C6(상세 진입 요청 수)·C10·C11 통과
+
+## Phase 14: 생성·편집·삭제 Mutation (작업 순서 5, US4·US6) — **계약 부재, 구현 보류**
+
+- [X] T047 [US4] **[2026-09-09 오후 Swagger 갱신본에서 POST 확인 → 구현]** `POST /api/v1/network/zones` 계약이 Swagger에 추가되면: `src/features/network-zone/hooks/useNetworkZoneMutations.ts`에 `useCreateZone`(`meta: mutationToast({success: toastMessages.created('네트워크 구역'), failure: toastMessages.failed('네트워크 구역 생성')})`, 성공 시 `zoneKeys.list` invalidate + `detail(id)` setQueryData), 폼 검증을 서버 required·길이 계약에 맞게 조정, `NetworkZoneFormModal` 생성 모드 연결·`isSubmitting`·실패 시 입력 유지. 계약 확인 전에는 `[ ]` 유지(api-query-contract §6)
+- [X] T048 [US6] **[2026-09-09 오후 Swagger 갱신본에서 PUT/DELETE 확인 → 구현]** `PUT/PATCH`·`DELETE /api/v1/network/zones/{id}` 계약 추가 시: `useUpdateZone`(편집 모달 열기 전 `useNetworkZoneQuery` 최신값 프리필, 전체 교체면 전 필드 보존)·`useDeleteZone`(성공 시 `detail/interfaces/byZone(id)` remove + `list` invalidate, 하위 자원 존재 오류는 서버 message 토스트, 연쇄 삭제 금지 DIFF-003, 삭제 후 `pageIndex > lastPage`면 보정, 선택·패널 정리), `NetworkZoneDeleteDialog` `onClickConfirm` `return false`. 계약 확인 전 `[ ]` 유지
+- [X] T049 [US4] [US6] `src/features/network-zone/components/NetworkZoneToolbar.tsx` 수정 — 생성·편집·삭제 Button `disabled` 고정 + 우측 안내 텍스트 "생성·편집·삭제 API가 아직 제공되지 않습니다."(Clarify 2026-09-09 Q1=A). 클릭 핸들러 props는 유지(연결 시 재활성). `NetworkZoneFormModal.tsx`·`NetworkZoneDeleteDialog.tsx` 헤더에 DIFF-002·003 "유지·미연결" 주석
+
+**Checkpoint**: quickstart C5 통과(모달 미오픈, 요청 0건)
+
+## Phase 15: 서브넷·확정된 하위 탭 조회 (작업 순서 6, US5)
+
+- [X] T050 [P] [US5] `src/features/subnet/hooks/useSubnetQueries.ts` 생성 — `useZoneSubnetsQuery(zoneId, enabled)`(`subnetKeys.byZone`, `fetchSubnets({networkId: zoneId})→mapSubnets(raw, zoneId)`, `enabled && /^\d+$/`), COMMON 옵션 동일
+- [X] T051 [P] [US5] `src/features/subnet/components/SubnetTable.tsx` 수정 — `isLoading?`·`isError?`·`errorMessage?` 선택 props 추가(006 화면은 기본값으로 무영향). `src/features/subnet/components/IpUsageIndicator.tsx` 수정 — `usagePercent` prop(선택)이 있으면 `Math.floor` 후 0~100 보정해 사용, 없으면 기존 `ipUsagePercent(used,total)`; `total<=0` → 0%; `Number.isSafeInteger(total)` 아니면 라벨은 원문 문자열. DIFF-006 주석
+- [X] T052 [US5] `src/pages/NetworkZoneDetailPage.tsx` `SubnetTabContent` 수정 — `useZoneSubnetsQuery(zoneId, activeTab==='서브넷')`, 검색은 클라이언트(`matchesSubnetSearch`) 유지, 새로고침 = 검색 초기화 + `refetch()`, Table에 로딩·오류 전달, 빈 배열 "서브넷이 없습니다."(정상). `SubnetTabToolbar`는 생성·편집·삭제·excel 비활성 유지 + DIFF-010 주석(`src/features/subnet/components/SubnetTabToolbar.tsx`)
+- [X] T053 [US5] [FR-032] `src/features/network-zone/components/ZoneInterfaceTable.tsx` 생성 — innogrid Table 표준형 4컬럼(배포영역/네트워크 이름/OpenStack 네트워크 ID/데이터센터, null·''→"-"), `useTableSort`·`useTablePagination(pageSize 10)`·`useClientPagination`, `getRowId=id`, `isLoading/isError/errorMessage`, `emptyMessage` "네트워크 인터페이스가 없습니다.", 툴바 없음. 헤더에 DIFF-009(Clarify Q2=B, 디자인 미정·임시 표) 주석
+- [X] T054 [US5] `src/pages/NetworkZoneDetailPage.tsx` — 네트워크 인터페이스 탭에 `useZoneInterfacesQuery(zoneId, activeTab==='네트워크 인터페이스')` + `ZoneInterfaceTable` 연결(고정 높이 래퍼 `grid h-[400px]`, 서브넷 탭과 동일). 행위 이력 탭 `EmptyTabContent` 문구 "행위 이력 API가 제공되지 않아 표시할 수 없습니다." + DIFF-004 주석. 탭 전환은 `Tabs` `onValueChange`로 활성 탭 상태를 페이지가 소유(지연 조회용)
+
+**Checkpoint**: quickstart C7·C8·C9·C14·C15 통과
+
+## Phase 16: 공통 토스트·오류·pending (작업 순서 7)
+
+- [X] T055 오류·pending 처리 점검 — 목록·상세·서브넷·인터페이스 4개 조회의 로딩(`isPending`)·오류(`zoneErrorMessage`) 표시가 api-query-contract §4 매트릭스와 일치하는지 코드 검토, `refetch` 중 새로고침 버튼 비활성 확인. 권한(403)·미존재(404)·네트워크(0)·서버(5xx)·계약(MappingError) 5분류 문구 확인
+- [X] T056 **[연동]** 공통 Mutation 토스트 적용 — 변경 mutation이 없어 적용 대상 없음. T047/T048 구현 시 `meta: mutationToast` 선언으로 연결하고 inline 완료·실패 문구를 추가하지 않는다(`.claude/rules/api.md` "Mutation 결과 토스트"). 계약 확인 전 `[ ]` 유지, DIFF-018
+
+## Phase 17: cache 갱신·삭제 후 선택/페이지 처리 (작업 순서 8)
+
+- [X] T057 조회 cache 정책 확정 — `staleTime` 기본(0)·자동 refetch 차단(COMMON)·목록→상세 `initialData` 동작을 브라우저에서 확인(상세 보기 이동 시 `zones/{id}` 1건만 추가). 다른 구역 간 캐시 혼선 없음(`detail(id)`·`byZone(id)`·`interfaces(id)` 키 분리) 확인
+- [X] T058 **[구현: NetworkZoneTable pageIndex 파생 보정 + 삭제 성공 시 선택 해제]** 삭제 후 처리 — 삭제 API 도입 시 T048 내 규칙(관련 key remove + list invalidate, 선택·패널 정리, 마지막 페이지 보정)을 `src/pages/NetworkZonePage.tsx`에 구현하고 quickstart에 "마지막 행 삭제 후 페이지 보정" 시나리오 추가. 계약 확인 전 `[ ]` 유지
+
+## Phase 18: 차이 주석과 문서 연결 (작업 순서 9)
+
+- [X] T059 `src/features/network-zone/model/fixtures.ts` 헤더 주석 갱신 — "005 운영 경로 미사용. 006 Phase 1(`pages/SubnetPage.tsx`·`SubnetDetailPage.tsx`)이 구역 옵션으로 소비 중 → 006 Phase 2에서 제거" + DIFF-012. fallback 용도 import 금지 명시
+- [X] T060 DIFF 주석 교차 확인 — `grep -rn "NETWORK-ZONE-API-UI-DIFF" src`로 api-query-contract §7 매트릭스(001~006·008~016·018)의 각 ID가 코드에 1회 이상 존재하고, 코드에만 있는 ID가 없는지 확인. 누락은 추가, 구현 중 발견한 새 차이는 `api-ui-differences.md`에 019부터 새 ID로 추가 후 코드 주석
+- [X] T061 문서 갱신 — `api-ui-differences.md` "관련 코드 위치" 열을 실제 경로로 확정, `spec.md` Phase 2 상태를 "구현 완료(조회)"로, `contracts/api-contract.md`에 T030 재확인 결과 반영
+
+## Phase 19: 기능 검증·build·lint (작업 순서 10)
+
+- [X] T062 `npm run lint`·`npm run build` 0 오류. `src/features/network-zone`·`src/pages/NetworkZone*`에서 `fixtures` import 0건 확인(quickstart C17·C18)
+- [X] T063 quickstart §C 실행 기록 — 실서버(확인된 테스트 환경) 조회 시나리오 C1~C11·C16, fetch 대체로 C12~C15 수행 결과를 `specs/005-network-zone/quickstart.md` "실행 기록(2026-MM-DD)"에 기록. 검증 항목: 목록·상세 데이터 일치(같은 id 6필드 동일), 직접 상세 URL 접근, 검색 조건과 전체 건수 일치(필터 결과 길이), null·빈 설명 "-"·일시 로컬 변환, IP 사용률 0·누락·정밀도, API 실패 시 fixture fallback 없음(오류 표시), 토스트 미표시(mutation 없음). **미검증 항목은 `[ ]` 유지**
+- [X] T066 [US5] [FR-035] 행위 이력 탭 연동(사용자 지시 2026-09-09, DIFF-004) — `api/networkZoneApi.ts fetchZoneHistories`·`HistoryResponse`, `mapHistories`→`ZoneHistoryViewModel`, `zoneKeys.histories`, `useZoneHistoriesQuery`, `components/ZoneHistoryTable.tsx`(8컬럼 임시 표), 상세 페이지 탭 연결, 편집 성공 시 histories invalidate, 삭제 시 remove
+- [X] T067 [US3] [FR-035] 하단 패널 행위 이력 탭 연동(사용자 요구 2026-09-09, DIFF-008 개정) — `NetworkZoneBottomPanel.tsx`에 Tabs 제어 상태 + `HistoryPanelTab`(`useZoneHistoriesQuery` 탭 활성 시, `ZoneHistoryTable` 재사용, 고정 높이 260px)
+- [ ] T064 **[UI 검증 진행 중]** 변경 계열 검증 — 생성/수정 실패 시 입력 보존, 하위 자원 존재 시 삭제 오류 안내, 마지막 행 삭제 후 페이지 보정, 성공/실패 토스트 중복 없음. 변경 API 도입·확인된 테스트 대상 승인 후 수행. 계약 확인 전 `[ ]` 유지
+- [X] T065 완료 보고 — 연동한 기능·API, AI 판단 변경(DIFF-002·005·006·009·011·012·014)과 근거, DIFF 주석 파일 위치, 미지원·미확정(생성·편집·삭제·행위 이력·전용 서브넷 endpoint 403·nullable), 검증 결과·미검증 항목
+
+## Dependencies (Phase 2)
+
+- Phase 10(T030·T031) → Phase 11(T032·T033·T036·T037·T039 병렬 → T034·T035 → T038) → Phase 12(T040 → T041 ∥ T042 → T043) → Phase 13(T044 ∥ T045 → T046) → Phase 14(T049만 실행, T047·T048 대기) → Phase 15(T050 ∥ T051 ∥ T053 → T052 → T054) → Phase 16(T055; T056 대기) → Phase 17(T057; T058 대기) → Phase 18(T059 ∥ T060 → T061) → Phase 19(T062 → T063 → T065; T064 대기)
+- 006 파일 수정(T033·T035·T037·T039·T050·T051)은 006 화면 동작을 바꾸지 않는 선택 props·신규 파일에 한정한다.
+
+## Implementation Strategy (Phase 2)
+
+- MVP = Phase 10~12(실서버 목록·검색·새로고침). 이후 상세(13) → 버튼 비활성(14-T049) → 하위 탭(15) → 점검·문서(16~18) → 검증(19).
+- 완료 처리 규칙: T047·T048·T056·T058·T064는 **변경 API 계약이 Swagger에 확인된 뒤에만** 진행·체크한다. T063은 실행 기록이 문서에 남은 뒤 체크한다. 인증정보·토큰은 어디에도 기록하지 않는다.

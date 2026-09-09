@@ -98,3 +98,71 @@ npm run build        # tsc -b 포함 — 타입 게이트 (typecheck 스크립�
 - A1~A10 시각 대조 전 항목 통과 (차이 발견 시 항목별 기록 후 보고)
 - B1~B7 전 항목 통과
 - `npm run lint`·`npm run build` 무오류
+
+---
+
+## C. Phase 2 검증 (API 연동, 2026-09-09 계획)
+
+전제: 로그인 상태(ADMIN 테스트 계정), 실제 백엔드 연결. 인증정보는 문서·로그에 남기지 않는다. 오류 경로는 개발자도구 콘솔에서 `window.fetch`를 감싸 특정 GET만 대체해 재현한다(검증 도구, 앱 코드에 fixture fallback 없음).
+
+| # | 시나리오 | 기대 | 근거 |
+|---|---|---|---|
+| C1 | 목록 진입 | `GET /api/v1/network/zones` 1건(StrictMode abort 503은 dev 프록시 기록). 실서버 구역이 4컬럼 표시, 일시 로컬 `YYYY-MM-DD HH:mm:ss`, 설명 없음 "-" | FR-026·029, DIFF-013 |
+| C2 | 검색·정렬·페이지 | 요청 추가 0건, 클라이언트 동작. 검색 결과 없음 ≠ 데이터 없음 | DIFF-014 |
+| C3 | 행 선택 → 하단 패널 | 추가 요청 0건, 생성자·수정자 = `createdBy/updatedBy` | FR-031 |
+| C4 | 새로고침 | 검색·선택 초기화 + `zones` 재요청 1건. 재조회 결과에 선택 행 없으면 패널 해제 | DIFF-015 |
+| C5 | 생성·편집·삭제 버튼 | 목록·상세 모두 disabled + 사유 안내, 클릭 시 모달 열리지 않음, 요청 0건 | DIFF-002 |
+| C6 | 상세 보기 → 상세 | `zones/{id}` 1건(목록 캐시로 즉시 표시 후 재확인), 서브넷 탭 `subnets?networkId={id}` 1건, `zones/{id}/subnets` 요청 0건 | DIFF-005·011 |
+| C7 | 서브넷 탭 값 | 7컬럼, IP 범위 `first ~ last`, 이용 `used / total` + 버림 %(실측 70/254 → 27%), 게이트웨이 | DIFF-006 |
+| C8 | 네트워크 인터페이스 탭 | 탭 최초 활성 시 `zones/{id}/interfaces` 1건, 4컬럼 표, 빈 배열은 "네트워크 인터페이스가 없습니다.", `datacenter null` → "-" | DIFF-009 |
+| C9 | 행위 이력 탭 | 요청 0건, "API 미지원" 빈 상태 | DIFF-004 |
+| C10 | URL 직접 진입 `/network/zone/{존재 id}` | 새 탭·새로고침에서 카드·탭 정상 | FR-028 |
+| C11 | `/network/zone/999999` | 404 → 미존재 안내 + 목록 링크. `/network/zone/abc` → 요청 0건, 미존재 안내 | DIFF-011·016 |
+| C12 | 목록 403(fetch 대체) | 권한 문구, 빈 목록 위장 없음, 선택·패널 없음 | DIFF-016 |
+| C13 | 목록 500 / 네트워크 오류 | 서버 오류 문구 / 네트워크 문구 | DIFF-016 |
+| C14 | 서브넷 응답에 다른 zoneId 행 혼입(fetch 대체) | 해당 행 제외 | DIFF-005 |
+| C15 | 서브넷 `totalHosts:0` / `usagePercent` 누락(fetch 대체) | 0% / `used/total` 버림 계산, 오류 없음 | DIFF-006 |
+| C16 | 006 서브넷 화면 | 변경 없음(fixture 유지), 빌드 통과 | DIFF-012 |
+| C17 | `src/features/network-zone`·페이지에서 fixture import | 0건(`model/fixtures.ts` 자체는 006 소비로 잔존) | DIFF-001·012 |
+| C18 | lint·build | 0 오류 | — |
+
+미해당: 실서버 변경 검증(변경 API 없음), 토스트(적용 mutation 없음).
+
+### 실행 기록 (2026-09-09, Chrome · localhost:5176 · 실제 백엔드 ADMIN 계정 · 오류 경로는 fetch 대체)
+
+T030 재확인: Swagger `network/zones` path GET 4개, POST/PUT/DELETE 없음, `GET /network/zones/{id}/subnets` 403 유지(같은 날 조사 결과와 동일).
+
+| # | 결과 | 비고 |
+|---|---|---|
+| C1 | 통과 | `GET /network/zones` 1건(+ StrictMode abort 503 1건은 dev 프록시 기록). 실서버 3건, 일시 `2026-09-09T00:46:00Z` → `2026-09-09 09:46:00`(로컬) |
+| C2 | 통과 | "운영" 검색 → 1행·전체 1, 요청 0건 |
+| C3 | 통과 | 행 선택 → 하단 패널 생성자·수정자 `admin@aims.cloud`, 요청 0건 |
+| C4 | 통과 | 새로고침 → `zones` 1건, 검색어·선택 초기화(패널 닫힘) |
+| C5 | 통과 | 목록·상세 생성/편집/삭제 disabled + "생성·편집·삭제 API가 아직 제공되지 않습니다." |
+| C6 | 통과 | 상세 보기 → `zones/3` 1건 + `subnets?networkId=3` 1건, `zones/3/subnets` 0건 |
+| C7 | 통과 | 7컬럼, `10.0.0.1 ~ 10.0.0.254`, `70 / 254` 27%(27.56 버림), `12 / 254` 4%(4.72 버림), 게이트웨이 표시 |
+| C8 | 통과 | 인터페이스 탭 최초 활성 시 `zones/3/interfaces` 1건, 4컬럼(`rnd openstack` / `internal` / UUID / `-`) |
+| C9 | 통과 | 행위 이력 탭 요청 0건, "행위 이력 API가 제공되지 않아 표시할 수 없습니다." |
+| C10 | 통과 | `/network/zone/3` 새 탭 진입 정상(C6와 동일 요청) |
+| C11 | 통과 | `/network/zone/999999` → 404 → 미존재 안내+목록 링크. `/network/zone/abc` → 요청 0건, 미존재 안내 |
+| C12 | 통과 | 목록 403(fetch 대체) → "권한이 없어 조회할 수 없습니다." 오류 상태, 이전 행 미표시, 전체 0 |
+| C13 | **부분** | 500·네트워크 오류는 자동 재시도 1회가 걸리는데 검증 브라우저 탭이 `visibilityState=hidden`이라 TanStack Query가 재시도를 일시정지해 최종 오류 상태에 도달하지 못함(라이브러리 동작, 코드 결함 아님). 대신 ① 404(재시도 없음) 대체 → 오류 상태·행 제거 확인, ② `zoneErrorMessage` 모듈 직접 호출: 500 → 기본 문구(내부 문구 `NullPointerException` 미노출), 0 → 네트워크 문구, 403/404/400 message/MappingError 문구 확인, `shouldRetry`(500: 1회, 403: 0회) 확인. 포그라운드 탭에서 500·네트워크 UI 재확인 필요 |
+| C14 | 통과 | `mapSubnets` 직접 호출: zoneId 9 행 제외(3건 → 2건) |
+| C15 | 통과 | `totalHosts 0` → 0%, `usagePercent` 누락 → undefined(used/total 계산 경로), `ipRangeFirst/Last` 누락 → `''`("-"), `MAX_SAFE_INTEGER` 분모 → 0% 오류 없음 |
+| C16 | 통과 | 006 서브넷 화면 파일은 선택 props만 추가, 빌드 통과 |
+| C17 | 통과 | `src/features/network-zone`·`src/pages/NetworkZone*`에서 fixture import 0건 |
+| C18 | 통과 | `eslint .` 0, `tsc -b && vite build` 성공 |
+
+미검증: 500·네트워크 오류의 화면 표시(C13, 포그라운드 재확인 필요), 변경 계열 전부(API 부재 — T047·T048·T056·T058·T064).
+
+### 2026-09-09 오후 추가 (Swagger 갱신본 연동 후 — 미검증)
+
+| # | 시나리오 | 기대 | 상태 |
+|---|---|---|---|
+| C19 | 생성 모달 저장(fetch 대체 400 message) | 실패 토스트에 서버 message, 모달·입력값 유지 | 미검증 — 검증 탭 백그라운드(visibilityState hidden)로 클릭·렌더 미처리 |
+| C20 | 생성 200 | 모달 닫힘, 성공 토스트, `zones` 재조회, 새 행 선택 | 미검증(동일) |
+| C21 | 편집(최신값 프리필) → PUT 200 / 400 | 성공: 닫힘·토스트·목록 갱신 / 실패: 유지 | 미검증(동일) |
+| C22 | 삭제 거부(4xx message) / 성공(목록·상세) | 거부: 다이얼로그 유지 + message 토스트 / 성공: 선택 해제·페이지 보정, 상세는 목록 이동 | 미검증(동일) |
+| C23 | 행위 이력 탭 | 탭 활성 시 `zones/{id}/histories` 1건, 8컬럼(실측 1행: CREATE·SUCCESS·detail) | 미검증(동일) |
+| C25 | 목록 행 선택 → 하단 패널 행위 이력 탭 | 탭 활성 시 `zones/{id}/histories` 1건, 상세 탭과 동일 표. 다른 행 선택 시 해당 구역 이력으로 교체 | 미검증(동일) |
+| C24 | 실서버 실제 생성→편집→삭제 | 테스트 구역으로 수행 후 정리 | 사용자 승인 대기 |

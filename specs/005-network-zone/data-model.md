@@ -100,3 +100,81 @@ NetworkZoneFormValue = { name: string; description: string }
   편집 클릭(선택 시) → formModal(edit, 프리필) → 동일
   삭제 클릭(선택 시) → deleteTarget 설정 → AlertDialog → 확인/취소 → 닫힘 (데이터 불변)
 ```
+
+---
+
+# Phase 2: API 연동 데이터 모델 (2026-09-09)
+
+Phase 1 ViewModel·화면 상태는 유지한다. 아래는 DTO(실측 기준)와 mapper 규칙, 그리고 Phase 2에서 바뀌는 상태 소유다. DTO 필드 정의는 [contracts/api-contract.md](./contracts/api-contract.md)를 기준으로 하고 여기서는 매핑만 적는다.
+
+## 1. DTO → ViewModel 매핑
+
+### ZoneResponse → NetworkZoneViewModel
+
+| ViewModel | DTO | 규칙 | DIFF |
+|---|---|---|---|
+| id | `id` | `requireId`(정수) → `String(id)` | 011 |
+| name | `name` | `requireString`(빈 문자열 불가) | — |
+| description | `description` | `undefined`/`null`/`''` → `null`(화면 "-") | 001 |
+| creator | `createdBy` | `stringOrEmpty` | 013 |
+| updater | `updatedBy` | 〃 | 013 |
+| createdAt | `createdAt` | ISO → 로컬 `YYYY-MM-DD HH:mm:ss`, 파싱 불가 시 원문, 없음 `''`→"-" | 013 |
+| updatedAt | `updatedAt` | 〃 | 013 |
+| (미표시) | `subnetCount`·`interfaceCount` | 매핑하지 않음(향후 필요 시 추가) | 017 |
+
+### SubnetResponse → SubnetViewModel (features/subnet)
+
+| ViewModel | DTO | 규칙 | DIFF |
+|---|---|---|---|
+| id | `id` | `String(id)` | — |
+| zoneId | `zoneId` | `String(zoneId)`. 요청 networkId와 다르면 행 제외 | 005 |
+| zoneName | `zoneName` | `stringOrEmpty` | 007 |
+| cidr | `cidr` | `requireString` | — |
+| ipRange | `ipRangeFirst`·`ipRangeLast` | 둘 다 있으면 `"${first} ~ ${last}"`, 하나라도 없으면 `''`→"-" | 006 |
+| ipUsed | `usedCount` | 숫자 아니면 `MappingError` | 006 |
+| ipTotal | `totalHosts` | 〃. `Number.isSafeInteger` 아니면 표시는 원문 문자열 | 006 |
+| (표시용) 백분율 | `usagePercent` | 있으면 `floor(usagePercent)`, 없으면 `ipUsagePercent(used,total)`(버림, total≤0→0), 0~100 보정 | 006 |
+| gateway | `gateway` | `null`/없음 → `null`("-") | — |
+| description | `description` | 〃 | — |
+| creator/updater | `createdBy`/`updatedBy` | | 013 |
+| createdAt/updatedAt | ISO → 로컬 포맷 | | 013 |
+
+`SubnetViewModel`에 표시용 백분율 필드를 추가하지 않고 `IpUsageIndicator`가 `usagePercent`(선택 필드, 신규 `usagePercent?: number`)를 우선 사용하도록 한다 — 006 화면(fixture)은 필드 부재 시 기존 계산 경로 유지.
+
+### InterfaceResponse → ZoneInterfaceViewModel (신규)
+
+```ts
+interface ZoneInterfaceViewModel {
+  id: string              // String(id)
+  deploymentZone: string  // deployZone, 없음 ''
+  networkName: string     // networkName, 없음 ''
+  openstackNetworkId: string
+  datacenter: string | null
+}
+```
+
+## 2. 화면 상태 (Phase 2 변경)
+
+| 상태 | Phase 1 | Phase 2 |
+|---|---|---|
+| 목록 데이터 | fixture 상수 | `useNetworkZonesQuery()` (TanStack Query 캐시가 source of truth) |
+| 상세 데이터 | fixture `find` | `useNetworkZoneQuery(zoneId)` |
+| 서브넷 탭 데이터 | `SUBNET_FIXTURES.filter(zoneId)` | `useZoneSubnetsQuery(zoneId)` (탭 활성 시 enabled) |
+| 인터페이스 탭 | 빈 상태 | `useZoneInterfacesQuery(zoneId)` (탭 활성 시 enabled) |
+| 행위 이력 탭 | 빈 상태 | 빈 상태("API 미지원") |
+| 검색·정렬·페이지·선택·활성 탭 | 페이지/컴포넌트 지역 상태 | 동일(유지) |
+| formModal / deleteTarget | 지역 상태 | 유지하되 진입 버튼 disabled(DIFF-002) — 상태는 항상 `null` |
+| 로딩·오류 | 없음 | query 상태 파생(`isPending`·`isError`·`error`) |
+
+## 3. 상태 전이 (Phase 2 추가)
+
+```
+[목록 진입] → list 로딩 → 성공: 테이블 / 빈 배열: "등록된 네트워크 구역이 없습니다." / 오류: errorMessage(권한·네트워크·서버)
+  새로고침 → 검색·선택 초기화 → refetch → 선택 행 소실 시 패널 해제
+  상세 보기 → /network/zone/:zoneId
+[상세 진입] → zoneId 패턴 불일치: 미존재 안내(요청 없음)
+           → detail 로딩(목록 캐시 initialData 있으면 즉시 표시) → 404: 미존재 / 403: 권한 / 기타: 오류+재시도 / 성공: 카드
+  서브넷 탭(기본) → byZone 조회 → 표 / 빈: "서브넷이 없습니다." / 오류
+  네트워크 인터페이스 탭 → interfaces 조회(최초 활성 시) → 임시 4컬럼 표
+  행위 이력 탭 → "API 미지원" 빈 상태
+```

@@ -1,6 +1,6 @@
 # Implementation Plan: 네트워크 구역 관리 UI
 
-**Branch**: `005-network-zone` | **Date**: 2026-08-31 | **Spec**: [spec.md](./spec.md)
+**Branch**: `005-network-zone` | **Date**: 2026-08-31 (Phase 1) · 2026-09-09 (Phase 2 API 연동 계획 추가) | **Spec**: [spec.md](./spec.md)
 
 **Input**: Feature specification from `/specs/005-network-zone/spec.md`
 
@@ -145,3 +145,80 @@ src/
 ## Complexity Tracking
 
 위반 없음 — 해당 없음.
+
+---
+
+# Phase 2: API 연동 계획 (2026-09-09)
+
+Phase 1 계획·결정은 위에 그대로 보존한다. 아래는 조회 API 연동 단계의 추가 계획이며, 기준 문서는 [contracts/api-contract.md](./contracts/api-contract.md)·[contracts/api-query-contract.md](./contracts/api-query-contract.md)·[api-ui-differences.md](./api-ui-differences.md)·spec.md Clarifications 2026-09-09다.
+
+## Summary (Phase 2)
+
+목록·상세·구역별 서브넷·구역별 네트워크 인터페이스를 실제 API(GET 4종, 서브넷은 `listSubnets?networkId=` 대체)로 조회한다. 023 공통 `apiClient`와 TanStack Query, DTO→ViewModel mapper를 사용하고 fixture는 005 운영 경로에서 제거한다. 생성·편집·삭제는 서버 계약이 없어 버튼을 비활성화하고(Clarify Q1=A) mutation·토스트는 계약 도입 시 025 공통 규칙으로 연결한다. 네트워크 인터페이스 탭은 innogrid Table 표준형 임시 4컬럼으로 표시한다(Clarify Q2=B). UI 구조·컴포넌트·Phase 1 완료 이력은 유지한다.
+
+## Technical Context (Phase 2)
+
+- **Primary Dependencies**: @tanstack/react-query 5(기존), `src/shared/api`(023), `src/shared/notification/mutationToast.ts`(025 — 구현 확인, 현재 적용 대상 mutation 없음). 신규 패키지 없음.
+- **Storage**: 서버(GET). 클라이언트 캐시는 QueryClient. Zustand 미사용(공유 전역 상태 없음).
+- **Testing**: `npm run lint`·`npm run build` + quickstart Phase 2 시나리오(실서버 조회, 브라우저 fetch 대체로 오류 경로).
+- **Constraints**: Swagger 응답 스키마 키 미정의 → 실측 기반 mapper·관용 처리. 변경 API 부재. 전용 서브넷 endpoint 403(대체 사용). 인증정보 미기록. fixture fallback 금지.
+- **Unknowns**: NEEDS CLARIFICATION 없음(Clarify 2026-09-09 완료). 백엔드 확인 요청 항목은 api-ui-differences §D.
+
+## Constitution Check (Phase 2)
+
+| 원칙 | 판정 | 근거 |
+|---|---|---|
+| I. Design System First | PASS | 신규 UI는 인터페이스 탭 Table(innogrid Table 표준형, 서브넷 탭과 동일 props)·로딩/오류(Table 내장 `isLoading`·`isError`·`errorMessage`)만. 직접 구현 추가 없음 |
+| II. Spec-Driven | PASS | 모든 endpoint·필드는 Swagger + 실측 기록(api-contract). 변경 API·정책은 추측하지 않고 차단·대기로 기록 |
+| III. Reuse | PASS | 023 client, 022 query 패턴(`keys`·`shouldRetry`·`classify`), 006 `SubnetTable`·`SubnetTabToolbar`·`ipUsagePercent`·`SubnetViewModel` 재사용. 서브넷 API/mapper는 006 feature에 두어 006 Phase 2와 공유 |
+| IV. Type Safety | PASS | DTO optional 필드 + mapper `requireId/requireString` + `MappingError(field, reason)`. `any` 없음 |
+| V. Minimal Scope | PASS | 페이지 2개의 데이터 출처 교체, 툴바 disabled 사유, 인터페이스 탭 표 1개, 006 `SubnetTable`에 로딩·오류 props 추가(최소). 006 화면 자체는 미변경 |
+
+**Post-Phase-1 재평가**: PASS 유지.
+
+## Project Structure (Phase 2 변경분)
+
+```text
+src/
+├── pages/
+│   ├── NetworkZonePage.tsx            # [수정] fixture → useNetworkZonesQuery, 로딩/오류/새로고침 refetch, 툴바 disabled 사유
+│   └── NetworkZoneDetailPage.tsx      # [수정] useNetworkZoneQuery + 4상태 분기, 서브넷 탭 useZoneSubnetsQuery, 인터페이스 탭 신설
+└── features/
+    ├── network-zone/
+    │   ├── api/networkZoneApi.ts      # [신규] GET zones / zones/{id} / zones/{id}/interfaces
+    │   ├── api/networkZoneMapper.ts   # [신규] ZoneResponse→NetworkZoneViewModel, InterfaceResponse→ZoneInterfaceViewModel
+    │   ├── api/networkZoneQueries.ts  # [신규] zoneKeys, ZONE_ID_PATTERN, shouldRetry, classifyZoneError, zoneErrorMessage
+    │   ├── hooks/useNetworkZoneQueries.ts  # [신규]
+    │   ├── components/ZoneInterfaceTable.tsx   # [신규] 임시 4컬럼 Table(DIFF-009)
+    │   ├── components/NetworkZoneToolbar.tsx   # [수정] 생성·편집·삭제 disabled + 사유(DIFF-002), refresh 로딩
+    │   ├── components/NetworkZoneTable.tsx     # [수정] isLoading/isError/errorMessage props
+    │   ├── types/networkZone.ts                # [수정] ZoneInterfaceViewModel 추가, 주석 갱신
+    │   └── model/fixtures.ts                   # [수정] 헤더 주석(006 소비용 잔존, DIFF-012)
+    └── subnet/
+        ├── api/subnetApi.ts           # [신규] fetchSubnets({networkId})
+        ├── api/subnetMapper.ts        # [신규] SubnetResponse→SubnetViewModel(ipRange·usagePercent)
+        ├── api/subnetQueries.ts       # [신규] subnetKeys, shouldRetry
+        ├── hooks/useSubnetQueries.ts  # [신규] useZoneSubnetsQuery
+        └── components/SubnetTable.tsx # [수정] isLoading/isError/errorMessage props(006 화면은 기본값으로 무영향)
+```
+
+**Structure Decision**: 서브넷 조회 계층을 `features/subnet`에 둔다 — 005 R-01(서브넷 도메인은 006 소유)·006 R-02(feature 간 import 금지) 유지, 006 Phase 2에서 동일 mapper를 목록 조회에 재사용한다. 상세 페이지가 두 feature 훅을 조합한다(pages 역할).
+
+## 설계 결정 요약 (Phase 2)
+
+| 결정 | 근거 | 대안 |
+|---|---|---|
+| query key에 검색·정렬·페이지 미포함 | 서버 파라미터 없음(DIFF-014). 포함 시 동일 응답 중복 캐시 | 서버 파라미터 도입 시 재검토 |
+| 클라이언트 페이지네이션만 | 서버 페이징 없음 → 중복 적용 불가. "현재 페이지만 검색" 문제는 전체 배열을 받으므로 발생하지 않음 | — |
+| 하단 패널 = 목록 항목 재사용 | 상세 응답 = 목록 항목 동일 스키마(실측) | 상세 재요청(불필요 트래픽) |
+| 상세 `initialData` = 목록 캐시 + staleTime 0 | 상세 보기 이동 시 깜빡임 방지 + URL 직접 진입 시 서버 조회 | placeholderData |
+| 서브넷 탭 대체 endpoint + zoneId 필터 | 전용 endpoint 403(DIFF-005) | 탭 보류 |
+| IP 이용률 = 서버 `usedCount/totalHosts/usagePercent`, 표시 버림, 분모 0→0%, 미제공→"-" | 실측 값 일치, CIDR 계산 금지 | 클라이언트 CIDR 계산(금지) |
+| 큰 주소 개수 | `totalHosts`는 number 그대로 표시, 로케일 천 단위 미적용(Figma "14 / 254" 표기) — 2^31 초과는 실측 없음, `Number.isSafeInteger` 아니면 원문 문자열 표시 | BigInt |
+| 생성·편집·삭제 disabled + 사유 | Clarify Q1=A | 숨김/닫힘만/실패 토스트 |
+| 인터페이스 탭 임시 표 | Clarify Q2=B | 보류 |
+| 025 토스트 | 구현 확인됨(`src/shared/notification`). mutation 부재로 적용 대상 없음 — 선행 의존성 아님 | feature 전용 토스트(금지) |
+
+## Phase 0/1 산출물 (Phase 2)
+
+- research.md R-12~R-15, data-model.md §Phase 2, contracts/api-contract.md, contracts/api-query-contract.md, quickstart.md §C(Phase 2 검증), api-ui-differences.md
