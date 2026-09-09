@@ -78,6 +78,8 @@ Tailwind 4가 신규 파일을 스캔하지 않으면 dev 서버를 재시작한
 
 ## S6. 데이터 경계 (FR-003~007)
 
+> Phase 2(2026-09-09): fixture repository가 삭제되므로 S6은 A8(`src/` fixture import 0건, repository 디렉터리 없음)로 대체된다. 아래는 Phase 1 이력이다.
+
 1. `grep -rn "fixtureVirtualServerGroupRepository" src` → import 위치가 `src/pages/VirtualServerGroup*.tsx`, `src/pages/VirtualServerNetworkMapPage.tsx` 3곳만.
 2. `grep -rn "fetch(\|axios\|localStorage" src/features/virtual-server-group src/pages/VirtualServerGroup* src/pages/VirtualServerNetworkMapPage.tsx` → 0건.
 3. `grep -rn "Math.random\|randomUUID" src/features/virtual-server-group` → 0건.
@@ -89,3 +91,69 @@ Tailwind 4가 신규 파일을 스캔하지 않으면 dev 서버를 재시작한
 - [ ] `npm run build` 성공
 - [ ] S1~S6 통과
 - [ ] contracts/ui-contract.md §9 시각 체크리스트 통과
+
+---
+
+# Phase 2 — API 연동 검증 (2026-09-09)
+
+## 사전 준비
+- `.env.local`: `VITE_API_BASE_URL=`(빈 값), `VITE_DEV_PROXY_TARGET=http://101.79.72.52:8080`. `curl -s -o /dev/null -w "%{http_code}" http://101.79.72.52:8080/v3/api-docs` → 200.
+- 로그인(ADMIN). 토큰·비밀번호는 기록하지 않는다. DevTools Network 필터 `/api/v1/vm-groups`.
+- 경계 fixture는 `specs/022-virtual-server-group/fixtures/*.json`(tasks에서 생성)을 `window.fetch` 패치 또는 DevTools 오버라이드로만 사용. `src/`에 fixture import 0건.
+
+## A1. 목록 (US1·FR-060)
+1. `/topology/virtual-server-group` 진입 → `GET /vm-groups` 1건. 7컬럼 값이 응답과 일치(배포영역=deployZone, 생성일시 로컬 포맷).
+2. 검색·정렬·페이지 이동 시 추가 요청 0건(클라이언트 처리). 새로고침 → `GET /vm-groups` 1건.
+3. 행 선택 → 하단 패널 상세 탭 값 일치, 가상서버 탭 → `GET /vm-groups/{id}/servers` 1건, 행위 이력 탭 → empty 안내(요청 0건).
+
+## A2. 생성·편집·삭제 (US2·FR-061·070)
+1. 생성 클릭 → `GET /topology/deploy-zones` 1건, 옵션 = name(미설정은 "(미설정)").
+2. 저장 → `POST /vm-groups` 1건, pending 중 저장 버튼 로딩·중복 클릭 무시, 성공 후에만 닫힘 + 목록 갱신.
+3. 편집: 4필드 모두 전송(PUT body 확인). `memberCount>0` 그룹은 배포영역 Select 비활성 + 사유.
+4. 삭제 → `DELETE /vm-groups/{id}` 1건, `/vms/*` 요청 0건. 성공 후 목록에서 제거.
+5. 실패 유도(PUT을 DevTools 오버라이드 404) → 모달 유지 + 서버 message.
+
+## A3. 상세·URL 직접 접근 (US3·FR-067)
+1. `/topology/virtual-server-group/{id}` 새 탭 진입 → `group`·`servers` 각 1건, 카드·표 표시.
+2. 존재하지 않는 id → "그룹을 찾을 수 없습니다"(404). 숫자가 아닌 id → 요청 0건 + 동일 화면. 프록시 차단 → 오류 + 다시 시도.
+3. 가상서버 표 6컬럼(생성 일시 없음), 연결 컬럼 = `connections` join, 상태 미지 값 → "알 수 없음 · 원문".
+
+## A4. 소속 추가·해제 (FR-062·071·072)
+1. 가상서버 추가 클릭 → `GET /candidates` 1건(모달 열릴 때만). 클라이언트 재필터 없음.
+2. 2개 선택 저장 → `POST /servers {serverIds:[...]}` 1건 → 성공 후 닫힘, `servers`·`network-map`·`list` 재조회.
+3. 2개 선택 해제 → `DELETE /servers/{memberId}` 2건 순차. 다이얼로그에 맵 캐시 기준 간선 개수 표시.
+4. 부분 실패 유도(두 번째 DELETE를 404로 오버라이드) → 첫 성공 반영, 실패 항목 + message 표시, 이후 항목 미호출.
+
+## A5. 네트워크 맵 조회·편집 (US4·FR-063·064)
+1. 맵 진입 → `group`·`network-map` 각 1건. 노드 좌표는 serverId 정렬 자동 배치, 간선은 기본 스타일.
+2. 같은 (source,target)의 API 간선 N건이 UI 간선 1개 + 연결 행 N개로 표시. 반대 방향은 별도 간선(±10px).
+3. 연결 정보 모달: 스타일 5필드 비활성 + "서버 미지원" 안내. IP Select 옵션 = 노드 ip 1개. 행 추가·저장 → draft만 변경(요청 0건), 저장 버튼 활성.
+4. 취소 → 마지막 조회 상태 복원. 저장 → `PUT /network-map` 1건, body edges = 행 수 합, endpoint `ip:port`. 성공 후 dirty 해제.
+5. dirty 상태에서 새로고침 → refetch가 draft를 덮어쓰지 않음. 저장 실패(오버라이드 500) → draft 유지 + message.
+6. endpoint 파싱 실패 fixture(`"abc"`) → 해당 행 읽기 전용 원문, 저장 시 원문 그대로 전송.
+
+## A6. 자기 연결·중복·반대 방향 (FR-045 유지)
+드래그 자기 연결 → 생성 안 됨. 같은 방향 재연결 → 기존 간선 모달. 반대 방향 → 새 간선.
+
+## A7. 범위 제외 유지 (FR-069)
+행위 이력 탭·동작/액션 드롭다운·노드 수정 메뉴 조작 시 `/histories` 등 요청 0건, 비활성/empty 유지.
+
+## A8. 게이트
+`npm run lint`, `npm run build` 0 오류. `grep -rn "VSG-API-UI-DIFF" src/features/virtual-server-group src/pages` 결과를 api-ui-differences 위치 열과 대조. repository 디렉터리 삭제 확인. `grep -rn fixture src/features/virtual-server-group` 0건.
+
+## 실행 기록 (2026-09-09, 실제 백엔드 101.79.72.52:8080 · ADMIN 토큰 · Chrome, 조회·draft 검증)
+
+| 시나리오 | 결과 | 비고 |
+|---|---|---|
+| A1 목록 | 통과 | `GET /vm-groups` 1건(StrictMode abort 503 1건은 dev 프록시 기록), 실측 그룹 2건(id 4·5). 행 선택 → `GET /vm-groups/{id}/servers` 1건. 검색·정렬·페이지 요청 0건. 행위 이력 탭 요청 0건 |
+| A2 생성·편집·삭제 | **부분** | 편집 모달: `GET /topology/deploy-zones` 1건, memberCount 2 그룹은 배포영역 비활성 + 사유 표시 확인. **POST/PUT/DELETE 실행은 테스트 그룹 사용 승인 대기로 미검증** |
+| A3 상세·URL 직접 접근 | 통과 | `/topology/virtual-server-group/5` 진입 시 `group`·`servers`·`network-map` 각 1건. 6컬럼(생성 일시 없음), 연결 `-`, 상태 Badge |
+| A4 소속 추가·해제 | **부분** | 추가 모달 열림 시 `GET /candidates` 1건(69건, 클라이언트 재필터 없음). **POST/DELETE 실행 미검증(승인 대기)** |
+| A5 맵 조회·편집 | 통과(저장 제외) | 맵 진입 `group`·`network-map` 각 1건, 노드 2개 자동 배치. 요소간 연결 ON → 드래그로 연결 정보 모달 열림, 스타일 5필드 비활성 + 안내, IP 옵션 = 노드 ip 1개. 행 입력 후 모달 저장 → draft 간선 표시(요청 0건), 툴바 취소 → 복원(요청 0건). **PUT 저장 실행 미검증(승인 대기)** |
+| A6 자기 연결·중복·반대 방향 | 통과(fixture) | fixture network-map: 같은 (source,target) 3건 → UI 간선 1개 라벨 "10.0.0.12:8080 외 2", 반대 방향 별도 간선(±10px), 노드 없는 serverId 간선 제외(6→3 UI 간선), 7노드 2행 배치 |
+| A7 범위 제외 | 통과 | 행위 이력 탭·동작/액션 드롭다운 비활성, `/histories` 요청 0건 |
+| 경계 fixture 상세 | 통과 | 상태 `Powered On`/`Powered Off`/`알 수 없음 · RESIZE`, 연결 `10.0.0.12:8080, 10.0.0.13:22` 표시, memberCount 부재 그룹(9003) 편집 시 배포영역 비활성 + 사유 |
+| 경계 fixture endpoint 파싱 실패 | 통과(수정 1건) | `"abc"` 행이 모달에서 "형식 확인 필요 abc → 10.0.0.14:80" 읽기 전용 + "다시 입력" 확인. 맵 라벨이 `:0`으로 표시되던 결함을 발견해 `edgeLabelText`가 raw 원문을 쓰도록 수정 |
+| lint / build | 통과 | `eslint .` 0, `tsc -b && vite build` 0. `src/`에 fixture·repository 참조 0건 |
+
+미검증(승인 필요): 실서버 변경 계열 — 그룹 생성·편집·삭제, 소속 추가·순차 해제(부분 실패), 맵 PUT 저장·저장 실패 시 draft 유지. 코드 경로는 mutation 훅 검토와 타입으로만 확인했다. Tab 순회·포커스 복귀(T075)도 미검증.

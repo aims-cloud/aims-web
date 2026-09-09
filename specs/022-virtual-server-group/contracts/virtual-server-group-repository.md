@@ -1,5 +1,7 @@
 # Contract: VirtualServerGroupRepository
 
+> **Phase 2(2026-09-09)**: 이 인터페이스와 fixture 구현은 API 연동에서 TanStack Query 훅으로 대체된다(VSG-API-UI-DIFF-015, [api-query-contract.md](./api-query-contract.md)). 아래 내용은 Phase 1 이력이다.
+
 **Feature**: 022-virtual-server-group | 파일: `src/features/virtual-server-group/repository/virtualServerGroupRepository.ts` (interface), `fixtureVirtualServerGroupRepository.ts` (구현)
 
 ## 1. 인터페이스

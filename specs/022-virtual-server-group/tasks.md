@@ -207,3 +207,153 @@ US1 → US2 → US3 → US4 → US5 (사용자 요청 순서 ②~⑩과 동일)
 - `Table`에 `pagination`을 넘기지 않을 때는 반드시 `usePagination={false}`(하단 패널 읽기 전용 표).
 - `Select`의 `isError`는 조회 실패 전용 — 검증 오류는 `variant="err"` + `errMessage`.
 - Task 완료 시 tasks.md의 체크박스를 `[x]`로 갱신한다.
+
+---
+
+# Phase 2 — API 연동 Tasks (2026-09-09)
+
+**Input**: spec.md Phase 2(FR-060~073), plan.md Phase 2, contracts/api-contract.md·api-query-contract.md, api-ui-differences.md(VSG-API-UI-DIFF-001~029), data-model.md §6~11, quickstart.md A1~A8
+
+**보존**: T001~T042와 완료 체크는 Phase 1 이력이다. T039 (h)(Tab 순회·포커스 복귀)는 Phase 2 검증 T072에 포함한다. 기존 API 관련 task는 없다(Phase 1은 API 미연동).
+
+**Tests**: 테스트 러너 없음. lint·build + quickstart A1~A8(실제 백엔드 `101.79.72.52:8080`, 확인된 테스트 그룹만 생성·삭제). **경계 fixture는 `specs/022-virtual-server-group/fixtures/*.json`(문서)로만 두고 fetch 패치/DevTools 오버라이드에 사용. `src/`에 fixture·fallback 금지(FR-060).** API 미지원·미검증 항목은 `[X]`로 표시하지 않는다.
+
+**Organization**: 사용자 순서 1→Phase 10, 2→Phase 11, 3→US1, 4→US2, 5·6→US3, 7→US4·US5, 8→각 US 내 + Phase 16, 9·10→Phase 17. 경로 약어 `FV/` = `src/features/virtual-server-group/`.
+
+---
+
+## Phase 10: Setup — 공통 Client·인증·API 계약 확인 (사용자 순서 1)
+
+- [X] T043 023 공통 Client 재확인: `src/shared/api/index.ts` export(`apiClient.get/post/put/delete`, `ApiError`, `RequestOptions`)와 `src/features/integrated-topology/api/topologyQueries.ts`의 `shouldRetry`·`classify*Error` 선례를 읽고, 토큰·refresh·logout을 feature에서 다루지 않음을 `specs/022-virtual-server-group/research.md` R-7에 확인 표기
+- [X] T044 [P] Swagger 재대조: `curl -s http://101.79.72.52:8080/v3/api-docs`로 태그 `토폴로지 > 가상서버 그룹` 12 endpoint·스키마가 `specs/022-virtual-server-group/contracts/api-contract.md` §0~§4와 일치하는지 확인, 차이는 `api-ui-differences.md` DIFF-030부터 추가
+- [X] T045 [P] 경계 fixture 작성(문서 전용): `specs/022-virtual-server-group/fixtures/groups.json`(memberCount 0·>0·undefined 그룹, 긴 설명, description 없음), `servers.json`(status `ACTIVE`/`SHUTOFF`/`RESIZE`, connections 빈 배열·2건, ip 없음), `candidates.json`(빈 배열·10건), `network-map.json`(같은 (source,target) 간선 3건, 반대 방향 1건, 노드 없는 serverId 참조 간선 1건, endpoint `"abc"` 파싱 실패 1건, 노드 7개), `network-map-empty.json`(nodes·edges 빈 배열), `deploy-zones.json`(configured true/false 혼합)
+
+---
+
+## Phase 11: Foundational — DTO·mapper·query key·훅 (사용자 순서 2)
+
+**Purpose**: 모든 US가 의존하는 데이터 계층. 완료 전 US 착수 금지.
+
+- [X] T046 도메인 타입 개정 `FV/types/virtualServerGroup.ts` — data-model §7: `VirtualServerGroup{id: string, deploymentZone, name, description, enabled, createdBy, createdAt, memberCount: number | undefined}`, `VirtualServerStatus = 'powered-on' | 'powered-off' | 'unknown'` + `VirtualServerStatusInfo{kind, raw}`, `GroupMember{memberId, serverId, deploymentZone, name, host, ip, connections: string[], status}`, `CandidateServer`, `DeployZoneOption`, `NetworkMapNode{serverId, name, ip, status, position}`, `NetworkMapEdge{id, sourceId, targetId, style, endpoints: ConnectionEndpoint[]}`, `ConnectionEndpoint{apiEdgeId?, sourceIp, sourcePort, targetIp, targetPort, raw?}`. `VirtualServer`·`GroupMembership`·`NetworkMapInput`·`GroupInput`의 fixture 전용 필드 제거(`// VSG-API-UI-DIFF-001` 주석: 서버 발급 ID)
+- [X] T047 DTO + fetch/mutate `FV/api/vsgApi.ts` — api-contract §1~§4 `*Response`/`*Request` 인터페이스(전 필드 optional), `BASE = '/api/v1/vm-groups'`, `fetchGroups`, `fetchGroup(id)`, `createGroup(body)`, `updateGroup(id, body)`, `deleteGroup(id)`, `fetchGroupServers(id)`, `addGroupServers(id, {serverIds})`, `removeGroupServer(id, memberId)`, `fetchCandidates(id)`, `fetchNetworkMap(id)`, `saveNetworkMap(id, {edges})`, `fetchDeployZones()`(`/api/v1/topology/deploy-zones`). 경로 `encodeURIComponent`, `signal` 전달. 파일 상단 주석 `// VSG-API-UI-DIFF-024: VM 삭제 API(/api/v1/vms/*)는 이 feature에서 호출하지 않는다`, `// VSG-API-UI-DIFF-012: /histories 미연결(디자인 미확정)`
+- [X] T048 mapper `FV/api/vsgMapper.ts` — `MappingError(field, reason)`; `mapGroup`(id number→string 필수, name·deployZone 필수, memberCount optional number — `// VSG-API-UI-DIFF-003`), `mapGroups`(배열 필수), `mapMembers`(memberId·serverId 필수, ip·host·connections 기본 `''`/`[]` — `// VSG-API-UI-DIFF-005`), `mapCandidates`(`// VSG-API-UI-DIFF-006`), `toVmStatus(raw)`(`ACTIVE→powered-on`, `SHUTOFF→powered-off`, 그 외 unknown+raw — `// VSG-API-UI-DIFF-016`), `mapDeployZones`(name 필수, configured boolean 필수 — `// VSG-API-UI-DIFF-004`), `mapNetworkMap`: 노드 serverId 필수 + `autoLayoutNodes`(serverId 정렬 — `// VSG-API-UI-DIFF-008`), 노드 없는 serverId 참조 간선 제외(`// VSG-API-UI-DIFF-010`), `groupApiEdges`((source,target) 그룹핑, `parseEndpoint` 마지막 `:` 분리·실패 시 `raw` 보존 — `// VSG-API-UI-DIFF-011`), 간선 style = `DEFAULT_EDGE_STYLE`(`// VSG-API-UI-DIFF-009`), IP 옵션 단일(`// VSG-API-UI-DIFF-017`); `toGroupRequest(draft)`(4필드 전체), `toEdgeRequests(edges)`(행마다 EdgeRequest, raw 행은 원문 전송 — `// VSG-API-UI-DIFF-029`)
+- [X] T049 query keys·오류 `FV/api/vsgQueries.ts` — api-query-contract §1 `vsgKeys`, `GROUP_ID_PATTERN = /^\d+$/`, `shouldRetry`(401/403/404·MappingError 무재시도, 그 외 1회), `classifyVsgError → 'forbidden'|'not-found'|'network'|'contract'|'server'|'unknown'`, `vsgErrorMessage(error, fallback?)`(server는 `ApiError.message` 우선, contract는 필드명 포함). 주석 `// VSG-API-UI-DIFF-002`(목록 key에 검색·정렬·페이지 미포함 — 서버 파라미터 없음), `// VSG-API-UI-DIFF-014`, `// VSG-API-UI-DIFF-026`(version/ETag 없음 → 충돌 감지 미지원)
+- [X] T050 [P] 조회 훅 `FV/hooks/useVsgQueries.ts` — api-query-contract §2의 6개 훅. 공통 옵션 `retry: shouldRetry`, `refetchOnWindowFocus: false`, `refetchOnReconnect: false`, `refetchInterval` 없음. `useGroupQuery/useGroupMembersQuery/useNetworkMapQuery`는 `enabled: GROUP_ID_PATTERN.test(groupId)`, `useCandidatesQuery(groupId, open)`·`useDeployZonesQuery(open)`은 열릴 때만
+- [X] T051 [P] 변경 훅 `FV/hooks/useVsgMutations.ts` — api-query-contract §3 매트릭스: `useCreateGroup`(invalidate list, setQueryData group), `useUpdateGroup`(setQueryData group + invalidate list), `useDeleteGroup`(invalidate list, removeQueries group·servers·networkMap·candidates), `useAddMembers`(invalidate servers·networkMap·candidates·list), `useRemoveMembers`(memberId 순차 DELETE, 첫 실패 중단, 반환 `{done, failed:{memberId, message}}`, 종료 시 invalidate — `// VSG-API-UI-DIFF-025`), `useSaveNetworkMap`(응답으로 setQueryData networkMap, invalidate servers·list — `// VSG-API-UI-DIFF-013`). 주석 `// VSG-API-UI-DIFF-007`·`// VSG-API-UI-DIFF-010`·`// VSG-API-UI-DIFF-021`·`// VSG-API-UI-DIFF-023`·`// VSG-API-UI-DIFF-024`
+- [X] T052 셀렉터·표현 개정 `FV/model/virtualServerGroupSelectors.ts`(스냅샷 입력 → query 데이터 입력: `selectGroupEdges`·`countEdgesTouching`은 `NetworkMapEdge[]` 입력, `selectCandidates`·`selectConnectionText`·`selectDeploymentZones`·`selectMembers`·`selectNodes` 제거 또는 단순화), `FV/model/virtualServerGroupPresentation.ts`(`statusLabel/statusBadgeColor`에 `unknown` → '알 수 없음 · {raw}'/neutral — `// VSG-API-UI-DIFF-016`), `FV/model/networkMapGeometry.ts`(`autoLayoutNodes(serverIds)` 결정적 배치 `x = 80 + 160*(index%6)`, `y` 행 단위 — `// VSG-API-UI-DIFF-008`)
+
+**Checkpoint**: `npx tsc -p tsconfig.app.json --noEmit` 통과(페이지가 아직 repository를 참조하므로 T053 전까지 repository 파일은 유지).
+
+---
+
+## Phase 12: US1 그룹 목록 조회 — API (Priority: P1) 🎯 MVP (사용자 순서 3)
+
+**Goal**: 목록·하단 패널이 실제 API로 표시되고 로딩·빈·권한·서버 오류를 구분한다.
+
+**Independent Test**: quickstart A1(요청 1건, 검색·정렬·페이지 요청 0건, 새로고침 1건, 하단 패널 servers 1건, 행위 이력 탭 요청 0건).
+
+- [X] T053 [US1] 목록 페이지 전환 `src/pages/VirtualServerGroupPage.tsx` — repository 주입·`useSyncExternalStore` 제거 → `useGroupsQuery()`; `groups = data ?? []`; 상태 분기(pending → Table `isLoading`, error → Table `isError` + `errorMessage=vsgErrorMessage`, forbidden 문구, 빈 배열 → 기존 empty 문구); 검색·정렬·페이지는 기존 클라이언트 로직 유지(`// VSG-API-UI-DIFF-002`); 새로고침 = `refetch()` + 화면 상태 초기화(`// VSG-API-UI-DIFF-021`); 선택 행 소멸 시 선택 해제 effect 유지. 주석 `// VSG-API-UI-DIFF-015`
+- [X] T054 [US1] 하단 패널 `FV/components/VirtualServerGroupBottomPanel.tsx` — props를 `group: VirtualServerGroup`, `members` 대신 내부에서 `useGroupMembersQuery(group.id)`(가상서버 탭 활성 시에만 `enabled`) 호출하거나 페이지에서 query 결과를 props로 전달(선택: props 전달 — 컴포넌트는 훅 미호출 유지, Phase 1 규약). 가상서버 탭 Table `isLoading/isError/errorMessage`, 6컬럼(`// VSG-API-UI-DIFF-005`), 행위 이력 탭 empty 유지(`// VSG-API-UI-DIFF-012`)
+- [X] T055 [US1] 목록 표·툴바 `FV/components/VirtualServerGroupTable.tsx`(props에 `isLoading`·`isError`·`errorMessage` 추가, 생성일시 포맷터 적용), `FV/components/VirtualServerGroupToolbar.tsx`(새로고침 `isLoading={isFetching}`, 동작 드롭다운 비활성 유지 `// VSG-API-UI-DIFF-027`)
+
+**Checkpoint**: A1 통과.
+
+---
+
+## Phase 13: US2 그룹 생성·편집·삭제 — API (Priority: P1) (사용자 순서 4)
+
+**Goal**: 생성·편집·삭제가 실제 API로 동작하고 pending 중 중복 제출 방지, 성공 후에만 닫힘, 실패 시 입력 유지.
+
+**Independent Test**: quickstart A2(deploy-zones 1건, POST/PUT/DELETE 각 1건, PUT body 4필드, `/vms/*` 0건, 404 오버라이드 시 모달 유지).
+
+- [X] T056 [US2] 폼 모달 `FV/components/VirtualServerGroupFormModal.tsx` — 배포영역 옵션 = `useDeployZonesQuery(isOpen)`(페이지에서 props로 전달) `{value: name, label: configured ? name : name + ' (미설정)'}`(`// VSG-API-UI-DIFF-004`), 조회 실패 시 Select `isError`; 편집 시 `memberCount > 0 || memberCount === undefined`이면 배포영역 비활성 + 사유(`// VSG-API-UI-DIFF-020`·`// VSG-API-UI-DIFF-028`); props `isSubmitting`(저장 버튼 `isButtonLoading`, `buttonDisabled`, 닫기 차단), `submitError: string | null` 표시; 편집 draft는 현재 그룹 4필드 전체로 초기화(전체 교체 유실 방지)
+- [X] T057 [US2] 삭제 다이얼로그 `FV/components/VirtualServerGroupDeleteDialog.tsx` — `isPending`·`errorMessage` props, 문구 "가상서버는 삭제되지 않습니다" 유지(`// VSG-API-UI-DIFF-024`)
+- [X] T058 [US2] 페이지 연결 `src/pages/VirtualServerGroupPage.tsx` — `useCreateGroup/useUpdateGroup/useDeleteGroup`; `onSuccess`에서만 모달 닫기·선택 갱신; 실패 시 `submitError = vsgErrorMessage(error)`; `toGroupRequest(draft)` 4필드 전송
+
+**Checkpoint**: A2 통과(테스트 그룹 생성→편집→삭제, 확인된 테스트 대상만).
+
+---
+
+## Phase 14: US3 그룹 상세·가상서버 구성 — API (Priority: P1) (사용자 순서 5·6)
+
+**Goal**: 상세 URL 직접 접근, 소속 표, 후보 조회, 추가(bulk 1건), 해제(순차·부분 실패 표시).
+
+**Independent Test**: quickstart A3·A4.
+
+- [X] T059 [US3] 상세 페이지 `src/pages/VirtualServerGroupDetailPage.tsx` — `useGroupQuery(groupId)`·`useGroupMembersQuery(groupId)`·`useNetworkMapQuery(groupId)`(간선 개수용); `GROUP_ID_PATTERN` 불일치·404 → 기존 "그룹을 찾을 수 없습니다" 화면(`// VSG-API-UI-DIFF-022`), 403 → 권한 문구, 그 외 오류 + 다시 시도, pending → Loading; 편집·삭제 mutation 연결(삭제 성공 시 목록으로 이동); 액션 드롭다운 비활성 유지(`// VSG-API-UI-DIFF-027`)
+- [X] T060 [P] [US3] 소속 표 `FV/components/GroupMemberTable.tsx` — 컬럼 체크박스·Host·가상서버명·IP·연결(IP:PORT)·상태 6개(생성 일시 제거 `// VSG-API-UI-DIFF-005`), 연결 = `connections.join(', ')` 빈 배열 `-`, 상태 Badge unknown 처리, `isLoading/isError/errorMessage`, `getRowId = memberId`
+- [X] T061 [P] [US3] 선택 모달 `FV/components/VirtualServerPickerModal.tsx` — 후보는 props(`candidates`, `isLoading`, `isError`, `errorMessage`)로 받고 클라이언트 배포영역·소속 재필터 제거(`// VSG-API-UI-DIFF-006`); 검색·"선택한 항목만 보기" 유지; `isSubmitting`·`submitError` props; `getRowId = serverId`
+- [X] T062 [P] [US3] 해제 다이얼로그 `FV/components/MemberDetachDialog.tsx` — 간선 개수 props(`networkMap` 캐시 기준, 캐시 없으면 개수 미표시 `// VSG-API-UI-DIFF-010`), 진행 상태(`n/m 처리 중`), 결과 `{done, failed}` 표시(`// VSG-API-UI-DIFF-025`), 실패가 있으면 닫기만 제공하고 "완료"로 표시하지 않음; 성공 0건이면 "해제되지 않았습니다" + 첫 실패 항목명·서버 message를 표시하고 닫기만 제공(재시도 버튼 없음 — 순차 정책)
+- [X] T063 [US3] 페이지 연결 `src/pages/VirtualServerGroupDetailPage.tsx` — `useCandidatesQuery(groupId, pickerOpen)`, `useAddMembers`(성공 시 모달 닫기), `useRemoveMembers`(memberId 목록 순차, 결과를 다이얼로그에 전달), `countEdgesTouching(networkMap.edges, serverIds)`로 개수 계산
+
+**Checkpoint**: A3·A4 통과(부분 실패는 DevTools 오버라이드로 유도).
+
+---
+
+## Phase 15: US4·US5 네트워크 맵 조회·편집·연결 정보 — API (Priority: P2) (사용자 순서 7)
+
+**Goal**: 맵이 서버 데이터로 표시되고 draft·저장·취소·이탈 가드가 API 위에서 동작. 스타일은 비활성, 좌표는 자동 배치.
+
+**Independent Test**: quickstart A5·A6.
+
+- [X] T064 [US4] 맵 페이지 `src/pages/VirtualServerNetworkMapPage.tsx` — `useGroupQuery`·`useNetworkMapQuery`; `saved = useMemo(() => data ?? EMPTY_MAP, [data])`; `useNetworkMapDraft(saved)`; 404/403/오류/로딩 분기(`// VSG-API-UI-DIFF-022`); `nextEdgeId` import 제거 → 새 간선 id `${sourceId}->${targetId}`(`// VSG-API-UI-DIFF-019`); `useSaveNetworkMap` → 저장 버튼 `isLoading`, 성공 시 `markSaved`, 실패 시 draft 유지 + 오류 문구(`// VSG-API-UI-DIFF-013`); 취소 = `reset()`; `useBlocker(dirty)` 유지; 페이지 루트 또는 draft 소유 컴포넌트에 `key={groupId}`를 부여해 그룹 전환 시 draft·dirty가 항상 새 그룹의 `saved`로 초기화되게 한다(dirty 무시 규칙과의 충돌 방지); 주석 `// VSG-API-UI-DIFF-015`
+- [X] T065 [P] [US4] draft 훅 `FV/hooks/useNetworkMapDraft.ts` — 입력 타입을 `{nodes: NetworkMapNode[]; edges: NetworkMapEdge[]}`(query 데이터)로, dirty일 때 `saved` 변경 무시 규칙에 주석 `// VSG-API-UI-DIFF-013: refetch가 미저장 draft를 덮어쓰지 않음`; `upsertEdge`가 `endpoints[].raw` 보존
+- [X] T066 [P] [US4] 캔버스·툴바 `FV/components/NetworkMapCanvas.tsx`(노드 `serverId`·`ip` 기반 라벨, 스타일은 `DEFAULT_EDGE_STYLE`), `FV/components/NetworkMapToolbar.tsx`(저장 버튼 `isLoading`·`disabled={!dirty || isSaving}`, 오류 문구 슬롯), `FV/components/NetworkMapContextMenu.tsx`(노드 수정 비활성 유지 `// VSG-API-UI-DIFF-018`)
+- [X] T067 [US5] 연결 정보 모달 `FV/components/EdgeInfoModal.tsx` — 색상·두께·선 종류·형태·화살표 5필드 `disabled` + 상단 안내 "선 스타일은 서버가 지원하지 않아 저장되지 않습니다"(`// VSG-API-UI-DIFF-009`); IP Select 옵션 = 해당 노드 `ip` 1개, 빈 값이면 행 저장 불가 안내(`// VSG-API-UI-DIFF-017`); `raw` 행은 읽기 전용 + "형식 확인 필요" 표시(`// VSG-API-UI-DIFF-011`); 저장은 draft `upsertEdge`만(요청 0건)
+- [X] T068 [US5] 폼 모델 `FV/model/edgeForm.ts` — `validateEdgeDraft`에서 스타일 검증 분리(`styleEditable=false`면 미적용), `raw` 행 검증 제외, `serializeEndpoint(ip, port)`/`parseEndpoint(text)` 헬퍼(mapper와 공유 — `// VSG-API-UI-DIFF-011`), `edgeFromDraft`가 style을 `DEFAULT_EDGE_STYLE`로 고정
+
+**Checkpoint**: A5·A6 통과(저장은 확인된 테스트 그룹에서만).
+
+---
+
+## Phase 16: 오류·pending·draft 보호·cache 갱신 정리 (사용자 순서 8)
+
+- [X] T069 fixture repository 제거 — `FV/repository/virtualServerGroupRepository.ts`·`fixtureVirtualServerGroupRepository.ts` 삭제, 잔여 import 0건(`grep -rn "repository\|fixture" src/features/virtual-server-group src/pages/VirtualServerGroup* src/pages/VirtualServerNetworkMapPage.tsx` = 없음), `contracts/virtual-server-group-repository.md`는 이력으로 유지
+- [X] T070 cache·draft 혼선 점검 — 그룹 A 맵 dirty 상태에서 B 맵으로 이탈(나가기) 후 복귀 시 A draft가 남지 않고 `saved`로 초기화됨(T064의 `key={groupId}`가 적용되어 있는지 확인), B 저장이 A 캐시(`networkMap(A)`)를 건드리지 않음을 `src/pages/VirtualServerNetworkMapPage.tsx`에서 확인
+- [X] T071 [P] 오류 문구 일관성 — 모달·다이얼로그·페이지의 오류 표시가 모두 `vsgErrorMessage`를 쓰고 빈 catch·console.error 대체가 없음을 `grep -rn "catch" src/features/virtual-server-group src/pages/VirtualServerGroup*`으로 확인
+
+---
+
+## Phase 17: 차이 주석·대응표 연결 및 검증 (사용자 순서 9·10)
+
+- [X] T072 차이 주석 전수 대조 — `grep -rn "VSG-API-UI-DIFF" src/features/virtual-server-group src/pages/VirtualServerGroup*.tsx src/pages/VirtualServerNetworkMapPage.tsx` 결과를 `specs/022-virtual-server-group/contracts/api-query-contract.md` §6 및 `api-ui-differences.md` "관련 코드 위치" 열과 1:1 대조, 누락 주석 추가·위치 열 실제 경로로 갱신. 주석 형식 `// VSG-API-UI-DIFF-0NN: <요구> ↔ <계약> → <처리·제한>`(TODO·인증정보 없음)
+- [X] T073 [P] `api-ui-differences.md` 최종화 — 구현 중 발견 차이를 DIFF-030 이후로 추가, 미확정 5건(후보 포함 범위·endpoint 서버 형식·해제 cascade·400/409 형태·행위 이력 디자인) 백엔드 질의 문구 정리
+- [ ] T074 검증 실행 — `npm run lint`, `npm run build` 0 오류; quickstart A1~A8 수행 결과를 `specs/022-virtual-server-group/quickstart.md` "실행 기록(2026-MM-DD)"에 기록. 특히: 목록·상세·맵 일관성(추가 후 세 화면 동일), 다른 그룹 간 cache·draft 혼선 없음(T070), 소속 해제 후 끊어진 간선 참조 없음(mapper 제외 + refetch), 취소 시 변경 요청 0건, 저장 실패 시 draft 유지, PUT 전체 교체에서 4필드 유실 없음, 부분 해제 실패를 전체 성공으로 표시하지 않음, `src/`에 fixture import 0건. **실서버 변경은 확인된 테스트 그룹(이름 접두 `test-` 등 사용자 확인)에서만 수행**하고 미검증 항목은 `[ ]` 유지
+- [ ] T075 [P] 접근성 재검증(T039 (h) 이월) — Tab으로 툴바·표·탭·모달 필드 순회, 모달 Esc 닫힘 후 트리거 포커스 복귀, 비활성 스타일 필드가 스크린리더에 disabled로 노출되는지 확인. 미검증이면 `[ ]` 유지
+
+---
+
+## Dependencies & Execution Order (Phase 2)
+
+- Phase 10(T043~T045): 즉시, T044·T045 병렬.
+- Phase 11(T046~T052): T046 → T047 → T048 → T049 → (T050 ∥ T051) → T052.
+- Phase 12 US1(T053~T055): Phase 11 후. T054·T055 병렬 후 T053 연결.
+- Phase 13 US2(T056~T058): US1 후(같은 페이지 파일). T056·T057 병렬 → T058.
+- Phase 14 US3(T059~T063): Phase 11 후, US1·US2와 독립(다른 페이지). T060·T061·T062 병렬 → T059 → T063.
+- Phase 15 US4·US5(T064~T068): Phase 11 후. T065·T066·T068 병렬 → T067 → T064.
+- Phase 16(T069~T071): 모든 US 후(T069는 마지막 repository 참조 제거 시점). T071 병렬.
+- Phase 17(T072~T075): Phase 16 후. T073·T075 병렬 → T072 → T074.
+
+### Parallel Opportunities
+
+- Phase 11: T050/T051. US3: T060/T061/T062. US4·5: T065/T066/T068. US2와 US3, US3와 US4·5는 서로 다른 페이지·컴포넌트라 팀 단위 병렬 가능(공유 파일 `vsgQueries.ts`·`vsgMutations.ts`는 Phase 11에서 완결).
+
+## Parallel Example: US3
+
+```
+T060 GroupMemberTable ∥ T061 VirtualServerPickerModal ∥ T062 MemberDetachDialog
+→ T059 DetailPage query·상태 분기 → T063 mutation 연결(add·remove 순차)
+```
+
+## Implementation Strategy (Phase 2)
+
+- **MVP**: Phase 10~12(T043~T055) — 목록이 실제 API로 표시되고 오류 상태가 구분된다.
+- **Incremental**: US2 → US3 → US4·US5 순으로 각 quickstart A 시나리오 통과 후 진행. repository 삭제(T069)는 마지막 페이지 전환 직후.
+- 실서버 변경(생성·편집·삭제·추가·해제·맵 저장)은 확인된 테스트 그룹에서만 수행하고, 검증하지 못한 항목은 완료 처리하지 않는다.
+
+## Notes (Phase 2)
+
+- 컴포넌트는 훅을 직접 호출하지 않고 페이지가 query·mutation 결과를 props로 내린다(Phase 1 규약 유지). 예외: 없음.
+- `Select` `isError`는 조회 실패 전용, 검증 오류는 `variant="err"` + `errMessage`(Phase 1 규약).
+- innogrid-ui Table은 높이 확정 컨테이너가 필요하다(024 실측: 없으면 헤더만 렌더).
+- 스타일 5필드 비활성은 `disabled`/`isDisabled` prop만 사용하고 className으로 재구현하지 않는다.

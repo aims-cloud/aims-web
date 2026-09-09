@@ -191,3 +191,64 @@ open(edge | newEdgeSeed) → EdgeFormDraft (문자열 필드)
 체크 n개 → 삭제 클릭 → AlertDialog("가상서버 n대 소속 해제, 연결 k개 삭제") → 확인
 → repository.removeMembers(groupId, ids) : memberships·nodePositions·edges 저장본 즉시 갱신 (맵 draft 미경유)
 ```
+
+---
+
+# Phase 2 — API 연동 데이터 모델 (2026-09-09)
+
+Phase 1 §1~§5는 이력으로 보존한다. 아래는 API 연동 시 개정되는 부분만 기술한다. DTO는 [contracts/api-contract.md](./contracts/api-contract.md) §1~§4.
+
+## 6. 계층
+
+```
+DTO (api/vsgApi.ts, 전 필드 optional) --mapper(api/vsgMapper.ts, MappingError)--> 도메인 (types/virtualServerGroup.ts) --> UI/셀렉터/draft
+```
+DTO를 컴포넌트가 직접 참조하지 않는다. mapper는 필수 구조(식별자·배열)만 검증하고 선택 필드는 `undefined` 또는 `''`로 통과시킨다. `0`·`false`·빈 배열은 값이다.
+
+## 7. 개정 엔티티
+
+| 엔티티 | Phase 1 | Phase 2 | DIFF |
+|---|---|---|---|
+| `VirtualServerGroup.id` | `vsg-###` | `string`(서버 int64를 문자열로) | 001 |
+| `VirtualServerGroup.deploymentZone` | fixture 문자열 | `deployZone` 매핑, 옵션은 deploy-zones `name` | 003·004 |
+| `VirtualServerGroup.createdAt` | `YYYY-MM-DD HH:mm:ss` 저장 | date-time → 동일 포맷 표시(D-10) | 003 |
+| `VirtualServerGroup.memberCount` | 소속 배열 길이 파생 | 서버 `memberCount`(number 또는 undefined) — FR-025 게이트. undefined면 배포영역 Select 비활성 | 020 |
+| `VirtualServer` | 전역 컬렉션 | **제거** → `GroupMember`·`CandidateServer`로 대체 | 005·006 |
+| `GroupMember` (신규) | — | `{ memberId: string; serverId: string; deploymentZone: string; name: string; host: string; ip: string; connections: string[]; status: VirtualServerStatus }` | 005 |
+| `CandidateServer` (신규) | — | `{ serverId; deploymentZone; name; ip; status }` | 006 |
+| `VirtualServerStatus` | `'powered-on' / 'powered-off'` | `+ 'unknown'`(원문 `raw` 병기) — `ACTIVE→powered-on`, `SHUTOFF→powered-off`, 그 외 unknown | 016 |
+| `GroupMembership` | 저장 컬렉션 | **제거**(서버 `servers` 응답이 소속 그 자체) | 015 |
+| `NetworkMapNode` | `{groupId, virtualServerId, position}` 저장 | `{ serverId; name; ip; status; position }` — position은 `autoLayoutNodes`가 매 조회 시 계산(비저장) | 008 |
+| `NetworkMapEdge` | `{id, groupId, sourceId, targetId, style, endpoints[]}` 저장 | `{ id: source + '->' + target; sourceId; targetId; style: EdgeStyle(항상 DEFAULT, 비저장); endpoints: ConnectionEndpoint[] }` | 009·011·019 |
+| `ConnectionEndpointPair` | `{sourceIp, sourcePort, targetIp, targetPort}` | `ConnectionEndpoint = { apiEdgeId?: string; sourceIp; sourcePort; targetIp; targetPort; raw?: { source: string; target: string } }` — `raw`는 파싱 실패 시 원문(읽기 전용, 저장 시 그대로 전송) | 011 |
+| `EdgeStyle` | 저장·편집 | 표시 전용 상수 `DEFAULT_EDGE_STYLE`. 모달 필드 비활성 | 009 |
+| `GroupActionHistory` | 미정의 | 미정의 유지(API `HistoryRow` 존재하나 미연결) | 012 |
+| `DeployZoneOption` (신규) | — | `{ name; provider; configured }` | 004 |
+
+## 8. 직렬화 규칙 (endpoint)
+
+- 저장: `sourceEndpoint = sourceIp + ':' + sourcePort`, `targetEndpoint = targetIp + ':' + targetPort`. 행이 `raw`를 가지면 `raw.source`/`raw.target`을 그대로 전송(유실 방지).
+- 읽기: 마지막 `:` 기준으로 분리, 포트가 1~65535 정수이고 IP가 비어 있지 않으면 성공. 실패 시 `raw` 보존, 모달에서 해당 행은 읽기 전용 + "형식 확인 필요" 표시.
+- 그룹핑 키: `sourceServerId + '->' + targetServerId`. 같은 키의 API 간선을 하나의 UI 간선으로 모으고 API `id`를 행의 `apiEdgeId`로 보존한다.
+
+## 9. 검증 규칙 개정
+
+- 그룹 폼: Phase 1 유지(배포영역·그룹명 필수, trim). 배포영역 변경 가능 조건 = `memberCount === 0`.
+- 연결 정보 모달: 스타일 5필드 검증 **비활성**(필드 비활성). 연결 행 검증(IP ∈ 노드 ip 1개, 포트 1~65535, 4-tuple 중복 금지, ≥1행) 유지. `raw` 행은 검증 대상에서 제외하고 저장 시 원문 전송.
+- 간선 생성: 자기 연결 차단, 같은 (source,target) 존재 시 기존 간선 모달 열기, 반대 방향 허용 — UI 간선(그룹핑 결과) 기준.
+
+## 10. 상태 배치 (Phase 2)
+
+| 상태 | 도구 |
+|---|---|
+| 그룹 목록·상세·소속·후보·맵·배포영역 | TanStack Query 캐시(api-query-contract §1) |
+| 목록 검색어·정렬·페이지·선택 행·하단 탭 | 페이지 로컬 useState + Table 훅(변경 없음) |
+| 그룹 폼·선택 모달·연결 정보 모달 draft | 모달 로컬(변경 없음) |
+| 맵 draft(edges, dirty) | `useNetworkMapDraft(saved from query)` — dirty면 refetch 무시 |
+| mutation 진행·오류 | 각 mutation 훅 `isPending`/`error` → 모달·다이얼로그 표시 |
+
+## 11. 상태 전이 개정
+
+- 그룹 생성/편집: 저장 클릭 → pending(버튼 로딩, 닫기 차단) → 성공: invalidate·닫기 / 실패: draft 유지 + message.
+- 소속 해제(복수): 확인 → memberId 순차 DELETE → 각 성공 반영 → 첫 실패에서 중단, 다이얼로그에 완료/실패 목록 → 닫으면 invalidate 결과 표시.
+- 맵 저장: 저장 클릭 → PUT → 성공: 응답으로 캐시 갱신 → `markSaved` / 실패: draft·dirty 유지 + message. 취소: `reset()`. 이탈: dirty면 확인 다이얼로그(기존).

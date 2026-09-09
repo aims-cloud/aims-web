@@ -1,0 +1,5 @@
+{"success":true,"data":[
+ {"serverId":"44444444-4444-4444-8444-444444444444","deployZone":"rnd openstack","vmName":"cand-01","ip":"10.0.0.21","status":"ACTIVE"},
+ {"serverId":"55555555-5555-4555-8555-555555555555","deployZone":"rnd openstack","vmName":"cand-02","ip":"10.0.0.22","status":"SHUTOFF"},
+ {"serverId":"66666666-6666-4666-8666-666666666666","deployZone":"rnd openstack","vmName":"cand-03-unknown","ip":"","status":"BUILD"}
+]}

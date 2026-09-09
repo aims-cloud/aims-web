@@ -99,3 +99,36 @@
 
 - 테스트 러너 없음 → `npm run lint`, `npm run build`(tsc -b) + [quickstart.md](./quickstart.md) 수동 시나리오.
 - Tailwind 4 신규 파일 미스캔 시 dev 서버 재시작(memory).
+
+## R-7. API 연동 조사 (Phase 2, 2026-09-09)
+
+조사 근거: Swagger `/v3/api-docs`(태그 `토폴로지 > 가상서버 그룹` 12 endpoint + `토폴로지 > 통합 토폴로지`의 deploy-zones), Figma 391-78169(Phase 1 노드 7개와 동일 확인), 023 `src/shared/api`·`src/features/auth`, 010·011·024의 api/mapper/queries 패턴. 상세 계약은 [contracts/api-contract.md](./contracts/api-contract.md), 차이 판단은 [api-ui-differences.md](../022-virtual-server-group/api-ui-differences.md). 조사 중 변경 요청(POST/PUT/DELETE)은 실행하지 않았다.
+
+**Decision**:
+- 데이터 접근을 repository/`useSyncExternalStore`(D-2·D-3)에서 **TanStack Query**로 전환한다. 동기 인터페이스는 HTTP로 구현 불가하고 프로젝트 규칙(서버 상태 = Query)과도 충돌한다. `api/vsgApi.ts`(DTO·fetch), `api/vsgMapper.ts`(MappingError·map*), `api/vsgQueries.ts`(`vsgKeys`·`shouldRetry`·`classifyVsgError`)를 024와 같은 구조로 둔다. 페이지의 주입 1줄과 `nextEdgeId` import는 제거한다. fixture repository는 삭제(운영 fallback 금지).
+- 목록·후보·소속은 비페이징 배열 → 클라이언트 검색·정렬·페이지네이션 유지(D-9 predicate 재사용).
+- 맵: API는 노드 좌표·간선 스타일을 저장하지 않고 간선당 endpoint 1쌍만 저장한다. 좌표는 기존 결정적 자동 배치, 스타일은 모달 비활성 + 기본 스타일, IP/PORT 행은 (source,target) 그룹핑으로 흡수한다. Phase 1 정책(자기 연결 차단·같은 방향 중복 차단·반대 방향 허용·행 다중·저장/취소 범위·해제 시 간선 제거)은 UI 계층에서 그대로 성립한다.
+- 023 재사용: `apiClient.get/post/put/delete`, `ApiError`. 토큰·refresh·403 처리는 client 소관. 토큰·계정은 소스·명세·로그 어디에도 남기지 않는다.
+
+**미확정(백엔드·디자인)**: 후보 목록의 타 그룹 소속 포함 여부, endpoint 문자열 형식, 해제 시 서버 간선 cascade, 행위 이력 탭 디자인, 400/409 오류 형태. 확인 전 UI는 안내·읽기 전용·방어적 필터.
+
+**Alternatives**: repository 인터페이스를 `Promise` 기반으로 바꿔 HTTP 구현체 주입 → Query 캐시·무효화·로딩 상태를 재구현해야 하고 프로젝트 규칙과 다른 두 번째 패턴이 생겨 기각. 스타일 필드를 숨기기 → Figma 레이아웃 훼손, 010 DIFF-004의 "비활성 + 이유" 선례를 따름.
+
+### R-5 보정 (Phase 2)
+
+| 경계 | Phase 1 소유자 | Phase 2 소유자 |
+|---|---|---|
+| 그룹·소속·맵 저장 데이터 | repository(fixture) | 서버(Query 캐시: `vm-groups/list·group·servers·candidates·network-map·deploy-zones`) |
+| 노드 좌표 | fixture `nodePositions` | 클라이언트 자동 배치(비저장) |
+| 간선 스타일 | fixture `EdgeStyle` | 없음(기본 스타일 렌더, API 미지원) |
+| 맵 draft·모달 draft·목록 UI 상태 | 로컬 | 로컬(변경 없음) |
+
+## R-8. Phase 2 설계 결정 보강 (2026-09-09, /speckit-plan)
+
+- **Decision**: 목록 key에 검색·정렬·페이지 조건을 넣지 않는다. `listGroups`가 파라미터 없는 전체 배열이므로 클라이언트가 전체 목록을 대상으로 검색·정렬·페이지네이션한다(서버 페이지네이션 중복 없음, 검색은 전체 대상). **Rationale**: api-contract §1. **Alternative**: key에 조건 포함 → 조건마다 동일 응답 재요청, 기각.
+- **Decision**: URL 직접 접근은 `group(id)` query + `GROUP_ID_PATTERN` 가드. 404/403/네트워크/서버/계약 오류를 `classifyVsgError`로 분류하고 Phase 1 "그룹을 찾을 수 없습니다" 화면을 404에 재사용. **Rationale**: 010 `ID_PATTERN`·`classifyDetailError` 선례.
+- **Decision**: 편집 PUT은 `GroupRequest` 4필드를 항상 모두 전송한다. UI가 편집하지 않는 서버 필드는 스키마상 없음(`createdBy`·`createdAt`·카운트는 응답 전용). **Rationale**: 전체 교체 계약에서 부분 전송 유실 방지.
+- **Decision**: 맵 저장 데이터(query)와 draft(`useNetworkMapDraft`)를 분리 유지하고 dirty일 때 refetch 반영을 막는 기존 규칙을 그대로 둔다. 저장은 단일 PUT이라 부분 성공이 없고, 서버 원자성은 가정하지 않으며 응답을 최종 상태로 캐시에 반영한다. **Alternative**: 저장 후 강제 refetch → 응답이 최종 상태이므로 불필요, 기각.
+- **Decision**: 복수 해제는 순차 DELETE, 첫 실패 중단, 성공분 반영·실패 목록 표시. **Alternative**: 병렬 요청 → 서버 부하·실패 순서 불명, 기각. VM 삭제 API로 대체 금지(DIFF-024).
+- **Decision**: fixture repository 삭제. 경계 검증은 `specs/…/fixtures/*.json` + fetch 패치(024 선례). 운영 코드에 fallback 없음.
+- **Decision**: 차이 주석은 api-query-contract §6 매트릭스 위치에 `// VSG-API-UI-DIFF-0NN: <요구> ↔ <계약> → <처리·제한>` 형식. TODO·인증정보 금지.

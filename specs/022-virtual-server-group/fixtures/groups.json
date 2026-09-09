@@ -1,0 +1,6 @@
+{"success":true,"data":[
+ {"id":9001,"deployZone":"rnd openstack","name":"fx-empty","description":"","enabled":true,"createdBy":"admin","createdAt":"2026-09-01T09:00:00","memberCount":0,"connectionCount":0},
+ {"id":9002,"deployZone":"rnd openstack","name":"fx-members","description":"소속 2대 — 배포영역 변경 잠금","enabled":false,"createdBy":"admin","createdAt":"2026-09-02T10:30:00","memberCount":2,"connectionCount":3},
+ {"id":9003,"deployZone":"lab openstack","name":"fx-no-count","description":"memberCount 부재 → 잠금(추측 금지)","enabled":true,"createdBy":"","createdAt":"2026-09-03T11:00:00"},
+ {"id":9004,"deployZone":"rnd openstack","name":"fx-long-description-group-name-that-is-quite-long-for-truncation-check","description":"아주 긴 설명 텍스트 아주 긴 설명 텍스트 아주 긴 설명 텍스트 아주 긴 설명 텍스트","enabled":true,"createdBy":"operator","createdAt":"2026-09-04T12:00:00","memberCount":1,"connectionCount":0}
+]}
