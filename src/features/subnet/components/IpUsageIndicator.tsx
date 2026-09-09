@@ -2,8 +2,8 @@ import { Progress } from '@innogrid/ui'
 import { ipUsagePercent } from '../model/ipUsage'
 
 interface IpUsageIndicatorProps {
-  used: number
-  total: number
+  used: number | null
+  total: number | null
   /** 서버 제공 이용률(소수). 있으면 버림해 사용, 없으면 used/total 계산 */
   usagePercent?: number
   /** 세트 폭(px). 기본 200(Figma 테이블_좌우 세트) — 좁은 테이블 컬럼에서는 줄인다. */
@@ -16,6 +16,14 @@ interface IpUsageIndicatorProps {
  * Progress는 막대만 제공하므로 라벨 행은 직접 구성한다(005 R-7).
  */
 export default function IpUsageIndicator({ used, total, usagePercent, width = 200 }: IpUsageIndicatorProps) {
+  // SUBNET-API-UI-DIFF-019: 서버 미제공(null)은 0으로 위장하지 않고 "-"만 표시(막대 없음)
+  if (used === null || total === null) {
+    return (
+      <div className="flex flex-col gap-1.5" style={{ width }}>
+        <span className="text-[13px] font-medium text-gray-300">-</span>
+      </div>
+    )
+  }
   // NETWORK-ZONE-API-UI-DIFF-006: Figma 14/254=5%(버림) ↔ 서버 usagePercent 27.56 → floor·0~100 보정. 서버 값 없으면 used/total(total≤0 → 0).
   //   큰 주소 개수: 안전 정수 범위를 넘으면 라벨은 원문 그대로(Number 문자열화)이며 CIDR로 재계산하지 않는다.
   const percent =
@@ -28,7 +36,7 @@ export default function IpUsageIndicator({ used, total, usagePercent, width = 20
     <div className="flex flex-col gap-1.5" style={{ width }}>
       <div className="flex items-center justify-between">
         <span className="text-[13px] font-medium text-gray-300">
-          {used} / {total}
+          {Number.isSafeInteger(used) ? used : String(used)} / {Number.isSafeInteger(total) ? total : String(total)}
         </span>
         <span className="text-[13px] font-medium text-gray-600">{percent}%</span>
       </div>

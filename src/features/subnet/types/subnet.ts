@@ -1,6 +1,6 @@
 /**
  * 서브넷 화면 표시용 ViewModel (specs/006-subnet/data-model.md).
- * 실제 API 계약이 아니다 — 백엔드 연동 시 서버 스키마 기준 타입과 매퍼를 별도 도입한다(FR-028).
+ * Phase 2: contracts/api-contract.md `SubnetSummary`를 api/subnetMapper.ts가 변환한 출력이다(FR-028 개정, SUBNET-API-UI-DIFF-001).
  * CIDR·IP의 형식·중복·범위 검증 정책은 정의하지 않는다(서브넷 제약).
  */
 export interface SubnetViewModel {
@@ -12,9 +12,10 @@ export interface SubnetViewModel {
   cidr: string
   /** 예: "192.168.110.1 ~ 192.168.110.254" */
   ipRange: string
-  ipUsed: number
-  ipTotal: number
-  /** NETWORK-ZONE-API-UI-DIFF-006: 서버가 계산한 이용률(소수). 있으면 표시 백분율 = floor(usagePercent), 없으면 used/total 버림 */
+  /** SUBNET-API-UI-DIFF-019: 서버 usedCount/totalHosts. 미제공(null)은 0으로 바꾸지 않고 "-"로 표시 */
+  ipUsed: number | null
+  ipTotal: number | null
+  /** NETWORK-ZONE-API-UI-DIFF-006 / SUBNET-API-UI-DIFF-019: 서버가 계산한 이용률(소수). 있으면 표시 백분율 = floor(usagePercent), 없으면 used/total 버림 */
   usagePercent?: number
   gateway: string | null
   description: string | null

@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { fetchZone, fetchZoneHistories, fetchZoneInterfaces, fetchZones } from '../api/networkZoneApi'
-import { mapHistories, mapInterfaces, mapZone, mapZones } from '../api/networkZoneMapper'
+import { mapHistories } from '../../../shared/api/historyMapper'
+import { mapInterfaces, mapZone, mapZones } from '../api/networkZoneMapper'
 import { ZONE_ID_PATTERN, shouldRetry, zoneKeys } from '../api/networkZoneQueries'
 import type { NetworkZoneViewModel } from '../types/networkZone'
 

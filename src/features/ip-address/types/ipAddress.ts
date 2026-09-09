@@ -14,11 +14,15 @@ export interface IpAddressViewModel {
   /** 구역 이름 비정규화 */
   zoneName: string
   ip: string
-  /** Figma 확정 '할당됨' + 생성 안내문 근거 '예약됨' */
-  status: 'allocated' | 'reserved'
+  /** Figma 확정 '할당됨' + 생성 안내문 근거 '예약됨'. SUBNET-API-UI-DIFF-015: 서버 enum 미기재 → 그 외 값은 'unknown'(원문은 statusRaw) */
+  status: 'allocated' | 'reserved' | 'unknown'
+  /** 서버 status 원문(ALLOCATED·RESERVED·그 외) */
+  statusRaw: string
   macAddress: string | null
   /** 플랫폼 아이콘 매핑 키 */
   resourceType: 'openstack' | null
+  /** SUBNET-API-UI-DIFF-015: 서버 resourceType 원문(INSTANCE, network:router_interface …) — 자원 종류 텍스트 */
+  resourceKind: string | null
   resourceName: string | null
   /** 상세 "할당 자원 (ID)"의 "이름 (id)" 병기용 */
   resourceId: string | null

@@ -4,7 +4,6 @@ import { Button, Tabs } from '@innogrid/ui'
 import { ZONE_ID_PATTERN, classifyZoneError, zoneErrorMessage } from '../features/network-zone/api/networkZoneQueries'
 import NetworkZoneDeleteDialog from '../features/network-zone/components/NetworkZoneDeleteDialog'
 import NetworkZoneFormModal from '../features/network-zone/components/NetworkZoneFormModal'
-import ZoneHistoryTable from '../features/network-zone/components/ZoneHistoryTable'
 import ZoneInterfaceTable from '../features/network-zone/components/ZoneInterfaceTable'
 import { useDeleteZone, useUpdateZone } from '../features/network-zone/hooks/useNetworkZoneMutations'
 import { useNetworkZoneQuery, useZoneHistoriesQuery, useZoneInterfacesQuery } from '../features/network-zone/hooks/useNetworkZoneQueries'
@@ -16,6 +15,7 @@ import { useZoneSubnetsQuery } from '../features/subnet/hooks/useSubnetQueries'
 import { matchesSubnetSearch } from '../features/subnet/model/subnetSearch'
 import type { SubnetSearchColumn } from '../features/subnet/types/subnet'
 import ContentCard from '../shared/components/ContentCard'
+import HistoryTable from '../shared/components/HistoryTable'
 import KeyValueTable from '../shared/components/KeyValueTable'
 
 const TAB_SUBNET = 0
@@ -96,7 +96,7 @@ function HistoryTabContent({ zoneId, active }: InterfaceTabContentProps) {
   const query = useZoneHistoriesQuery(zoneId, active)
   return (
     <div className="grid h-[400px] pt-2">
-      <ZoneHistoryTable
+      <HistoryTable
         histories={query.isError ? [] : (query.data ?? [])}
         isLoading={query.isPending}
         isError={query.isError}

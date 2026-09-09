@@ -1,4 +1,5 @@
 import { apiClient } from '../../../shared/api'
+import type { HistoryResponse } from '../../../shared/api/historyMapper'
 
 /**
  * 네트워크 구역 API (specs/005-network-zone/contracts/api-contract.md, 2026-09-09 오후 Swagger 갱신본 기준).
@@ -39,19 +40,6 @@ export interface InterfaceResponse {
   networkName?: string
   openstackNetworkId?: string
   datacenter?: string | null
-}
-
-/** HistoryRow (전 필드 optional, enum 미기재) */
-export interface HistoryResponse {
-  id?: number
-  performedBy?: string
-  clientIp?: string
-  target?: string
-  action?: string
-  result?: string
-  detail?: string
-  startedAt?: string
-  completedAt?: string
 }
 
 export function fetchZoneHistories(zoneId: string, signal?: AbortSignal) {

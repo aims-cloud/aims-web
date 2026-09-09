@@ -7,6 +7,7 @@ import { MappingError } from './networkZoneMapper'
  * NETWORK-ZONE-API-UI-DIFF-014: FR-003·005·007·008 정렬·페이지·검색 ↔ listZones 파라미터 없음
  *   → 조건을 key에 넣지 않고 전체 배열을 받아 클라이언트가 처리한다(서버 페이지네이션 중복 없음, 전체 건수 = 배열 길이).
  */
+// 006 `features/subnet/api/subnetQueries.ts RELATED_CACHE_KEYS`가 list·detail 리터럴을 복제해 invalidate한다(feature 간 import 금지). 변경 시 동기화
 export const zoneKeys = {
   all: ['network-zones'] as const,
   list: ['network-zones', 'list'] as const,

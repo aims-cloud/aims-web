@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import { Button, Tabs } from '@innogrid/ui'
 import EmptyTabContent from '../../../shared/components/EmptyTabContent'
+import HistoryTable from '../../../shared/components/HistoryTable'
 import KeyValueTable from '../../../shared/components/KeyValueTable'
 import { zoneErrorMessage } from '../api/networkZoneQueries'
 import { useZoneHistoriesQuery } from '../hooks/useNetworkZoneQueries'
 import type { NetworkZoneViewModel } from '../types/networkZone'
-import ZoneHistoryTable from './ZoneHistoryTable'
 
 interface NetworkZoneBottomPanelProps {
   /** 목록에서 선택된 구역. 선택이 없으면 패널 자체가 렌더되지 않는다(FR-011). */
@@ -20,7 +20,7 @@ function HistoryPanelTab({ zoneId, active }: { zoneId: string; active: boolean }
   const query = useZoneHistoriesQuery(zoneId, active)
   return (
     <div className="grid h-[260px] pt-2">
-      <ZoneHistoryTable
+      <HistoryTable
         histories={query.isError ? [] : (query.data ?? [])}
         isLoading={query.isPending}
         isError={query.isError}

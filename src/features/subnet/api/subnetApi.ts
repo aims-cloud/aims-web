@@ -1,17 +1,17 @@
 import { apiClient } from '../../../shared/api'
+import type { HistoryResponse } from '../../../shared/api/historyMapper'
 
 /**
- * 서브넷 API (태그 `서브넷/IP주소`). 서브넷 도메인은 features/subnet이 소유한다(005 R-01·R-15).
+ * 서브넷 API (태그 `네트워크 > 서브넷`, specs/006-subnet/contracts/api-contract.md). 서브넷 도메인은 features/subnet이 소유한다(005 R-01·R-15).
  *
- * NETWORK-ZONE-API-UI-DIFF-005: 005 FR-022 서브넷 탭 ↔ 2026-09-09 오후 Swagger 갱신본에서 전용 `/network/zones/{id}/subnets`는
- *   제거되고 `GET /network/subnets?zoneId=`(list_4, "zoneId로 구역별 필터 가능", 실측 200)만 남음 → 이 endpoint를 사용한다.
- * NETWORK-ZONE-API-UI-DIFF-021: 오전 조사 시 파라미터 `networkId` → 갱신본 `zoneId`(integer). 서버는 알 수 없는 파라미터를 무시하고
- *   전체를 돌려주므로 응답 zoneId 교차 필터(mapper)를 유지한다.
- * 서브넷 생성·편집·삭제(POST/PUT/DELETE /network/subnets)는 갱신본에 있으나 006 Phase 2 범위(DIFF-010).
+ * SUBNET-API-UI-DIFF-001: Phase 1 fixture ↔ list_4/get_4/create_4/update_4/delete_4/histories_1 → 실서버 조회·변경. fixture fallback 없음.
+ * SUBNET-API-UI-DIFF-021: `/ips/subnets`(IP 관리·mdcId)·`/network/vpcs/{vpcName}/subnets`(Tumblebug VPC)·토폴로지 `SubnetDetail`은 다른 자원 — 사용 금지.
+ * NETWORK-ZONE-API-UI-DIFF-005·021: 구역별 조회는 `GET /network/subnets?zoneId=`(전용 endpoint는 갱신본에서 제거). 서버가 알 수 없는
+ *   파라미터를 무시하고 전체를 줄 수 있어 mapper의 zoneId 교차 필터를 유지한다.
  */
 const BASE = '/api/v1/network/subnets'
 
-/** GET /network/subnets 항목 (2026-09-09 실측, 전 필드 optional) */
+/** SubnetSummary — 목록 항목 = 상세 = 생성/편집 응답 (전 필드 optional, required·nullable 미기재) */
 export interface SubnetResponse {
   id?: number
   zoneId?: number
@@ -30,6 +30,17 @@ export interface SubnetResponse {
   updatedAt?: string
 }
 
+/**
+ * SubnetRequest — 생성·편집 공용. required·형식·prefix·중복 정책 미기재(SUBNET-API-UI-DIFF-009·013).
+ * SUBNET-API-UI-DIFF-010: 편집(PUT)은 description "게이트웨이/설명 수정 (CIDR·구역은 불변)" — 폼이 구역·CIDR을 잠그고 현재값을 그대로 보낸다.
+ */
+export interface SubnetRequest {
+  zoneId: number
+  cidr: string
+  gateway: string
+  description: string
+}
+
 export interface SubnetListParams {
   /** 네트워크 구역 id(문자열화된 정수). 생략 시 전체 */
   zoneId?: string
@@ -37,4 +48,26 @@ export interface SubnetListParams {
 
 export function fetchSubnets({ zoneId }: SubnetListParams, signal?: AbortSignal) {
   return apiClient.get<SubnetResponse[]>(BASE, { params: zoneId === undefined ? {} : { zoneId }, signal })
+}
+
+export function fetchSubnet(subnetId: string, signal?: AbortSignal) {
+  return apiClient.get<SubnetResponse>(`${BASE}/${encodeURIComponent(subnetId)}`, { signal })
+}
+
+export function createSubnet(body: SubnetRequest) {
+  return apiClient.post<SubnetResponse>(BASE, { body })
+}
+
+export function updateSubnet(subnetId: string, body: SubnetRequest) {
+  return apiClient.put<SubnetResponse>(`${BASE}/${encodeURIComponent(subnetId)}`, { body })
+}
+
+/** SUBNET-API-UI-DIFF-011: 서브넷만 삭제. 할당·예약 IP 해제·삭제를 프런트가 임의 실행하지 않는다(거부 시 서버 message 안내) */
+export function deleteSubnet(subnetId: string) {
+  return apiClient.delete<unknown>(`${BASE}/${encodeURIComponent(subnetId)}`)
+}
+
+/** SUBNET-API-UI-DIFF-017: 서브넷 행위 이력(histories_1) — 공용 HistoryRow */
+export function fetchSubnetHistories(subnetId: string, signal?: AbortSignal) {
+  return apiClient.get<HistoryResponse[]>(`${BASE}/${encodeURIComponent(subnetId)}/histories`, { signal })
 }

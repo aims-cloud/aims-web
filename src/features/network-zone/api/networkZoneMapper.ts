@@ -1,5 +1,5 @@
-import type { NetworkZoneViewModel, ZoneHistoryViewModel, ZoneInterfaceViewModel } from '../types/networkZone'
-import type { HistoryResponse, InterfaceResponse, ZoneResponse } from './networkZoneApi'
+import type { NetworkZoneViewModel, ZoneInterfaceViewModel } from '../types/networkZone'
+import type { InterfaceResponse, ZoneResponse } from './networkZoneApi'
 
 /**
  * DTO → ViewModel mapper (specs/005-network-zone/data-model.md §Phase 2).
@@ -93,21 +93,4 @@ export function mapInterfaces(raw: InterfaceResponse[] | undefined): ZoneInterfa
   })
 }
 
-// NETWORK-ZONE-API-UI-DIFF-004: HistoryRow 8필드 → 임시 표. enum 미기재 필드는 원문 보존, 일시는 DIFF-013 규칙
-export function mapHistories(raw: HistoryResponse[] | undefined): ZoneHistoryViewModel[] {
-  return requireArray<HistoryResponse>(raw, 'histories').map((it, i) => {
-    const field = `histories[${i}]`
-    const h = requireObject<HistoryResponse>(it, field)
-    return {
-      id: requireId(h.id, `${field}.id`),
-      performedBy: stringOrEmpty(h.performedBy, `${field}.performedBy`),
-      clientIp: stringOrEmpty(h.clientIp, `${field}.clientIp`),
-      target: stringOrEmpty(h.target, `${field}.target`),
-      action: stringOrEmpty(h.action, `${field}.action`),
-      result: stringOrEmpty(h.result, `${field}.result`),
-      detail: stringOrEmpty(h.detail, `${field}.detail`),
-      startedAt: formatServerDateTime(stringOrEmpty(h.startedAt, `${field}.startedAt`)),
-      completedAt: formatServerDateTime(stringOrEmpty(h.completedAt, `${field}.completedAt`)),
-    }
-  })
-}
+// NETWORK-ZONE-API-UI-DIFF-004: 행위 이력 mapper는 공용 `shared/api/historyMapper.ts mapHistories`로 승격

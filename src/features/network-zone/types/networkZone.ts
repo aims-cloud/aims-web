@@ -23,19 +23,7 @@ export interface ZoneInterfaceViewModel {
   datacenter: string | null
 }
 
-/** NETWORK-ZONE-API-UI-DIFF-004: 상세 행위 이력 탭 임시 표 행(HistoryRow). action·result·target은 서버 원문 */
-export interface ZoneHistoryViewModel {
-  id: string
-  performedBy: string
-  clientIp: string
-  target: string
-  action: string
-  result: string
-  detail: string
-  /** YYYY-MM-DD HH:mm:ss, 없음 '' */
-  startedAt: string
-  completedAt: string
-}
+// NETWORK-ZONE-API-UI-DIFF-004: 행위 이력 행 타입은 공용 `shared/api/historyMapper.ts HistoryViewModel`로 승격(006 SUBNET-API-UI-DIFF-017)
 
 /** 생성·편집 모달 입력값 → ZoneRequest{name(trim), description} (DIFF-002). */
 export interface NetworkZoneFormValue {

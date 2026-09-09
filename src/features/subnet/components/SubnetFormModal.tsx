@@ -19,12 +19,20 @@ function FieldLabel({ children, required = false }: FieldLabelProps) {
   )
 }
 
+/** SUBNET-API-UI-DIFF-010: `PUT /network/subnets/{id}` description "게이트웨이/설명 수정 (CIDR·구역은 불변)" */
+const IMMUTABLE_HINT = '생성 후 변경할 수 없습니다.'
+
 interface SubnetFormModalProps {
   mode: 'create' | 'edit'
-  /** 네트워크 구역 선택지 — 페이지가 구역 fixture로 생성해 주입한다(research R-02). */
+  /** SUBNET-API-UI-DIFF-005: 네트워크 구역 선택지 — 페이지가 `GET /network/zones` 결과로 생성해 주입한다(research R-02). */
   zoneOptions: ZoneOption[]
-  /** edit 모드에서 현재 값을 미리 채운다(FR-027). */
+  zonesLoading?: boolean
+  zonesError?: boolean
+  /** edit 모드에서 현재(최신 조회) 값을 미리 채운다(FR-027). */
   initialValue?: SubnetFormValue
+  /** 요청 중 — 저장 버튼 로딩·닫기 차단(중복 제출 방지) */
+  isSubmitting: boolean
+  onSubmit: (value: SubnetFormValue) => void
   onClose: () => void
 }
 
@@ -32,18 +40,27 @@ interface SubnetFormModalProps {
  * 서브넷 생성·수정 모달 (생성: Figma 1:45537.
  * 수정 모달은 Figma 미정의로 생성 모달 구조를 재사용한다 — clarification Q2).
  *
- * 필수 3항목(구역·CIDR·게이트웨이)의 입력 여부만 판정한다 —
- * CIDR·IP 형식 검증은 Figma에 오류 표현이 없어 구현하지 않는다(FR-017).
- * 확정해도 목록 데이터는 변하지 않는다(FR-019, clarification Q1).
+ * SUBNET-API-UI-DIFF-009·013: 필수 3항목(구역·CIDR·게이트웨이)의 **존재 여부만** 판정한다(FR-017 유지). CIDR/IP 형식·prefix·
+ *   중복·겹침·게이트웨이 범위는 Swagger에 정책이 없어 서버 판정에 맡기고, 서버 4xx message는 025 공통 토스트가 안내한다.
+ *   실패 시 모달·입력값은 유지된다. 게이트웨이 필수 표시는 Figma 기준(required 계약 미기재).
+ * SUBNET-API-UI-DIFF-010: 수정 모드에서 구역·CIDR은 비활성(읽기 전용) + 안내(Clarify 2026-09-09 Q1=A). 요청에는 현재값이 그대로 담긴다.
+ * 열 때마다 조건부 마운트되므로 입력 상태는 닫힘과 함께 폐기된다(FR-018).
  */
 export default function SubnetFormModal({
   mode,
   zoneOptions,
+  zonesLoading = false,
+  zonesError = false,
   initialValue,
+  isSubmitting,
+  onSubmit,
   onClose,
 }: SubnetFormModalProps) {
+  const isEdit = mode === 'edit'
   const [zoneOption, setZoneOption] = useState<ZoneOption | null>(
-    zoneOptions.find((option) => option.value === initialValue?.zoneId) ?? null,
+    zoneOptions.find((option) => option.value === initialValue?.zoneId) ??
+      // 편집 대상의 구역이 옵션 목록에 없어도(구역 목록 오류 등) 현재 값을 잃지 않도록 표시용 옵션을 보강한다
+      (initialValue?.zoneId ? { value: initialValue.zoneId, label: initialValue.zoneId } : null),
   )
   const [cidr, setCidr] = useState(initialValue?.cidr ?? '')
   const [gateway, setGateway] = useState(initialValue?.gateway ?? '')
@@ -51,17 +68,25 @@ export default function SubnetFormModal({
 
   const isIncomplete = zoneOption === null || cidr.trim() === '' || gateway.trim() === ''
 
+  const handleClose = () => {
+    if (!isSubmitting) onClose()
+  }
+
   return (
     <Modal
       isOpen
-      title={mode === 'create' ? '서브넷 생성' : '서브넷 편집'}
+      title={isEdit ? '서브넷 편집' : '서브넷 생성'}
       size={{ width: 480 }}
-      onRequestClose={onClose}
-      action={onClose}
-      buttonTitle={mode === 'create' ? '생성' : '확인'}
-      buttonDisabled={isIncomplete}
+      onRequestClose={handleClose}
+      action={() => {
+        if (isSubmitting || isIncomplete || zoneOption === null) return
+        onSubmit({ zoneId: zoneOption.value, cidr, gateway, description })
+      }}
+      buttonTitle={isEdit ? '확인' : '생성'}
+      buttonDisabled={isIncomplete || isSubmitting}
+      isButtonLoading={isSubmitting}
       subButton={
-        <Button color="secondary" onClick={onClose}>
+        <Button color="secondary" onClick={handleClose} disabled={isSubmitting}>
           취소
         </Button>
       }
@@ -73,7 +98,11 @@ export default function SubnetFormModal({
             options={zoneOptions}
             value={zoneOption}
             onChange={(next) => setZoneOption(next)}
-            placeholder="선택해주세요."
+            placeholder={zonesError ? '네트워크 구역을 불러오지 못했습니다.' : '선택해주세요.'}
+            isLoading={zonesLoading}
+            isError={zonesError}
+            isDisabled={isEdit || zonesError}
+            description={isEdit ? IMMUTABLE_HINT : undefined}
             customSize={{ width: '100%' }}
           />
         </div>
@@ -83,7 +112,8 @@ export default function SubnetFormModal({
             value={cidr}
             onChange={(e) => setCidr(e.target.value)}
             placeholder="192.168.0.0/24"
-            description="서브넷의 주소 범위를 지정하는 CIDR을 입력합니다."
+            description={isEdit ? IMMUTABLE_HINT : '서브넷의 주소 범위를 지정하는 CIDR을 입력합니다.'}
+            disabled={isEdit}
             customSize={{ width: '100%' }}
           />
         </div>

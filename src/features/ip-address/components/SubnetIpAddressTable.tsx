@@ -22,6 +22,10 @@ interface SubnetIpAddressTableProps {
   /** 다중 선택 상태(useMultiSelect). */
   rowSelection: RowSelection
   setRowSelection: React.Dispatch<React.SetStateAction<RowSelection>>
+  /** 서버 조회 상태(006 Phase 2). 007 화면은 기본값 */
+  isLoading?: boolean
+  isError?: boolean
+  errorMessage?: string
 }
 
 /**
@@ -33,6 +37,9 @@ export default function SubnetIpAddressTable({
   searchApplied,
   rowSelection,
   setRowSelection,
+  isLoading = false,
+  isError = false,
+  errorMessage,
 }: SubnetIpAddressTableProps) {
   const { sorting, setSorting } = useTableSort()
   const { pagination, setPagination } = useTablePagination({
@@ -59,7 +66,7 @@ export default function SubnetIpAddressTable({
         accessorFn: (row: IpAddressViewModel) => row.status,
         cell: ({ row }: { row: TableRow<IpAddressViewModel> }) => {
           const ipAddress: IpAddressViewModel = row.original
-          return <IpStatusBadge status={ipAddress.status} />
+          return <IpStatusBadge status={ipAddress.status} statusRaw={ipAddress.statusRaw} />
         },
         meta: { enableTooltip: false },
       },
@@ -71,12 +78,13 @@ export default function SubnetIpAddressTable({
       {
         id: 'resourceType',
         header: '자원 종류',
-        accessorFn: (row: IpAddressViewModel) => row.resourceType ?? '-',
+        accessorFn: (row: IpAddressViewModel) => row.resourceKind ?? '-',
+        // SUBNET-API-UI-DIFF-015: 아이콘은 플랫폼(openstack), 텍스트는 서버 자원 종류 원문(INSTANCE 등)
         cell: ({ row }: { row: TableRow<IpAddressViewModel> }) =>
           row.original.resourceType === 'openstack' ? (
             <span className="flex items-center gap-1.5">
               <img src={openstackIcon} alt="OpenStack" className="size-4" />
-              openstack
+              {row.original.resourceKind ?? 'openstack'}
             </span>
           ) : (
             '-'
@@ -129,6 +137,9 @@ export default function SubnetIpAddressTable({
       setPagination={setPagination}
       rowSelection={rowSelection}
       setRowSelection={setRowSelection}
+      isLoading={isLoading}
+      isError={isError}
+      errorMessage={errorMessage}
       emptyMessage={searchApplied ? '검색 결과가 없습니다.' : '등록된 IP 주소가 없습니다.'}
     />
   )

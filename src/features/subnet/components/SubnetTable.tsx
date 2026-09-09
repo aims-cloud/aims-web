@@ -32,6 +32,7 @@ interface SubnetTableProps {
 /**
  * 서브넷 테이블 (목록: Figma 1:45478·1:45484 / 구역 상세 탭: 1:48062).
  * IP 주소 이용 셀은 라벨과 Progress 막대를 조합한다(005 검증 구성).
+ * SUBNET-API-UI-DIFF-006: 정렬·클라이언트 페이지네이션·검색 결과 없음 문구는 Table 내장(서버 파라미터 없음).
  * 구역 링크 셀은 data-skip-row-click(TBL-SYS-GUARD)으로 행 선택과 분리한다.
  */
 export default function SubnetTable({
@@ -82,7 +83,9 @@ export default function SubnetTable({
       {
         id: 'ipUsage',
         header: 'IP 주소 이용',
-        accessorFn: (row: SubnetViewModel) => ipUsagePercent(row.ipUsed, row.ipTotal),
+        // SUBNET-API-UI-DIFF-019: 서버 미제공(null)은 정렬값 -1(맨 아래), 표시는 IpUsageIndicator가 "-"
+        accessorFn: (row: SubnetViewModel) =>
+          row.ipUsed === null || row.ipTotal === null ? -1 : (row.usagePercent !== undefined ? Math.floor(row.usagePercent) : ipUsagePercent(row.ipUsed, row.ipTotal)),
         // 파라미터 타입 명시: @innogrid/ui가 @tanstack/react-table 타입 의존을
         // 선언하지 않아 ColDef의 콜백 시그니처가 추론되지 않는다(설치본 결함).
         cell: ({ row }: { row: TableRow<SubnetViewModel> }) => (
@@ -110,6 +113,11 @@ export default function SubnetTable({
     ]
   }, [showZoneColumn, onClickZone])
 
+  // 마지막 페이지의 마지막 행 삭제 후 pageIndex 범위 보정(SUBNET-API-UI-DIFF-011, 005 NetworkZoneTable 동일)
+  const lastPageIndex = Math.max(0, Math.ceil(subnets.length / pagination.pageSize) - 1)
+  const clampedPagination =
+    pagination.pageIndex > lastPageIndex ? { ...pagination, pageIndex: lastPageIndex } : pagination
+
   return (
     <Table
       columns={columns}
@@ -119,7 +127,7 @@ export default function SubnetTable({
       sorting={sorting}
       setSorting={setSorting}
       useClientPagination
-      pagination={pagination}
+      pagination={clampedPagination}
       setPagination={setPagination}
       rowSelection={rowSelection}
       setRowSelection={setRowSelection}
