@@ -16,7 +16,7 @@ interface SubnetBottomPanelProps {
   onClickDetail: (subnet: SubnetViewModel) => void
   /**
    * SUBNET-API-UI-DIFF-018(Clarify Q2=A): IP 주소 탭 내용. IP 도메인은 features/ip-address(007)가 소유하므로
-   * features/subnet이 직접 import하지 않고 pages/SubnetPage.tsx가 007 훅·컴포넌트로 채운다(feature 간 import 금지).
+   * features/subnet이 직접 import하지 않고 pages/network/SubnetPage.tsx가 007 훅·컴포넌트로 채운다(feature 간 import 금지).
    * `active`가 true일 때만 조회하도록 구현한다.
    */
   renderIpTab: (subnet: SubnetViewModel, active: boolean) => ReactNode

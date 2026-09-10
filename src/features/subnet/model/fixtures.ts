@@ -2,7 +2,7 @@ import type { SubnetViewModel } from '../types/subnet'
 
 /**
  * SUBNET-API-UI-DIFF-001: 006 Phase 2부터 서브넷 페이지는 이 fixture를 참조하지 않는다(실서버 조회).
- * 007 IP 주소 페이지(pages/IpAddress*.tsx)가 서브넷 필터 옵션으로 소비 중 → 007 Phase 2에서 제거. fallback import 금지.
+ * 007 IP 주소 페이지(pages/network/IpAddress*.tsx)가 서브넷 필터 옵션으로 소비 중 → 007 Phase 2에서 제거. fallback import 금지.
  *
  * 화면 표시용 mock fixture (specs/006-subnet/data-model.md).
  * 런타임에 변경되지 않는다 — 생성·수정·삭제 확정은 UI 흐름까지만이다(FR-019).
