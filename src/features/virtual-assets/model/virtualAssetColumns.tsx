@@ -1,74 +1,71 @@
-import { Badge, type BadgeProps, type ColDef, type TableRow } from '@innogrid/ui'
-import type { VirtualServer, VirtualServerSystemStatus, VirtualizationAsset } from '../types/virtualAsset'
+import { Badge, type ColDef, type TableRow } from '@innogrid/ui'
+import type { VirtualServer, VirtualizationAsset } from '../types/virtualAsset'
+import { displayList, displayNumber, displayText, statusTone } from './virtualAssetPresentation'
 
 /**
- * 상위 테이블 데이터 8컬럼 (specs/021 FR-005, Figma 13:165808). 확장 전용 첫 컬럼은
- * 상태 의존(onClick) 때문에 VirtualAssetTable에서 조합한다. 숫자 컬럼은 accessorKey가
- * number라 tanstack 기본 정렬이 수치 비교다.
+ * 상위 테이블 데이터 8컬럼 (specs/021 FR-005, Figma 13:165808 — 구성·순서·헤더는 Phase 1 그대로).
+ * 확장 전용 첫 컬럼은 상태 의존(onClick) 때문에 VirtualAssetTable에서 조합한다.
+ * VIRTUAL-ASSET-API-UI-DIFF-005: OpenStack에서 별칭·시리얼 넘버·데이터스토어 수는 null → '-'. 컬럼은 Figma대로 유지한다.
+ * VIRTUAL-ASSET-API-UI-DIFF-009: 가상서버 수는 서버 `vmCount` 그대로(0은 '0') — 하위 목록 길이로 보정하지 않는다.
+ * 정렬은 accessorFn 원값(number|null) 기준이라 숫자 컬럼은 수치 비교, 표시만 cell에서 문자열로 바꾼다.
  */
 export const VIRTUAL_ASSET_COLUMNS: ColDef<VirtualizationAsset>[] = [
-  { id: 'deploymentDomain', header: '배포영역', accessorKey: 'deploymentDomain' },
-  { id: 'hostName', header: '호스트명', accessorKey: 'hostName' },
-  { id: 'alias', header: '별칭', accessorKey: 'alias' },
-  { id: 'serialNumber', header: '시리얼 넘버', accessorKey: 'serialNumber' },
-  { id: 'virtualServerCount', header: '가상서버 수', accessorKey: 'virtualServerCount' },
-  { id: 'datastoreCount', header: '데이터스토어 수', accessorKey: 'datastoreCount' },
-  { id: 'vCore', header: 'vCore', accessorKey: 'vCore' },
-  { id: 'allocatedCore', header: '할당된 코어', accessorKey: 'allocatedCore' },
+  { id: 'deployZone', header: '배포영역', accessorFn: (row: VirtualizationAsset) => displayText(row.deployZone) },
+  { id: 'hostName', header: '호스트명', accessorFn: (row: VirtualizationAsset) => displayText(row.hostName) },
+  { id: 'alias', header: '별칭', accessorFn: (row: VirtualizationAsset) => displayText(row.alias) },
+  { id: 'serialNumber', header: '시리얼 넘버', accessorFn: (row: VirtualizationAsset) => displayText(row.serialNumber) },
+  {
+    id: 'vmCount',
+    header: '가상서버 수',
+    accessorKey: 'vmCount',
+    cell: ({ row }: { row: TableRow<VirtualizationAsset> }) => displayNumber(row.original.vmCount),
+  },
+  {
+    id: 'datastoreCount',
+    header: '데이터스토어 수',
+    accessorKey: 'datastoreCount',
+    cell: ({ row }: { row: TableRow<VirtualizationAsset> }) => displayNumber(row.original.datastoreCount),
+  },
+  {
+    id: 'vCore',
+    header: 'vCore',
+    accessorKey: 'vCore',
+    cell: ({ row }: { row: TableRow<VirtualizationAsset> }) => displayNumber(row.original.vCore),
+  },
+  {
+    id: 'allocatedCore',
+    header: '할당된 코어',
+    accessorKey: 'allocatedCore',
+    cell: ({ row }: { row: TableRow<VirtualizationAsset> }) => displayNumber(row.original.allocatedCore),
+  },
 ]
 
-export const SYSTEM_STATUS_LABELS: Record<VirtualServerSystemStatus, string> = {
-  active: 'Active',
-  inactive: 'Inactive',
-  error: 'Error',
-}
-
 /**
- * 상태 → Badge color (research D-5). active='important'는 Figma 칩(#DDFAD6/#31AB17)과
- * 일치(006·007·008 판정 승계), inactive=회색, error=빨강.
- */
-export const SYSTEM_STATUS_COLORS: Record<VirtualServerSystemStatus, BadgeProps['color']> = {
-  active: 'important',
-  inactive: 'neutral',
-  error: 'error',
-}
-
-/**
- * 펼침 영역 6컬럼 (specs/021 FR-015, Figma 13:165849). IP 주소·데이터스토어는 배열을
- * 쉼표 문자열로 반환해 Table 기본 ellipsis/tooltip 정책을 그대로 쓴다(FR-017).
- * 가상서버명은 Figma 링크 색(status/positive1)이지만 상세 이동은 범위 밖 — 정적 텍스트(D-7).
+ * 펼침 영역 6컬럼 (specs/021 FR-015, Figma 13:165849). IP 주소·데이터스토어는 쉼표 결합(FR-017), null·[]는 '-'.
+ * 가상서버명은 Figma 링크 색이지만 상세 이동은 범위 밖 — 정적 텍스트(D-7).
+ * VIRTUAL-ASSET-API-UI-DIFF-011: 시스템 상태는 서버 원값을 라벨로, 색은 statusTone — 미지 값은 중립색(정상으로 위장하지 않음).
  */
 export const VIRTUAL_SERVER_COLUMNS: ColDef<VirtualServer>[] = [
   {
     id: 'name',
     header: '가상서버명',
-    accessorKey: 'name',
+    accessorFn: (row: VirtualServer) => displayText(row.name),
     cell: ({ row }: { row: TableRow<VirtualServer> }) => (
-      <span className="text-status-positive">{row.original.name}</span>
+      <span className="text-status-positive">{displayText(row.original.name)}</span>
     ),
   },
-  { id: 'alias', header: '별칭', accessorKey: 'alias' },
+  { id: 'alias', header: '별칭', accessorFn: (row: VirtualServer) => displayText(row.alias) },
   {
-    id: 'systemStatus',
+    id: 'statusRaw',
     header: '시스템 상태',
-    accessorKey: 'systemStatus',
+    accessorFn: (row: VirtualServer) => row.statusRaw ?? '',
     meta: { enableTooltip: false },
     cell: ({ row }: { row: TableRow<VirtualServer> }) => {
-      const status: VirtualServerSystemStatus = row.original.systemStatus
-      return <Badge color={SYSTEM_STATUS_COLORS[status]}>{SYSTEM_STATUS_LABELS[status]}</Badge>
+      const raw = row.original.statusRaw
+      return <Badge color={statusTone(raw)}>{displayText(raw)}</Badge>
     },
   },
-  {
-    id: 'ipAddresses',
-    header: 'IP 주소',
-    size: 360,
-    accessorFn: (row: VirtualServer) => row.ipAddresses.join(', '),
-  },
-  { id: 'cluster', header: '클러스터', accessorKey: 'cluster' },
-  {
-    id: 'datastores',
-    header: '데이터스토어',
-    size: 360,
-    accessorFn: (row: VirtualServer) => row.datastores.join(', '),
-  },
+  { id: 'ipAddresses', header: 'IP 주소', size: 360, accessorFn: (row: VirtualServer) => displayList(row.ipAddresses) },
+  { id: 'cluster', header: '클러스터', accessorFn: (row: VirtualServer) => displayText(row.cluster) },
+  { id: 'datastores', header: '데이터스토어', size: 360, accessorFn: (row: VirtualServer) => displayList(row.datastores) },
 ]

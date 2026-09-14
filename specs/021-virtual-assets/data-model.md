@@ -101,3 +101,121 @@ export interface VirtualAssetRepository {
 | 검색 검증용 | 호스트명·별칭·시리얼에 서로 겹치지 않는 고유 토큰 포함(예: 별칭에만 있는 단어) |
 | 결정성 | Math.random·Date 금지, 모듈 상수 리터럴 |
 | 파생 | `virtualServerCount: servers.length` 헬퍼로 생성 |
+
+---
+
+# Phase 2 데이터 모델 (2026-09-14, API 연동)
+
+계약: [contracts/api-contract.md](./contracts/api-contract.md) §2·§3 · 조회 계층: [contracts/api-query-contract.md](./contracts/api-query-contract.md)
+
+Phase 1의 §1~§6은 fixture 기준 기록으로 보존한다. **구현 기준은 아래 정의가 우선**한다.
+
+## P2-1. DTO (`api/virtualAssetApi.ts` — 서버 키 그대로)
+
+```ts
+interface HostSummaryDto {
+  deployZone?: string | null
+  provider?: string | null
+  hostId?: string | null
+  hostName?: string | null
+  alias?: string | null
+  serialNumber?: string | null
+  vmCount?: number | null
+  datastoreCount?: number | null
+  vcore?: number | null              // 소문자 c (DIFF-006)
+  allocatedCore?: number | null
+  memoryTotalMb?: number | null      // 미사용 (DIFF-007)
+  memoryUsedMb?: number | null       // 미사용
+  memoryFreeMb?: number | null       // 미사용
+}
+
+interface HostVmDto {
+  vmId?: string | null
+  vmName?: string | null
+  alias?: string | null
+  status?: string | null             // OpenStack 원값
+  ipAddresses?: string[] | null
+  cluster?: string | null
+  datastores?: string[] | null
+}
+```
+
+Swagger에 `required`·`nullable` 표기가 없어 **전 필드 optional**로 선언한다(api-contract §2).
+
+## P2-2. 도메인 모델 (`types/virtualAsset.ts` — 타입 이름 유지)
+
+### VirtualizationAsset (상위 행)
+
+| 필드 | 타입 | 출처 | 표시 |
+|------|------|------|------|
+| hostId | `string` | `hostId` (**필수** — 없으면 MappingError) | 표시 안 함. 행 키·하위 조회 키·query key |
+| provider | `string \| null` | `provider` | 표시 안 함. 분류 필터 값(코드) |
+| deployZone | `string \| null` | `deployZone` | 배포영역 |
+| hostName | `string \| null` | `hostName` | 호스트명 |
+| alias | `string \| null` | `alias` | 별칭 (OpenStack null → `-`) |
+| serialNumber | `string \| null` | `serialNumber` | 시리얼 넘버 (null → `-`) |
+| vmCount | `number \| null` | `vmCount` | 가상서버 수 (**0은 0으로 표시**) |
+| datastoreCount | `number \| null` | `datastoreCount` | 데이터스토어 수 (null → `-`) |
+| vCore | `number \| null` | `vcore` | vCore |
+| allocatedCore | `number \| null` | `allocatedCore` | 할당된 코어 |
+
+**제거**: `id`(합성) · `category` · `deploymentDomain` · `virtualServers`. **미매핑**: 메모리 3필드.
+
+### VirtualServer (펼침 영역 한 행)
+
+| 필드 | 타입 | 출처 | 표시 |
+|------|------|------|------|
+| rowKey | `string` | `vmId ?? '${hostId}#${index}'` | 표시 안 함. `getRowId` 전용 |
+| vmId | `string \| null` | `vmId` | 표시 안 함(식별자) |
+| name | `string \| null` | `vmName` | 가상서버명(`text-status-positive`, 클릭 없음) |
+| alias | `string \| null` | `alias` | 별칭 (null → `-`) |
+| statusRaw | `string \| null` | `status` | 시스템 상태 Badge — **원값 라벨** |
+| ipAddresses | `string[] \| null` | `ipAddresses` | IP 주소 — `join(', ')`, null·`[]` → `-` |
+| cluster | `string \| null` | `cluster` | 클러스터 (null → `-`) |
+| datastores | `string[] \| null` | `datastores` | 데이터스토어 — `join(', ')`, null·`[]` → `-` |
+
+**불변 규칙**
+
+- `vmCount`는 서버 값이며 `VirtualServer[]` 길이와 **동기화하지 않는다**(DIFF-009). 두 값의 일치를 타입·런타임으로 강제하지 않는다.
+- `null`(필드 미지원)과 `[]`(지원하지만 값 없음)은 **모델에서 구분**한다. 표시 단계에서만 둘 다 `-`가 된다.
+- `vmName`은 식별자가 아니다 — 같은 이름의 VM을 합치거나 `rowKey`로 쓰지 않는다.
+- 상위/하위 행 키는 서로 다른 네임스페이스(`hostId` vs `vmId`)라 Table `getRowId` 충돌이 없다.
+
+## P2-3. 표시 헬퍼 (`model/virtualAssetPresentation.ts`)
+
+```ts
+displayText(value: string | null): string          // null·'' → '-'
+displayNumber(value: number | null): string        // null → '-', 0 → '0'
+displayList(value: string[] | null): string        // null·[] → '-', 그 외 join(', ')
+providerLabel(code: string | null): string         // PROVIDER_LABELS[code] ?? code ?? '-'
+statusTone(raw: string | null): BadgeProps['color']// 매핑표 밖·null → 'neutral'
+```
+
+| provider 코드 | 화면 라벨 |
+|---|---|
+| `openstack` | OpenStack |
+| 그 외 | 서버 원값 그대로 |
+
+| status 원값(대문자 비교) | Badge color |
+|---|---|
+| `ACTIVE` | important(녹색) |
+| `SHUTOFF` · `PAUSED` · `SUSPENDED` · `SHELVED` · `SHELVED_OFFLOADED` · `DELETED` | neutral(회색) |
+| `ERROR` | error(빨강) |
+| `BUILD` · `REBOOT` · `HARD_REBOOT` · `MIGRATING` · `RESIZE` · `VERIFY_RESIZE` · `REBUILD` | normal(파랑) |
+| 매핑에 없는 값 · `null` | **neutral + 원값 라벨**(정상으로 취급하지 않음) |
+
+## P2-4. 조회 상태 (페이지 지역 상태)
+
+| 상태 | 타입 | 기본값 | 위치 | 변경 시 효과 |
+|------|------|--------|------|-------------|
+| provider | `ProviderFilter`(`'all' \| string`) | `'all'` | VirtualAssetPage | pageResetKey +1 |
+| searchField | `SearchField` | `'hostName'` | VirtualAssetPage | pageResetKey +1 (현재 keyword로 즉시 재필터) |
+| keyword(확정) | `string` | `''` | VirtualAssetPage | pageResetKey +1 |
+| keyword(입력 중) | `string` | `''` | VirtualAssetToolbar | 없음 |
+| sorting / pagination | Table 훅 | 기본 | VirtualAssetTable | pageIndex 변경 시 expandedId null |
+| expandedId | `string \| null`(= hostId) | `null` | VirtualAssetTable | 단일 펼침, VM 쿼리 활성 범위 |
+| pageResetKey / refreshKey | `number` | 0 | VirtualAssetPage | 1페이지·펼침 닫힘 / 재마운트 |
+
+파생값: `filteredHosts = useMemo(filterVirtualHosts(...))`(참조 고정), `filterApplied = provider !== 'all' || keyword.trim() !== ''`, `providerOpts = useMemo(providerOptions(hosts))`.
+
+**서버 데이터는 Query 캐시에만 둔다** — `useSyncExternalStore`·Zustand 복제 없음(DIFF-019).

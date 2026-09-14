@@ -93,3 +93,26 @@ Table props: `columns data totalCount={servers.length} getRowId sorting setSorti
 - [x] 중첩 표 IP·데이터스토어 컬럼이 넓고(360) 나머지 4컬럼 균등
 - [x] 가상서버명 파란색(#0066ff), 시스템 상태 녹색 Badge "Active"
 - [x] 표 하단 페이저: 페이지 크기 10, 전체 건수 = 필터 결과 수
+
+---
+
+## [Phase 2 갱신 안내] 2026-09-14
+
+시각 계약(§1 라우트·레이아웃, §2 툴바 크기, §3·§4 컬럼 구성·크기, §6 시각 체크리스트)은 **그대로 유효하다** — Figma 13:165788은 Phase 1 이후 변경되지 않았다(research R-5a).
+
+데이터·동작 규칙은 아래 항목이 [api-contract.md](./api-contract.md) · [api-query-contract.md](./api-query-contract.md) · [../api-ui-differences.md](../api-ui-differences.md)로 **대체**된다. 충돌 시 Phase 2 문서가 우선한다. 조회 계층(query key·훅·캐시·새로고침·오류 표시) 계약은 api-query-contract.md에 있다.
+
+| 이 문서의 서술 | Phase 2 대체 |
+|---|---|
+| §2 분류 Select options = `[전체, ...fixture 분류]` | 분류 = `provider` 필터, 옵션은 응답 provider 고유값 + 전체 (DIFF-003) |
+| §3 Props `assets` | `hosts` + `isLoading`·`isError`·`errorMessage` (DIFF-015) |
+| §3 `getRowId={(r) => r.id}` | `hostId` (DIFF-002) |
+| §4 Props `servers: VirtualServer[]` | `hostId: string` — 내부에서 `useHostVmsQuery` 호출, 로딩·0건은 문구, 오류는 문구 + 다시 시도 Button (DIFF-008·015) |
+| §3 `getRowCanExpand={(row) => row.original.virtualServers.length > 0}` | 항상 `true` — 모든 호스트 확장 가능 (DIFF-010) |
+| §3 `renderSubComponent={... servers={row.original.virtualServers}}` | 펼침 시 `useHostVmsQuery(hostId)` 조회 결과 주입 (DIFF-008) |
+| §3 `virtualServerCount` 컬럼 | 서버 `vmCount` 그대로 표시 (DIFF-009) |
+| §3 상위 컬럼 accessor `deploymentDomain`·`vCore` | `deployZone`·`vcore` 매핑 (DIFF-004·006) |
+| §4 `systemStatus` Badge 3종 | `status` 원값 보존 + 색 매핑, 미지 값은 원값 + 중립색 (DIFF-011) |
+| §4 `alias`·`cluster`·`datastores` 셀 | null이면 `-` (DIFF-005) |
+| §5 `filterVirtualAssets(assets, category, field, keyword)` | `category` → `provider`, null 필드는 미매칭 (DIFF-003·013) |
+| — | 로딩·오류 상태 추가(상위 Table, 하위 패널) (DIFF-015) |
