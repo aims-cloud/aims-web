@@ -1,6 +1,6 @@
 # Research: 스케줄러 UI (017-diagnostics-scheduler)
 
-**Date**: 2026-09-03 | **Input**: spec.md, Figma 4노드, INNOGRID UI MCP + 설치본 d.ts(@innogrid/ui@0.0.54), 기존 011~016 구현
+**Date**: 2026-09-03 (Phase 1) · 2026-09-14 (Phase 2 API 연동 조사 R-5~R-8 추가) | **Input**: spec.md, Figma 4노드 + Section 479-78069, INNOGRID UI MCP + 설치본 d.ts(@innogrid/ui@0.0.54), 기존 011~016 구현, Swagger `/v3/api-docs`
 
 ## R-1. Figma 판독 (fileKey PuiZBVgfA7nUCKunjFessY)
 
@@ -117,3 +117,74 @@ const setRowSelectionKeepingCurrent: typeof setRowSelection = (updater) => {
 | D4 | 즉시 실행 = 스케줄러별 fixture 지정 결과(manualRunResult) + 실행 시점 시각 | FR-026 결정적, Math.random 금지 — data-model 확정 |
 | D5 | 검증은 필드 오류 표시 방식(버튼 상시 활성) | R-3b 선례 일치, FR-015 허용 범위 |
 | D6 | 상세 정보 공유 = SchedulerDetailGrid(KeyValueTable), 이력 공유 = SchedulerHistoryTable+SchedulerHistoryToolbar | FR-009/010/021, 사용자 지정 |
+
+## R-5. Phase 2 — 스케줄 API 조사 (2026-09-14, `/v3/api-docs` 직접 재조회 + GET·validate 실측)
+
+**Decision**: 태그 `스케줄러 (스케줄)`의 7 endpoint(목록·생성·다중 삭제·상세·편집·즉시 실행·실행 주기 검증·실행 이력)와 `GET /scheduler/workloads/resource-types`를 연동 대상으로 확정한다. 실행 상세(`/runs/{runId}`)는 Figma 화면이 없어 제외. **Rationale**: 이 Swagger는 description에 required·enum·409/400 조건·필드 의미가 기재되어 추측이 거의 필요 없다. `/scheduler/workloads*`(워크로드 1회성 배치)·`/policies*`·`/history*`·`/dispatches*`는 다른 자원이다. **실측 제한**: 서버 스케줄 0건 — 오류 형태(404·비숫자 400·잘못된 sort/resourceType/size 400)·리소스 종류·`validateCron` 7종은 실측, 목록 항목·이력 행은 미실측. 조사 목적의 생성·즉시 실행은 하지 않았다(`DELETE ?ids=999999`는 "없는 ID 무시" 확인만).
+
+**Decision**: 식별자 이원화 — 라우트·query key·삭제는 서버 PK `id`, 화면 "스케줄 ID"는 업무 키 `scheduleId`(이력은 `scheduleKey`). **Rationale**: description이 둘을 명확히 구분하고 비숫자 id는 400을 준다.
+
+**Decision**: 실행 주기 검증을 6필드로 개정하고 `validateCron`을 blur 미리보기에 사용한다. 도움말은 Figma 원문 보존 + 미지원 주석. **Rationale**: 서버가 7필드·`C`를 400으로 거부(실측)하므로 Phase 1 "6개 또는 7개"를 유지하면 사용자가 서버 오류를 만난다. `validateCron`은 브라우저 cron 해석 없이 다음 실행 시각을 보여 주는 계약된 수단. **Alternatives**: 클라이언트에서 Quartz 파서 도입 — 사용자 지시(엔진 금지)·계약 중복, 기각.
+
+**Decision**: 즉시 실행은 동기 완료 응답의 status로 결과를 알린다("접수" 없음). 사용 중지·실행 중은 버튼 비활성 + 서버 409 message. **Rationale**: description "지금 한 번 실행하고 완료된 실행 이력을 돌려줍니다(동기)", "사용 여부가 꺼져 있거나 이미 실행 중이면 409".
+
+**Decision**: 목록·이력의 검색·정렬·페이지를 서버로 전환(011 감사 로그 서버 페이지 선례). 이력 검색은 파라미터가 없어 "현재 페이지 내 검색"으로 표기. Excel은 API 없음 → 비활성+툴팁.
+
+**Decision**: fixture repository(`SchedulerRepository`·`fixtureSchedulerRepository`·`useSyncExternalStore`)를 TanStack Query 훅으로 대체하고 삭제한다. **Rationale**: 서버 페이지·비동기·mutation 상태(pending·토스트)가 필요해 동기 repository 인터페이스가 맞지 않는다. Phase 1의 "단일 주입 지점 1줄 교체" 결정은 그 지점을 훅 호출로 바꾸는 것으로 이행한다.
+
+## R-6. Phase 2 — 공통 기반·재사용 확인
+
+| 기반 | 실제 구현 | 재사용 |
+|---|---|---|
+| API Client·인증 | `src/shared/api`(`apiClient.get/post/put/delete`, envelope 언래핑, `ApiError`, GET만 인증 갱신 재시도) | `features/diagnostics-scheduler/api/schedulerApi.ts`(신규) |
+| Mutation 토스트 | `src/shared/notification/mutationToast.ts`(025 — `success` 함수형·`status:'issue'`) | `hooks/useSchedulerMutations.ts`(신규) — 즉시 실행 FAILED는 issue |
+| 서버 페이지네이션·정렬 | 011 `features/log-management/api/auditLogQueries.ts`(`AppliedLogQuery` key, `toListParams`, `mapListPage`), `components/LogTable.tsx`(controlled sorting ↔ `sort` 문자열, `totalCount`·`onPaginationChange`) | 동형 구현(`SchedulerListQuery{keyword,page,size,sort}`) |
+| 오류 분류·상세 5상태 | 005/006/007 `classify*Error` | `schedulerQueries.ts classifyScheduleError`(비숫자 id는 요청 전 차단) |
+| 일시·표시 | 007 mapper `formatServerDateTime`(UTC → 로컬) | `schedulerMapper.ts` |
+| Phase 1 컴포넌트 | `SchedulerTable`·`SchedulerHistoryTable`(정렬·페이지 controlled 전환), `SchedulerToolbar`·`SchedulerHistoryToolbar`(Excel 비활성·isRefreshing·isRunning), `SchedulerForm`(형식 검증·미리보기·isSubmitting), `SchedulerDetailGrid`(2행 추가), `SchedulerStatusBadge`(Unknown), `CronHelpModal`(주석 행) | 구조 유지, props 확장 |
+
+## R-7. Phase 2 — Figma 479-78069 비교
+
+`get_metadata` 결과 3개 프레임(10:115852·10:118351·10:119383)과 하위 구성이 R-1과 동일하다. 신규 프레임·컨트롤 없음. Phase 2 화면 변경은 데이터 출처(API)·서버 페이지, Excel 비활성, 폼 검증 문구·미리보기 1줄·사용 여부 안내 1줄, 도움말 미지원 주석, 상세 카드 2행 추가, 즉시 실행 버튼 비활성 조건, 삭제 문구에 한정된다(api-ui-differences §G).
+
+## R-8. Phase 2 — 이월 확인 항목 (구현 단계 확정)
+
+| ID | 항목 |
+|---|---|
+| R-8a | `getRuns` `sort` 허용 필드 실측(5컬럼 각각 400 여부) → 불가 컬럼은 정렬 비활성 |
+| R-8b | 서버에 스케줄이 생긴 뒤 목록 항목·이력 행 실측(`createdByName` null 여부, `resourceType` 빈 값, `lastRun*` null 조합) → api-contract §2 추기 |
+| R-8c | 즉시 실행 동기 응답 소요 시간 — pending 표시·타임아웃 정책(공통 client 기본값) 확인 |
+| R-8d | `keyword` 대상 필드 실측(스케줄 ID·이름·설명·리소스 종류 각각 검색) → FR-032 문구 확정 |
+| R-8e | 상세 카드 2행 추가·도움말 주석의 시각 대조(디자인 확인 요청 병기) |
+
+
+**구현 단계 판정 (2026-09-14, /speckit-implement)**
+
+| ID | 판정 |
+|---|---|
+| R-8a | **미실측** — 서버 스케줄 0건. 코드는 `RUN_SORT_FIELDS`(scheduleKey·startedAt·finishedAt·status·message)로 요청. 400이 확인되면 해당 컬럼 `enableSorting: false` 처리 예정 |
+| R-8b | **미실측** — 목록 항목·이력 행 실측 불가(0건). fetch 대체 데이터로 null 조합(lastRun* null, resourceType null)만 화면 검증 |
+| R-8c | **미실측(실서버)** — fetch 대체 2.5초 지연으로 pending·중복 차단·토스트 1회 확인. 공통 client에 timeout 없음 → 응답까지 pending(계약 §F 요청 유지) |
+| R-8d | **미실측** — 서버 0건. 화면 문구는 "검색어" 일반 표기 유지(필드 열거 안 함) |
+| R-8e | 상세 카드 13항목(2행 추가) · 도움말 주의사항 1건 브라우저 표시 확인. 디자인 확인 요청은 유지 |
+| R-9a | Button `isLoading` + `disabled`(설치본 d.ts 확인) — pending 중 로딩 표시로 확정 |
+| R-9b | 13항목 홀수 → 마지막 "처리 상태" 행 `fullWidthLastRow`로 전체 폭 — 브라우저 확인 |
+| R-9c | edit 페이지는 `useScheduleQuery` 5상태 분기 후 성공 시 `key={id}`로 폼 마운트(데이터 도착 후 draft 초기화, 재조회로 덮어쓰지 않음) — C14 확인 |
+
+## R-9. Phase 2 — 계획 단계 결정 (2026-09-14, /speckit-plan)
+
+**Decision**: query key에 `keyword·page·size·sort`를 전부 넣는다(007과 반대). **Rationale**: 스케줄 목록은 정렬·페이지가 서버 파라미터이고 응답이 페이지 단위라 key 분리가 정확하다(011 선례). 서버 데이터는 Query cache에만 두고 `useSyncExternalStore` snapshot을 제거한다.
+
+**Decision**: 하단 패널은 `useScheduleRunsQuery`를 직접 호출한다. **Rationale**: 006의 slot 주입은 feature 간 import 경계 때문이었고, 017은 단일 feature라 불필요. 탭 활성 조건은 패널 내부 상태로 제어.
+
+**Decision**: 즉시 실행 mutation은 자동 재시도 없음, pending 중 같은 스케줄의 즉시 실행·삭제 버튼 비활성, 결과 토스트는 응답 `run.status`로만 결정(재조회 결과·다른 사용자 실행으로 토스트 생성 금지). timeout·네트워크 오류는 "요청 실패"로 분류하고 "실행 여부는 실행 이력에서 확인" 안내를 덧붙인다. **Rationale**: 동기 API + 중복 실행 위험 + 25 토스트 1회 규칙.
+
+**Decision**: 시간대 — 일시 표시는 UTC→브라우저 로컬 변환(005~007 규칙), cron 미리보기는 서버 `localTime`·`timezone`을 그대로 표시하고 브라우저에서 재계산하지 않으며 "Asia/Seoul 기준" 문구를 명시한다. **Rationale**: 사용자 지시 "로컬 시간대로 몰래 변환 금지" — 변환 사실을 숨기지 않고 cron 해석 시간대를 서버 값으로 드러낸다.
+
+**Decision**: `validateCron`은 토스트 없이 인라인 표시(meta 미지정). **Rationale**: 필드 보조 검증이라 토스트가 소음이 되고, 025 공통 오류 처리와 중복을 피한다.
+
+**Decision**: 이력 정렬 허용 필드는 구현 시 실측(R-8a) 후 불가 컬럼은 정렬 비활성. 서버 400 message가 허용 목록을 알려 준다.
+
+**이월(구현 단계 확정)**: R-8a~e(research R-8) + R-9a 즉시 실행 pending 표시 형태(Button 로딩 여부 — innogrid Button `isLoading` prop 존재 확인), R-9b 상세 카드 13항목 배치(2열 홀수 유지 — 처리 상태 full-width 규칙), R-9c edit 페이지의 `useScheduleQuery` 5상태와 폼 초기화 순서(데이터 도착 후 마운트).
+
+**analyze 반영(2026-09-14)**: FR-003·FR-004·FR-009·FR-029·SC-003·US 본문에 Phase 2 주석 병기(I1~I4·I6·A2), ui-contract에 우선순위 1줄(I5). **U1**: 공통 `httpClient`에 요청 timeout이 없음을 확인 — 즉시 실행은 응답까지 pending(임의 timeout 미도입, §F 확인 요청), A1 failure 문구를 "즉시 실행 요청에 실패했습니다."로 단순화.

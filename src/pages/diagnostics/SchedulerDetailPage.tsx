@@ -1,85 +1,114 @@
-import { useMemo, useState, useSyncExternalStore } from 'react'
+import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { AlertDialog, Button, Tabs } from '@innogrid/ui'
+import {
+  SCHEDULE_ID_PATTERN,
+  classifyScheduleError,
+  schedulerErrorMessage,
+} from '../../features/diagnostics-scheduler/api/schedulerQueries'
 import SchedulerDetailGrid from '../../features/diagnostics-scheduler/components/SchedulerDetailGrid'
-import SchedulerHistoryTable from '../../features/diagnostics-scheduler/components/SchedulerHistoryTable'
-import SchedulerHistoryToolbar from '../../features/diagnostics-scheduler/components/SchedulerHistoryToolbar'
-import { filterRuns } from '../../features/diagnostics-scheduler/model/schedulerPresentation'
-import { fixtureSchedulerRepository } from '../../features/diagnostics-scheduler/mocks/fixtureSchedulerRepository'
-import type { SchedulerRepository } from '../../features/diagnostics-scheduler/repository/schedulerRepository'
+import SchedulerHistorySection from '../../features/diagnostics-scheduler/components/SchedulerHistorySection'
+import { useDeleteSchedules, useRunScheduleNow } from '../../features/diagnostics-scheduler/hooks/useSchedulerMutations'
+import { useScheduleQuery } from '../../features/diagnostics-scheduler/hooks/useSchedulerQueries'
 import ContentCard from '../../shared/components/ContentCard'
 
-/** 단일 주입 지점 — API 전환 시 이 한 줄만 교체한다(FR-031, ui-contract). */
-const schedulerRepository: SchedulerRepository = fixtureSchedulerRepository
+function NotFoundMessage({ text }: { text: string }) {
+  return (
+    <div className="flex flex-col items-start gap-3 px-6 pb-6">
+      <p className="text-[13px] text-gray-600">{text}</p>
+      <Link to="/diagnostics/scheduler" className="text-[13px] text-status-positive underline">
+        스케줄러 목록으로 이동
+      </Link>
+    </div>
+  )
+}
 
 /**
- * 스케줄러 상세 (Figma 10:119383, specs/017 US5).
+ * 스케줄러 상세 (Figma 10:119383, specs/017 US5, Phase 2 API 연동).
  *
  * - breadcrumb·타이틀은 라우트 handle로 AppLayout이 렌더한다.
- * - 상세 정보·실행 이력은 목록 하단 패널과 동일 구성 요소를 공유한다(FR-009/010/021).
- * - repository 구독으로 같은 세션의 편집·즉시 실행 변경이 즉시 반영된다(SC-003).
+ * - SCHEDULER-API-UI-DIFF-022: `GET /scheduler/schedules/{id}`(useScheduleQuery, 목록 캐시 initialData). 직접 URL·새로고침 진입(FR-022).
+ *   비숫자 id는 서버 400("기대 형식: Long") → 요청 없이 미존재 안내(DIFF-002).
+ * - SCHEDULER-API-UI-DIFF-023: 로딩 / 미존재(404) / 권한(403) / 그 외 오류(다시 시도) / 성공 5상태 분기.
+ * - SCHEDULER-API-UI-DIFF-019: 실행 이력은 SchedulerHistorySection(서버 페이지, 현재 페이지 검색) 공유(FR-021).
+ * - SCHEDULER-API-UI-DIFF-016·017·018: 즉시 실행(사용 중지·실행 중 비활성)·삭제(성공 시 목록 이동). 결과는 025 공통 토스트.
  */
 export default function SchedulerDetailPage() {
   const navigate = useNavigate()
-  const { schedulerId } = useParams()
-  const schedulers = useSyncExternalStore(schedulerRepository.subscribe, schedulerRepository.list)
+  const { schedulerId = '' } = useParams()
   const [isDeleteOpen, setIsDeleteOpen] = useState(false)
-  const [historyKeyword, setHistoryKeyword] = useState('')
-  const [historyPageResetKey, setHistoryPageResetKey] = useState(0)
-  const [historyRefreshKey, setHistoryRefreshKey] = useState(0)
 
-  const scheduler = schedulers.find((item) => item.id === schedulerId) ?? null
+  const scheduleQuery = useScheduleQuery(schedulerId)
+  const deleteSchedules = useDeleteSchedules()
+  const runNow = useRunScheduleNow()
 
-  // 즉시 실행이 대상 객체를 교체하므로 scheduler 참조 변경으로 이력이 함께 갱신된다(FR-027).
-  const runs = useMemo(
-    () => (scheduler === null ? [] : schedulerRepository.listRuns(scheduler.id)),
-    [scheduler],
-  )
-  const filteredRuns = useMemo(() => filterRuns(runs, historyKeyword), [runs, historyKeyword])
+  if (!SCHEDULE_ID_PATTERN.test(schedulerId)) {
+    return <NotFoundMessage text="존재하지 않는 스케줄러입니다." />
+  }
 
-  // 존재하지 않는 schedulerId — 빈 상세 화면 대신 안내와 목록 동선(FR-022)
-  if (scheduler === null) {
+  if (scheduleQuery.isPending) {
+    return <p className="px-6 pb-6 text-[13px] text-gray-300">스케줄러 정보를 불러오는 중입니다.</p>
+  }
+
+  if (scheduleQuery.isError) {
+    const kind = classifyScheduleError(scheduleQuery.error)
+    if (kind === 'not-found' || kind === 'forbidden') {
+      return <NotFoundMessage text={schedulerErrorMessage(scheduleQuery.error)} />
+    }
     return (
       <div className="flex flex-col items-start gap-3 px-6 pb-6">
-        <p className="text-[13px] text-gray-600">존재하지 않는 스케줄러입니다.</p>
-        <Link to="/diagnostics/scheduler" className="text-[13px] text-status-positive underline">
-          스케줄러 목록으로 이동
-        </Link>
+        <p role="alert" className="text-[13px] text-red-500">
+          {schedulerErrorMessage(scheduleQuery.error)}
+        </p>
+        <Button color="secondary" onClick={() => void scheduleQuery.refetch()}>
+          다시 시도
+        </Button>
       </div>
     )
   }
 
-  const handleHistorySearch = (keyword: string) => {
-    setHistoryKeyword(keyword)
-    setHistoryPageResetKey((key) => key + 1)
-  }
+  const scheduler = scheduleQuery.data
 
-  const handleHistoryRefresh = () => {
-    setHistoryKeyword('')
-    setHistoryRefreshKey((key) => key + 1)
-  }
+  // SCHEDULER-API-UI-DIFF-017: 사용 중지·실행 중은 서버 409 → 사전 비활성 + 툴팁. 편집은 실행 중에도 허용(Clarify Q4)
+  const runBlockedReason = !scheduler.enabled
+    ? '사용 여부가 꺼진 스케줄은 즉시 실행할 수 없습니다.'
+    : scheduler.status === 'Running'
+      ? '실행 중입니다.'
+      : undefined
 
   const handleConfirmDelete = () => {
-    schedulerRepository.remove(scheduler.id)
-    setIsDeleteOpen(false)
-    navigate('/diagnostics/scheduler')
+    if (deleteSchedules.isPending) return false
+    deleteSchedules.mutate([scheduler.id], {
+      onSuccess: () => {
+        setIsDeleteOpen(false)
+        navigate('/diagnostics/scheduler')
+      },
+    })
+    return false
   }
 
   return (
     <div className="flex h-full flex-col gap-4 overflow-y-auto px-6 pb-6">
       <div className="flex items-center gap-1.5">
-        <Button
-          color="secondary"
-          onClick={() => navigate(`/diagnostics/scheduler/${scheduler.id}/edit`)}
-        >
+        <Button color="secondary" onClick={() => navigate(`/diagnostics/scheduler/${scheduler.id}/edit`)}>
           편집
         </Button>
-        <Button color="secondary" onClick={() => setIsDeleteOpen(true)}>
+        <Button color="secondary" disabled={deleteSchedules.isPending || runNow.isPending} onClick={() => setIsDeleteOpen(true)}>
           삭제
         </Button>
-        <Button color="secondary" onClick={() => schedulerRepository.runNow(scheduler.id)}>
-          즉시 실행
-        </Button>
+        <span title={runBlockedReason}>
+          <Button
+            color="secondary"
+            disabled={runBlockedReason !== undefined || runNow.isPending || deleteSchedules.isPending}
+            isLoading={runNow.isPending}
+            onClick={() => {
+              // SCHEDULER-API-UI-DIFF-016: 응답까지 pending·중복 클릭 차단. 결과는 응답 status로만 토스트
+              if (!runNow.isPending) runNow.mutate(scheduler.id)
+            }}
+          >
+            즉시 실행
+          </Button>
+        </span>
       </div>
       <ContentCard title="상세 정보">
         <SchedulerDetailGrid scheduler={scheduler} />
@@ -87,24 +116,7 @@ export default function SchedulerDetailPage() {
       <div className="flex flex-col pt-2">
         <Tabs
           labels={['실행 이력']}
-          components={[
-            <div key="history" className="flex flex-col gap-4 pt-4">
-              <SchedulerHistoryToolbar
-                key={`history-toolbar-${historyRefreshKey}`}
-                onSearch={handleHistorySearch}
-                onClickRefresh={handleHistoryRefresh}
-              />
-              {/* 가상 스크롤 Table은 고정 높이 grid 래퍼가 필요하다(008 선례) */}
-              <div className="grid h-[520px]">
-                <SchedulerHistoryTable
-                  key={`history-table-${historyRefreshKey}`}
-                  runs={filteredRuns}
-                  filterApplied={historyKeyword.trim() !== ''}
-                  pageResetKey={historyPageResetKey}
-                />
-              </div>
-            </div>,
-          ]}
+          components={[<SchedulerHistorySection key="history" schedulerId={scheduler.id} active height={520} />]}
         />
       </div>
       {isDeleteOpen && (
@@ -114,10 +126,13 @@ export default function SchedulerDetailPage() {
           title="스케줄러 삭제"
           confirmButtonText="삭제"
           cancelButtonText="취소"
-          onClickClose={() => setIsDeleteOpen(false)}
+          onClickClose={() => {
+            if (!deleteSchedules.isPending) setIsDeleteOpen(false)
+          }}
           onClickConfirm={handleConfirmDelete}
         >
-          {`'${scheduler.name}' 스케줄러를 삭제하시겠습니까? 삭제된 스케줄러는 복구할 수 없습니다.`}
+          {/* SCHEDULER-API-UI-DIFF-018: 대상 명시 + 서버 계약(이력 함께 삭제·실행 중 409) 안내 */}
+          {`'${scheduler.name}' (${scheduler.scheduleKey}) 스케줄러를 삭제하시겠습니까? 실행 이력도 함께 삭제되며, 실행 중인 스케줄은 삭제할 수 없습니다. 삭제된 스케줄러는 복구할 수 없습니다.`}
         </AlertDialog>
       )}
     </div>

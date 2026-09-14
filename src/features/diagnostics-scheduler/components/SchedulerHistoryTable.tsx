@@ -1,83 +1,86 @@
-import { useEffect, useMemo } from 'react'
-import {
-  Table,
-  useTablePagination,
-  useTableSort,
-  type ColDef,
-  type PaginationState,
-  type TableRow,
-} from '@innogrid/ui'
-import { displayValue, toTimestamp } from '../model/schedulerPresentation'
+import { useMemo } from 'react'
+import { Table, type ColDef, type PaginationState, type Sorting, type TableRow } from '@innogrid/ui'
+import { displayValue } from '../model/schedulerPresentation'
+import { RUN_SORT_FIELDS, fromSortParam, toSortParam } from '../model/schedulerQuery'
 import type { SchedulerRun } from '../types/scheduler'
 import SchedulerStatusBadge from './SchedulerStatusBadge'
 
 interface SchedulerHistoryTableProps {
-  /** 검색이 적용된 이력 — 필터링은 부모가 사전 수행한다. */
+  /** 현재 페이지 항목(현재 페이지 내 클라이언트 검색이 적용된 결과 — DIFF-019). */
   runs: SchedulerRun[]
-  /** 검색 적용 여부 — 빈 상태 문구 분기. */
+  /** 서버 `totalElements`(검색 필터 전) */
+  totalCount: number
+  /** 현재 페이지 내 검색 적용 여부 — 빈 상태 문구 분기. */
   filterApplied: boolean
-  /** 증가 시 1페이지로 이동 — 검색 조건 변경. */
-  pageResetKey: number
+  pagination: PaginationState
+  onPaginationChange: (next: PaginationState) => void
+  sort: string
+  onSortChange: (sort: string | null) => void
+  isLoading?: boolean
+  isError?: boolean
+  errorMessage?: string
 }
 
 /**
- * 실행 이력 테이블 (Figma 10:119383 — 5컬럼) — 목록 하단 실행 이력 탭과
- * 상세 페이지가 공유한다(FR-010/021, 008 AlarmHistoryTable 구조).
+ * 실행 이력 테이블 (Figma 10:119383 — 5컬럼) — 목록 하단 실행 이력 탭과 상세 페이지가 공유한다(FR-010/021).
+ * SCHEDULER-API-UI-DIFF-019: 서버 페이지·정렬(controlled). 정렬 허용 필드는 Swagger 미기재(R-8a) — 응답 필드명으로 요청하고
+ *   400이면 해당 컬럼 정렬을 비활성화한다. 첫 컬럼 "스케줄 ID" = `scheduleKey`(업무 키, DIFF-002). RUNNING이면 종료 시간 '-'.
  */
 export default function SchedulerHistoryTable({
   runs,
+  totalCount,
   filterApplied,
-  pageResetKey,
+  pagination,
+  onPaginationChange,
+  sort,
+  onSortChange,
+  isLoading = false,
+  isError = false,
+  errorMessage,
 }: SchedulerHistoryTableProps) {
-  const { sorting, setSorting } = useTableSort()
-  const { pagination, setPagination } = useTablePagination({
-    initialState: { pageIndex: 0, pageSize: 10 },
-  })
-
-  useEffect(() => {
-    setPagination((prev: PaginationState) => ({ ...prev, pageIndex: 0 }))
-  }, [pageResetKey, setPagination])
-
   const columns = useMemo<ColDef<SchedulerRun>[]>(
     () => [
-      { id: 'schedulerId', header: '스케줄 ID', accessorKey: 'schedulerId' },
+      { id: 'scheduleKey', header: '스케줄 ID', accessorKey: 'scheduleKey' },
       { id: 'startedAt', header: '시작 시간', accessorKey: 'startedAt' },
-      {
-        id: 'endedAt',
-        header: '종료 시간',
-        accessorFn: (row: SchedulerRun) => toTimestamp(row.endedAt),
-        cell: ({ row }: { row: TableRow<SchedulerRun> }) => displayValue(row.original.endedAt),
-      },
+      { id: 'endedAt', header: '종료 시간', accessorFn: (row: SchedulerRun) => displayValue(row.endedAt) },
       {
         id: 'status',
         header: '처리 상태',
         accessorKey: 'status',
         cell: ({ row }: { row: TableRow<SchedulerRun> }) => (
-          <SchedulerStatusBadge status={row.original.status} />
+          <SchedulerStatusBadge status={row.original.status} statusRaw={row.original.statusRaw} />
         ),
         meta: { enableTooltip: false },
       },
-      {
-        id: 'message',
-        header: '메시지',
-        accessorFn: (row: SchedulerRun) => displayValue(row.message),
-      },
+      { id: 'message', header: '메시지', accessorFn: (row: SchedulerRun) => displayValue(row.message) },
     ],
     [],
   )
+
+  const sorting = fromSortParam(sort, RUN_SORT_FIELDS)
+  const handleSortingChange: React.Dispatch<React.SetStateAction<Sorting>> = (updater) => {
+    const next = typeof updater === 'function' ? updater(sorting) : updater
+    onSortChange(toSortParam(next, RUN_SORT_FIELDS))
+  }
+  const handlePaginationChange: React.Dispatch<React.SetStateAction<PaginationState>> = (updater) => {
+    const next = typeof updater === 'function' ? updater(pagination) : updater
+    onPaginationChange(next)
+  }
 
   return (
     <Table
       columns={columns}
       data={runs}
-      totalCount={runs.length}
+      totalCount={totalCount}
       getRowId={(row) => row.id}
       sorting={sorting}
-      setSorting={setSorting}
-      useClientPagination
+      setSorting={handleSortingChange}
       pagination={pagination}
-      setPagination={setPagination}
-      emptyMessage={filterApplied ? '검색 결과가 없습니다.' : '실행 이력이 없습니다.'}
+      setPagination={handlePaginationChange}
+      isLoading={isLoading}
+      isError={isError}
+      errorMessage={errorMessage}
+      emptyMessage={filterApplied ? '현재 페이지에 일치하는 이력이 없습니다.' : '실행 이력이 없습니다.'}
     />
   )
 }

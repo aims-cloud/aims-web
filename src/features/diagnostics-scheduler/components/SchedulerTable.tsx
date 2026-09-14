@@ -1,89 +1,74 @@
-import { useEffect, useMemo } from 'react'
-import {
-  Table,
-  useTablePagination,
-  useTableSort,
-  type ColDef,
-  type PaginationState,
-  type RowSelection,
-  type TableRow,
-} from '@innogrid/ui'
-import { displayValue, formatBoolean, toTimestamp } from '../model/schedulerPresentation'
+import { useMemo } from 'react'
+import { Table, type ColDef, type PaginationState, type RowSelection, type Sorting, type TableRow } from '@innogrid/ui'
+import { displayValue, formatBoolean } from '../model/schedulerPresentation'
+import { SCHEDULE_SORT_FIELDS, fromSortParam, toSortParam } from '../model/schedulerQuery'
 import type { Scheduler } from '../types/scheduler'
 import SchedulerStatusBadge from './SchedulerStatusBadge'
 
 interface SchedulerTableProps {
-  /** 필터가 적용된 목록 — 필터링은 페이지가 사전 수행한다(011/014 선례). */
+  /** 현재 페이지 항목 — 검색·정렬·페이지는 서버가 수행한다(DIFF-005). */
   schedulers: Scheduler[]
+  /** 서버 `totalElements` */
+  totalCount: number
   /** 검색 적용 여부 — 데이터 없음과 검색 0건 문구 구분(FR-005). */
   filterApplied: boolean
-  /** 증가 시 1페이지로 이동 — 검색 조건 변경(FR-004). */
-  pageResetKey: number
+  /** 서버 페이지(0-based pageIndex ↔ query.page-1) */
+  pagination: PaginationState
+  onPaginationChange: (next: PaginationState) => void
+  /** 서버 정렬 '{필드},{asc|desc}' */
+  sort: string
+  onSortChange: (sort: string | null) => void
   rowSelection: RowSelection
   setRowSelection: React.Dispatch<React.SetStateAction<RowSelection>>
+  /** SCHEDULER-API-UI-DIFF-023: 조회 상태 — 빈 목록으로 위장하지 않는다 */
+  isLoading?: boolean
+  isError?: boolean
+  errorMessage?: string
 }
 
 /**
  * 스케줄러 목록 테이블 (Figma 10:115852 — 10컬럼 균등 폭, 전 컬럼 정렬).
- * 시작/종료 시간 정렬은 timestamp accessorFn(null → -1 최하위, 013 선례),
- * 처리 상태는 Badge 셀(FR-006), Row 클릭 단일 선택은 부모의 유지 wrapper가 처리한다.
+ * SCHEDULER-API-UI-DIFF-005: 정렬·페이지는 controlled — Table은 표시 상태만 갖고 서버 query를 갱신한다(011 LogTable 동형).
+ *   `useClientPagination` 없음(서버/클라이언트 중복 금지). 컬럼 id는 SCHEDULE_SORT_FIELDS 키와 일치.
+ * SCHEDULER-API-UI-DIFF-002: 행 id = 서버 PK(`getRowId`), 첫 컬럼 "스케줄 ID"는 업무 키 `scheduleKey`.
+ * 처리 상태는 Badge 셀(FR-006, DIFF-004), 시작/종료 null은 '-'(Running·실행 전). Row 클릭 단일 선택은 부모 wrapper가 처리한다.
  */
 export default function SchedulerTable({
   schedulers,
+  totalCount,
   filterApplied,
-  pageResetKey,
+  pagination,
+  onPaginationChange,
+  sort,
+  onSortChange,
   rowSelection,
   setRowSelection,
+  isLoading = false,
+  isError = false,
+  errorMessage,
 }: SchedulerTableProps) {
-  const { sorting, setSorting } = useTableSort()
-  const { pagination, setPagination } = useTablePagination({
-    initialState: { pageIndex: 0, pageSize: 10 },
-  })
-
-  // 검색 조건 변경 시 첫 페이지로 이동한다(FR-004 — 011 pageResetKey 선례).
-  useEffect(() => {
-    setPagination((prev: PaginationState) => ({ ...prev, pageIndex: 0 }))
-  }, [pageResetKey, setPagination])
-
   const columns = useMemo<ColDef<Scheduler>[]>(
     () => [
-      { id: 'id', header: '스케줄 ID', accessorKey: 'id' },
+      { id: 'scheduleKey', header: '스케줄 ID', accessorKey: 'scheduleKey' },
       { id: 'name', header: '스케줄명', accessorKey: 'name' },
-      { id: 'resourceType', header: '리소스 종류', accessorKey: 'resourceType' },
+      {
+        id: 'resourceType',
+        header: '리소스 종류',
+        // SCHEDULER-API-UI-DIFF-010: 저장값이 비어 있으면 '-'(VM으로 위장하지 않음)
+        accessorFn: (row: Scheduler) => displayValue(row.resourceType),
+      },
       { id: 'cronExpression', header: '실행 주기', accessorKey: 'cronExpression' },
-      {
-        id: 'description',
-        header: '설명',
-        accessorFn: (row: Scheduler) => displayValue(row.description),
-      },
-      {
-        id: 'autoRun',
-        header: '자동 실행 여부',
-        accessorFn: (row: Scheduler) => formatBoolean(row.autoRun),
-      },
-      {
-        id: 'enabled',
-        header: '사용 여부',
-        accessorFn: (row: Scheduler) => formatBoolean(row.enabled),
-      },
-      {
-        id: 'lastRunStartedAt',
-        header: '시작 시간',
-        accessorFn: (row: Scheduler) => toTimestamp(row.lastRunStartedAt),
-        cell: ({ row }: { row: TableRow<Scheduler> }) => displayValue(row.original.lastRunStartedAt),
-      },
-      {
-        id: 'lastRunEndedAt',
-        header: '종료 시간',
-        accessorFn: (row: Scheduler) => toTimestamp(row.lastRunEndedAt),
-        cell: ({ row }: { row: TableRow<Scheduler> }) => displayValue(row.original.lastRunEndedAt),
-      },
+      { id: 'description', header: '설명', accessorFn: (row: Scheduler) => displayValue(row.description) },
+      { id: 'autoRun', header: '자동 실행 여부', accessorFn: (row: Scheduler) => formatBoolean(row.autoRun) },
+      { id: 'enabled', header: '사용 여부', accessorFn: (row: Scheduler) => formatBoolean(row.enabled) },
+      { id: 'lastRunStartedAt', header: '시작 시간', accessorFn: (row: Scheduler) => displayValue(row.lastRunStartedAt) },
+      { id: 'lastRunEndedAt', header: '종료 시간', accessorFn: (row: Scheduler) => displayValue(row.lastRunEndedAt) },
       {
         id: 'status',
         header: '처리 상태',
         accessorKey: 'status',
         cell: ({ row }: { row: TableRow<Scheduler> }) => (
-          <SchedulerStatusBadge status={row.original.status} />
+          <SchedulerStatusBadge status={row.original.status} statusRaw={row.original.statusRaw} />
         ),
         meta: { enableTooltip: false },
       },
@@ -91,19 +76,32 @@ export default function SchedulerTable({
     [],
   )
 
+  // 서버 sort ↔ Table Sorting 상호 변환(controlled). 서버 정렬만 존재하므로 Table은 표시 상태만 갖는다.
+  const sorting = fromSortParam(sort, SCHEDULE_SORT_FIELDS)
+  const handleSortingChange: React.Dispatch<React.SetStateAction<Sorting>> = (updater) => {
+    const next = typeof updater === 'function' ? updater(sorting) : updater
+    onSortChange(toSortParam(next, SCHEDULE_SORT_FIELDS))
+  }
+  const handlePaginationChange: React.Dispatch<React.SetStateAction<PaginationState>> = (updater) => {
+    const next = typeof updater === 'function' ? updater(pagination) : updater
+    onPaginationChange(next)
+  }
+
   return (
     <Table
       columns={columns}
       data={schedulers}
-      totalCount={schedulers.length}
+      totalCount={totalCount}
       getRowId={(row) => row.id}
       sorting={sorting}
-      setSorting={setSorting}
-      useClientPagination
+      setSorting={handleSortingChange}
       pagination={pagination}
-      setPagination={setPagination}
+      setPagination={handlePaginationChange}
       rowSelection={rowSelection}
       setRowSelection={setRowSelection}
+      isLoading={isLoading}
+      isError={isError}
+      errorMessage={errorMessage}
       emptyMessage={filterApplied ? '검색 결과가 없습니다.' : '등록된 스케줄러가 없습니다.'}
     />
   )

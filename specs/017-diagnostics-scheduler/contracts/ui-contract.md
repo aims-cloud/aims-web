@@ -2,6 +2,8 @@
 
 **Date**: 2026-09-03 | **Figma**: 목록 10:115852 · 생성 10:118351 · 실행주기 설명 10:117975 · 상세 10:119383 (fileKey PuiZBVgfA7nUCKunjFessY)
 
+> **Phase 2(2026-09-14)**: 데이터·동작 계약은 [api-query-contract.md](./api-query-contract.md)가 우선한다. 이 문서의 `runNow` fixture(§8)·`existingIds`·`useClientPagination`·Excel no-op seam 서술은 Phase 1 이력이다(DIFF-001·008·012·016).
+
 ## 1. 라우트 계약
 
 | 경로 | 페이지 | handle(breadcrumb / title) |

@@ -13,6 +13,8 @@ export const CRON_FORMAT_GUIDE = {
   fieldOrder: '[초] [분] [시] [일] [월] [요일] [연도]',
   cautionTitle: '주의사항',
   cautions: [
+    // SCHEDULER-API-UI-DIFF-013: 서버 계약(Quartz 6필드, 연도·C 미지원, 최소 60초, KST 해석) — Figma 원문 위에 병기(디자인 문구 갱신 요청)
+    "이 시스템은 6필드(초 분 시 일 월 요일)만 지원하며 연도 필드와 'C'는 사용할 수 없습니다. 최소 실행 간격은 60초이고 한국 시간(Asia/Seoul) 기준으로 해석됩니다.",
     '일자를 나타내는 필드와 요일을 나타내는 필드는 동시에 설정 할 수 없습니다. 이 경우는 둘 중 하나의 필드는 "?"로 설정하여, 고려되지 않도록 하여야 합니다.',
     "'C' 문자에 대한 구현은 완전하지 않습니다.",
   ],
@@ -32,7 +34,8 @@ export const CRON_FIELD_ROWS: readonly CronFieldRow[] = [
   { name: '일', required: 'Y', values: '1-31', specialCharacters: ',-*?/LWC' },
   { name: '월', required: 'Y', values: '1-12 or JAN-DEC', specialCharacters: ',-*/' },
   { name: '요일', required: 'Y', values: '1-7 or SUN-SAT', specialCharacters: ',-*?/LC#' },
-  { name: '년도', required: 'N', values: 'empty, 1970-2099', specialCharacters: ',-*/' },
+  // SCHEDULER-API-UI-DIFF-013: 연도(7번째) 필드는 서버가 400으로 거부 — Figma 원문 유지 + 미지원 표기
+  { name: '년도 (미지원)', required: 'N', values: 'empty, 1970-2099', specialCharacters: ',-*/' },
 ] as const
 
 export interface CronSpecialCharacterRow {
@@ -82,8 +85,9 @@ export const CRON_SPECIAL_CHARACTER_ROWS: readonly CronSpecialCharacterRow[] = [
   },
   {
     symbol: 'C',
+    // SCHEDULER-API-UI-DIFF-013: 서버 미지원 특수문자
     description:
-      '"calendar"의 약자로 트리거에 설정된 Quartz Calendar에 의하여 해당 값이 결정됩니다. Calendar가 설정되어 있지 않으면, 트리거의 실행에 대하여 항상 허용하는 Calendar가 설정된 것으로 간주합니다.',
+      '(이 시스템 미지원) "calendar"의 약자로 트리거에 설정된 Quartz Calendar에 의하여 해당 값이 결정됩니다. Calendar가 설정되어 있지 않으면, 트리거의 실행에 대하여 항상 허용하는 Calendar가 설정된 것으로 간주합니다.',
   },
 ] as const
 
@@ -96,8 +100,8 @@ export const CRON_EXAMPLE_ROWS: readonly CronExampleRow[] = [
   { expression: '0 0 12 * * ?', description: '매일 12시 정각에 실행' },
   { expression: '0 15 10 ? * *', description: '매일 10시 15분에 실행' },
   { expression: '0 15 10 * * ?', description: '매일 10시 15분에 실행' },
-  { expression: '0 15 10 * * ? *', description: '매일 10시 15분에 실행' },
-  { expression: '0 15 10 * * ? 2005', description: '2005년도에 한하여 매일 10시 15분에 실행' },
+  { expression: '0 15 10 * * ? *', description: '매일 10시 15분에 실행 — 연도 필드 미지원(7필드)' },
+  { expression: '0 15 10 * * ? 2005', description: '2005년도에 한하여 매일 10시 15분에 실행 — 연도 필드 미지원' },
   { expression: '0 * 14 * * ?', description: '매일 2시부터 2시 59분까지 매분 실행' },
   { expression: '0 0/5 14 * * ?', description: '매일 2시 정각부터 2시 55분까지 매5분마다 실행' },
   {
@@ -113,7 +117,7 @@ export const CRON_EXAMPLE_ROWS: readonly CronExampleRow[] = [
   { expression: '0 15 10 ? * 6L', description: '매달 마지막 금요일 10시 15분에 실행' },
   {
     expression: '0 15 10 ? * 6L 2002-2005',
-    description: '2002년부터 2005년 매달 마지막 금요일 10시 15분에 실행',
+    description: '2002년부터 2005년 매달 마지막 금요일 10시 15분에 실행 — 연도 필드 미지원',
   },
   { expression: '0 15 10 ? * 6#3', description: '매달 3번째 금요일 10시 15분에 실행' },
   { expression: '0 0 12 1/5 * ?', description: '매달 1일부터 5일 간격으로 12시에 실행' },

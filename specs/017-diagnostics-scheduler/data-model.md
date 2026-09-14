@@ -144,3 +144,129 @@ export interface SchedulerRepository {
 - `filterSchedulers(items, keyword)`: id·name·resourceType·description 4필드 소문자 부분 일치(FR-004)
 - `filterRuns(items, keyword)`: 이력 검색 — schedulerId·status·message 등 텍스트 컬럼 부분 일치(하단 패널·상세 공용)
 - 날짜는 fixture가 'YYYY-MM-DD HH:mm:ss' 문자열 권위값 + 즉시 실행 생성분은 `toFullText(date)` 헬퍼(011 선례 padStart)로 동일 포맷 생성
+
+# Phase 2: API 연동 데이터 모델 (2026-09-14)
+
+Phase 1 §1~§9는 이력으로 보존한다(§3 ManualRunResult·§6 RESOURCE_TYPE_OPTIONS·§7 SchedulerRepository·§8 fixture 규칙은 Phase 2에서 폐기). DTO는 [contracts/api-contract.md](./contracts/api-contract.md) §1, 매핑은 [contracts/api-query-contract.md](./contracts/api-query-contract.md) §4.
+
+## 1. 타입 변경 (`types/scheduler.ts`)
+
+### SchedulerStatus
+
+```ts
+export type SchedulerStatus = 'Completed' | 'Running' | 'Failed' | 'Pending' | 'Unknown'
+```
+- 서버 `lastRunStatus`/`run.status`: COMPLETED·RUNNING·FAILED → 대응, null → Pending(실행 전), 그 외 → Unknown(`statusRaw` 원문 병기, neutral). Badge 색은 Phase 1 R-1f 유지 + Unknown=`neutral`.
+
+### Scheduler (ViewModel)
+
+| 필드 | Phase 1 | Phase 2 | 이유 |
+|---|---|---|---|
+| id | 사용자 입력 스케줄 ID | **서버 PK 문자열**(`String(ScheduleResponse.id)`) — 라우트·key·삭제 | DIFF-002 |
+| scheduleKey | — | **신규** `scheduleId`(업무 키) — 화면 "스케줄 ID" | DIFF-002 |
+| resourceType | `string`(fixture enum) | `string \| null`(서버 enum 4종, 빈 값 null → "-") | DIFF-010 |
+| status / statusRaw | 4종 | 5종 + 원문 | DIFF-004 |
+| lastRunStartedAt / lastRunEndedAt | 로컬 문자열 | UTC → 로컬 변환, null 유지 | DIFF-003 |
+| lastRunMessage / nextRunAt | — | **신규** `string \| null` — 상세 카드 2행 | DIFF-021 |
+| createdBy / updatedBy | 단일 문자열 | `이름 (email)` 조합(이름 없으면 email) | DIFF-003 |
+| manualRunResult | 결정적 시뮬레이션 | **삭제** | DIFF-016 |
+
+### SchedulerRun
+
+| 필드 | Phase 2 |
+|---|---|
+| id | `String(runId)` |
+| schedulerId | `String(scheduleId)`(PK, 내부) |
+| scheduleKey | 이력 표 "스케줄 ID" 컬럼 |
+| startedAt / endedAt | 로컬 변환, RUNNING이면 endedAt null |
+| status / statusRaw | 매핑 + 원문 |
+| message | null → "-" |
+| triggerType / triggeredBy / targetCount / successCount / failedCount | 보존(현재 화면 비표시) |
+
+### SchedulerDraft (폼 로컬 상태)
+
+```ts
+export interface SchedulerDraft {
+  scheduleKey: string     // create 입력, edit 표시 전용(요청에서 생략)
+  name: string
+  resourceType: string    // '' = 미선택(Figma 필수)
+  cronExpression: string
+  autoRun: boolean        // 기본 false(Figma) — 항상 명시 전송
+  enabled: boolean        // 기본 false(Figma) — 항상 명시 전송
+  description: string
+}
+```
+
+검증 규칙(DIFF-012·013 — 계약 문면만):
+
+| 필드 | 규칙 | 오류 문구 |
+|---|---|---|
+| scheduleKey(create) | 필수, `/^[A-Za-z0-9][A-Za-z0-9._-]{0,49}$/` | '스케줄 ID를 입력해주세요.' / '영문·숫자로 시작하는 영문·숫자·_ . - 50자 이내로 입력해주세요.' |
+| name | 필수, 100자 이내 | '스케줄명을 입력해주세요.' / '스케줄명은 100자 이내여야 합니다.' |
+| resourceType | 필수 선택 | '리소스 종류를 선택해주세요.' |
+| cronExpression | 필수, 공백 구분 **6개** 필드, 120자 이내 | '실행 주기를 입력해주세요.' / '실행 주기는 공백으로 구분된 6개 필드여야 합니다(연도 필드 미지원).' / '실행 주기는 120자 이내여야 합니다.' |
+| description | 300자 이내 | '설명은 300자 이내여야 합니다.' |
+
+- 중복 스케줄 ID·구문·간격·일/요일 규칙은 서버(409/400 message) + `validateCron` 미리보기. 필드 수만 맞는 입력을 유효한 cron으로 보장하지 않는다.
+
+### 신규 타입
+
+```ts
+export interface ResourceTypeOption { code: string; label: string }          // GET resource-types
+export interface CronPreview { cronExpression: string; timezone: string; nextRuns: { at: string; localTime: string; dayOfWeek: string }[] }
+export interface SchedulerListQuery { keyword?: string; page: number; size: number; sort: string }   // sort '{field},{asc|desc}', 기본 'createdAt,desc'
+export interface RunsListQuery { page: number; size: number; sort: string }                          // 기본 'startedAt,desc'
+export interface SchedulerPage<T> { items: T[]; page: number; size: number; totalElements: number; totalPages: number }
+```
+
+## 2. 화면 상태 (Phase 2 변경)
+
+### 목록 페이지
+
+| 상태 | Phase 1 | Phase 2 |
+|---|---|---|
+| 목록 데이터 | fixture `useSyncExternalStore` + 클라이언트 필터 | `useSchedulesQuery(listQuery)` — `listQuery` 로컬 상태(`{keyword?, page, size, sort}`), 검색 적용·정렬 변경 시 page 1 |
+| rowSelection | 단일 선택 | 유지, id = PK. 현재 페이지 응답에 없으면 해제 |
+| deleteTarget / 즉시 실행 | fixture 호출 | `useDeleteSchedules`·`useRunScheduleNow` + `isPending` 가드 |
+| 새로고침 | 재마운트 | `listQuery` 초기값 복귀 + `refetch()`, 선택·탭 초기화 |
+| 로딩·오류 | 없음 | query 상태 파생 |
+
+### 하단 패널
+
+| 상태 | Phase 2 |
+|---|---|
+| 상세 탭 | 목록 항목 그대로(요청 0건) |
+| 이력 탭 | `useScheduleRunsQuery(id, runsQuery, active)` — `runsQuery` 로컬 상태, 탭 활성 시 조회, 현재 페이지 클라이언트 검색(`filterRuns`) |
+| 행 변경 | `key={id}` 재마운트로 탭·검색·페이지 초기화(Phase 1 유지) |
+
+### 상세 페이지
+
+| 상태 | Phase 2 |
+|---|---|
+| scheduler | `useScheduleQuery(id)` 5상태(로딩/미존재/권한/오류/성공), 비숫자 param 선처리 |
+| runs | `useScheduleRunsQuery(id, runsQuery, true)` |
+| 편집·삭제·즉시 실행 | mutation + pending 가드, 삭제 성공 시 목록 이동 |
+
+### 폼 페이지
+
+| 상태 | Phase 2 |
+|---|---|
+| draft | 로컬 상태(Phase 1 유지). edit 초기값은 `useScheduleQuery(id)` 성공 후 `draftFromScheduler` |
+| resourceTypes | `useResourceTypesQuery()` |
+| cronPreview | `useValidateCron()` 결과(성공 `CronPreview` / 400 message) — blur 시 호출, 입력 변경 시 초기화 |
+| 제출 | `useCreateSchedule` / `useUpdateSchedule(id)`, 성공 시 응답 id로 상세 이동, 실패 시 draft 유지 |
+
+## 3. 상태 전이 (Phase 2)
+
+```
+[목록 진입] → schedules(list {page:1,size:10,sort:'createdAt,desc'}) 로딩 → 표 / 빈 / 오류
+  검색·정렬·페이지 변경 → 새 key 조회 → 선택 행 응답에 없으면 해제
+  행 클릭 → 하단 패널(상세 탭). 이력 탭 → runs(id, {page:1,...}) 조회
+  즉시 실행(enabled·미실행 중) → POST run(pending) → 응답 status: COMPLETED 토스트 / FAILED issue 토스트 → detail·runs·list invalidate
+      409(사용 중지·실행 중)·404·5xx·timeout → 요청 실패 토스트(+ "실행 여부는 실행 이력에서 확인")
+  삭제 → AlertDialog(이력 함께 삭제 안내) → DELETE ids → 성공: 닫힘·토스트·선택 해제·invalidate / 409 실행 중: 유지·message
+  새로고침 → query 초기화 + refetch
+[생성] → resource-types 로딩 → 입력 → cron blur → validate → 미리보기/필드 오류 → 생성 → POST → 성공: 응답 id 상세 이동 / 400·409: draft 유지·토스트
+[편집 :id] → detail 조회(5상태) → 프리필(스케줄 ID disabled+안내) → PUT(scheduleId 생략) → 성공: 상세 / 실패: 유지
+[상세 :id] → detail 5상태 + runs → 편집/삭제/즉시 실행 동일
+```
