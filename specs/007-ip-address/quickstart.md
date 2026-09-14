@@ -87,3 +87,72 @@ npm run dev          # http://localhost:5173
 - A1~A8 전 항목 통과(R-08a/b/d 판정 결과 기록 포함)
 - B1~B8 전 항목 통과(B7 회귀 포함)
 - `npm run lint`·`npm run build` 무오류
+
+## C. Phase 2 검증 (API 연동, 2026-09-10 계획)
+
+전제: 로그인 상태(ADMIN 테스트 계정), 실제 백엔드. 변경·오류 경로는 개발자도구에서 `window.fetch`를 감싸 해당 요청만 대체한다(백엔드 변경 없음, 앱 코드에 fixture fallback 없음). 실서버 실제 변경은 **승인된 테스트 서브넷의 예약(RESERVED) IP로만**, 할당(ALLOCATED) IP는 편집·삭제 대상으로 쓰지 않는다. 인증정보는 기록하지 않는다. 계약: [contracts/api-contract.md](./contracts/api-contract.md) · [contracts/api-query-contract.md](./contracts/api-query-contract.md).
+
+**C0 (착수 직전 필수, FR-033)**: `/v3/api-docs` 직접 재조회 → `/network/ip-addresses*` 7개의 method·파라미터·스키마가 api-contract §0과 같은지, `ReserveIpRequest`·`UpdateIpRequest`에 required가 추가되지 않았는지 확인해 이 절 상단에 1줄 기록. `GET /network/ip-addresses/{ipId}`(존재 id·`999999`·`abc`)·`histories?subnetId=`(예약 IP가 있는 서브넷) 실측값을 api-contract §3에 추기. 변경 시 계약·DIFF 먼저 갱신.
+
+| # | 시나리오 | 기대 | 근거 |
+|---|---|---|---|
+| C1 | 목록 진입 | `GET /network/zones` 1건 + `GET /network/ip-addresses`(파라미터 없음) 1건. 12컬럼, 상태 배지 할당됨/예약됨, 자원 종류 원문, 일시 로컬, 생성자 `openstack-sync` 원문 | DIFF-001·003·005 |
+| C2 | 구역 필터 선택 → 서브넷 필터 활성 → 서브넷 선택 | `subnets?zoneId=` 1건(옵션) + `ip-addresses?zoneId=` 1건 → `ip-addresses?zoneId=&subnetId=` 1건. 체크 선택 초기화. 구역 "전체" 복귀 → 서브넷 해제·비활성 | DIFF-005·008·019 |
+| C3 | 구역 빠르게 A→B 전환 | 서브넷 옵션이 B 구역 응답만 표시(A 응답이 늦게 와도 덮어쓰지 않음 — 구역별 key) | DIFF-008 |
+| C4 | 상태 필터 "예약됨" / 검색 컬럼 "할당된 자원" + 검색어 | `status=RESERVED` / `searchField=RESOURCE&keyword=` 요청 1건씩. 빈 결과 → "검색 결과가 없습니다." | DIFF-005·006 |
+| C5 | 정렬·페이지 이동·탭 재진입·창 포커스 복귀 | 요청 0건(전체 배열 클라이언트 처리, 자동 재조회 없음). 페이지 이동 시 체크 유지 | DIFF-005·007·019 |
+| C6 | 헤더 체크박스 | 현재 페이지 행만 선택/해제(전체 페이지가 선택되면 보정 필요 — 렌더 검증 기록). 툴바 "현재 페이지 N건 선택" | DIFF-019, Clarify Q2 |
+| C7 | 행 본문 클릭 → 하단 패널 상세 탭 / 행위 이력 탭 / IP 주소 탭 | 상세 탭 요청 0건(14필드). 행위 이력 탭 클릭 시 `histories?subnetId=` 1건 + 안내문 "이 IP가 속한 서브넷의 IP 주소 행위 이력입니다". IP 주소 탭 빈 상태. 체크박스 클릭은 작업 대상 불변 | DIFF-016·017 |
+| C8 | 구역·서브넷 링크 셀 | 행 선택·작업 대상 변화 없이 각 상세 이동 | Phase 1 유지 |
+| C9 | 새로고침 | 필터·검색·선택·작업 대상 초기화 + `ip-addresses` 재요청 1건 | DIFF-007 |
+| C10 | 생성 모달(단일) → 400 message(fetch 대체) | POST body `{subnetId:number, ipStart:"a.b.c.d", description}`(zoneId·ipEnd 없음). 실패 토스트에 서버 message, 모달·입력 유지. 3회 클릭 → 요청 1건 | DIFF-009·013 |
+| C11 | 생성(단일) 200(fetch 대체) | 닫힘·"IP 주소가 예약되었습니다."·`ip-addresses` 재조회 + `subnets` 캐시 invalidate | DIFF-009·021 |
+| C12 | 생성 모달 "범위" 전환 | 시작·끝 2개 4옥텟 입력 표시, 8옥텟 모두 입력 시 활성. POST body에 `ipStart`·`ipEnd`. 시작>끝 입력도 전송됨(클라이언트 검사 없음) → 서버 message | DIFF-010, Clarify Q5 |
+| C13 | 편집 모달(체크 1건) | 라디오 비표시, 구역·서브넷·IP 비활성 + "생성 후 변경할 수 없습니다", 설명만 편집. PUT body `{description}`만. 성공 시 닫힘·토스트·행 갱신. 체크 2건이면 편집 비활성 | DIFF-011 |
+| C14 | 삭제 3건(fetch 대체: 2건 200·1건 409 message) | 확인 문구에 첫 IP + "외 2건", 다른 페이지 선택 포함 시 "이 중 M건은 현재 페이지에 표시되지 않습니다", 할당 행 포함 시 경고. DELETE **순차** 3건(동시 1건). 결과: 실패 1건만 다이얼로그에 남음 + issue 토스트 "3건 중 1건 삭제에 실패했습니다. …". 성공 2건 선택 제거. IP 관련 다른 요청 0건 | DIFF-012·013, Clarify Q1 |
+| C15 | 삭제 전부 성공 | 닫힘·"IP 주소 N건이 삭제되었습니다."·선택 해제·마지막 페이지 보정·`ip-addresses`+`subnets` 재조회 | DIFF-012·021 |
+| C16 | 상세 직접 진입 `/network/ip-address/{id}` | `ip-addresses/{id}` 1건 + `histories?subnetId=` 1건. `999999` → 미존재 안내+목록 링크, `abc` → 요청 0건 | DIFF-002·015·016 |
+| C17 | 상세 편집·삭제 | C13·C15와 동일, 삭제 성공 시 목록 이동 | DIFF-011·012 |
+| C18 | 매핑(fetch 대체) | `status:'FOO'` → "알 수 없음 · FOO" 중립 배지(할당됨/예약됨으로 위장 없음), `resourceType null` → "-", `portGroup 'internal'` → 이름만 | DIFF-003·004 |
+| C19 | 오류 상태(fetch 대체 403 빈 body / 네트워크 차단) | 목록 "권한이 없어 조회할 수 없습니다." / 네트워크 문구, 이전 행 미표시 | DIFF-018 |
+| C20 | 006 회귀 | 서브넷 상세·하단 패널 IP 탭(`by-subnet`)·서브넷 목록 정상, IP 예약 생성 후 서브넷 `usedCount` 갱신 확인 | DIFF-021 |
+| C21 | 005 회귀 | 구역 목록·상세 정상(fixture 삭제 영향 없음) | DIFF-001 |
+| C22 | lint·build, fixture import | 0 오류. `src`에서 `model/fixtures` import 0건, fixture 파일 3개 부재 | — |
+| C23 | 금지 사항 스팟 체크 | `setTimeout` 0건, `/api/v1/ips` 0건, 범위 IP 배열 전개 0건, 0~255·순서·상한 검증 코드 0건, DIFF 주석이 대응표 ID와 일치 | DIFF-010·014·020 |
+| C24 | 실서버 실제 예약 생성(단일 1건·범위 2~3건) → 설명 편집 → 삭제 | 승인된 테스트 서브넷에서 수행 후 정리 — **사용자 승인 후**. `ipEnd` 단일 처리·범위 포함 여부·응답 정수 의미를 api-contract §4에 실측 추기 | §E |
+
+### 실행 기록 (2026-09-14, 구현 후 — Chrome MCP, ADMIN 로그인은 사용자가 수행)
+
+C0: `/v3/api-docs` 재조회 결과 `/network/ip-addresses*` 7개의 method·파라미터·스키마가 api-contract §0과 동일, `ReserveIpRequest`·`UpdateIpRequest` required 미추가. 변경 요청은 미실행. GET 실측: `GET /network/ip-addresses` 200 82건, `/{73}` 200, `/999999` 404, `histories?subnetId=3` 200 3건(CREATE·SUCCESS), 403은 fetch 대체로만 확인.
+
+| # | 결과 | 비고 |
+|---|---|---|
+| C1 | [X] | `zones`·`ip-addresses` 각 1건(Vite dev 503 abort 기록 동반, 실제 200). 82건 9페이지, 예약됨 배지, 생성자 원문 |
+| C2 | [X] | 구역 선택 → `subnets?zoneId=3` + `ip-addresses?zoneId=3`, 서브넷 선택 → `?zoneId=3&subnetId=3`. 체크 초기화 |
+| C3 | [ ] | 구역 A→B 빠른 전환은 브라우저 자동화 속도상 재현 불가 — 구역별 query key 분리로 설계상 보장(R-15), 코드 리뷰로 대체 |
+| C4 | [X] | `status=ALLOCATED` / `searchField=IP&keyword=172.20.0.1` 각 1건, 결과 0건 → "검색 결과가 없습니다." |
+| C5 | [X] | 페이지 이동 시 요청 0건·체크 유지(2건→page2 유지) |
+| C6 | [X] | **설치본 HeaderCheckbox가 82건(전체 페이지) 선택 → R-15a 판정 후 Checkbox+`toggleAllPageRowsSelected`로 보정**, 재검증 10건(현재 페이지)·page2 미선택·건수 유지. 툴바 "N건 선택 (전체 선택은 현재 페이지 기준)" |
+| C7 | [X] | 행 클릭 → 패널(체크 건수 불변). 행위 이력 탭 → `histories?subnetId=3` 1건, 3행, 안내문. IP 주소 탭 빈 상태 |
+| C8 | [ ] | Phase 1 `data-skip-row-click` 무변경 — 재실행 생략 |
+| C9 | [X] | 필터·선택 초기화. **초기 구현은 캐시된 `list({})`를 재요청하지 않아 `removeQueries`로 보정** 후 재요청 확인 |
+| C10 | [X] | fetch 대체 400 → 토스트에 서버 message, 모달·입력 유지. POST body `{subnetId:3, ipStart, description}`(zoneId·ipEnd 없음) |
+| C11 | [X] | 200 → 닫힘·"IP 주소가 예약되었습니다."·`ip-addresses` + `subnets?zoneId=` 재조회 |
+| C12 | [X] | 범위 전환 → 시작~끝 2입력, body `ipStart`·`ipEnd` 포함. 입력 폭은 컨테이너 맞춤으로 보정 |
+| C13 | [X] | 라디오 비표시·구역/서브넷/IP 비활성+안내, PUT `/73` body `{description}`만, 성공 토스트·재조회. 편집 모달의 생성 안내 배너는 비표시로 보정 |
+| C14 | [X] | 3건 → DELETE 73·74·75 **순차**(타임스탬프 순), 1건 409 → 다이얼로그에 실패 1건만 잔여, issue 토스트 "3건 중 1건 삭제에 실패했습니다. {message}", 체크 1건으로 축소, 성공 건 재삭제 없음 |
+| C15 | [X] | 잔여 1건 확인 → 200 → 닫힘·"IP 주소가 삭제되었습니다."·재조회·선택 해제 |
+| C16 | [X] | `/network/ip-address/73` → `/73`·`histories?subnetId=3`·`zones` 각 1건. `999999` → 404 미존재+링크, `abc` → 요청 0건 |
+| C17 | [ ] | 상세 편집·삭제는 목록과 같은 훅·컴포넌트(코드 공유) — 브라우저 재실행 생략 |
+| C18 | [X] | `status:'FOO'` → "알 수 없음" 중립 배지, `resourceType 'INSTANCE'` → 아이콘+INSTANCE, `portGroup` 이름만. **동일 IP 문자열·다른 id 2행 → 각각 선택(2건)** |
+| C19 | [X] | 403 빈 body(fetch 대체) → "권한이 없어 조회할 수 없습니다.", 행 미표시 |
+| C20 | [X] | 서브넷 상세(`/network/subnet/3`) 정상, IP 예약 성공 시 `subnets` 캐시 invalidate 요청 확인(C11) |
+| C21 | [X] | 구역 목록 정상(fixture 삭제 영향 없음) |
+| C22 | [X] | lint·tsc·build 0 오류, `model/fixtures` import 0건(다른 feature 제외), fixture 3파일 부재 |
+| C23 | [X] | `setTimeout`·`/api/v1/ips` 0건, 범위 배열 전개 없음, 순서·상한 검증 코드 없음, DIFF 주석 22종 매트릭스 대조 |
+| C24 | [ ] | 실서버 실제 변경 — **사용자 승인 대기**(T066) |
+
+### 합격 기준 (Phase 2)
+
+- C0 기록 후 C1~C23 통과(C6 HeaderCheckbox 범위 판정 기록 포함), C24는 승인 시에만
+- `npm run lint`·`npm run build` 무오류

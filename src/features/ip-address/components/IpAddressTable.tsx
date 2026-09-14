@@ -1,10 +1,11 @@
 import { useMemo } from 'react'
 import {
   CellCheckbox,
-  HeaderCheckbox,
+  Checkbox,
   Table,
   useTablePagination,
   useTableSort,
+  type CheckboxCheckedState,
   type ColDef,
   type HeaderCheckboxProps,
   type RowSelection,
@@ -28,6 +29,10 @@ interface IpAddressTableProps {
   /** 구역·서브넷 링크 셀 클릭(FR-003) — 행 선택·작업 대상 미유발. */
   onClickZone: (zoneId: string) => void
   onClickSubnet: (subnetId: string) => void
+  /** IP-ADDRESS-API-UI-DIFF-018: 조회 상태 — 빈 목록으로 위장하지 않는다 */
+  isLoading?: boolean
+  isError?: boolean
+  errorMessage?: string
 }
 
 /**
@@ -35,6 +40,10 @@ interface IpAddressTableProps {
  * 다중 선택(체크박스)과 작업 대상 행(onClickRow+activeRowId — MCP 문서화 용도)을
  * 함께 쓴다. 서브넷 상세의 IP 탭 테이블과는 컬럼 구성이 달라 별도다(R-01).
  * 목록에는 생성 일시만 있고 수정 일시 컬럼이 없다(Figma).
+ *
+ * IP-ADDRESS-API-UI-DIFF-019: 행 id = 서버 정수 id 문자열(`getRowId`) — 동일 IP 문자열이 다른 서브넷에 있어도 선택이 충돌하지 않는다.
+ *   헤더 체크박스는 현재 페이지 행 기준(설치본 HeaderCheckbox는 전체 페이지 선택 — R-15a 판정 후 Checkbox+페이지 범위 API로 보정), 페이지 이동 시 선택 유지.
+ * IP-ADDRESS-API-UI-DIFF-022: 할당된 자원 링크는 스타일만 — 대상 자원 상세 라우트·계약이 없어 이동 없음.
  */
 export default function IpAddressTable({
   ipAddresses,
@@ -45,6 +54,9 @@ export default function IpAddressTable({
   onClickRow,
   onClickZone,
   onClickSubnet,
+  isLoading = false,
+  isError = false,
+  errorMessage,
 }: IpAddressTableProps) {
   const { sorting, setSorting } = useTableSort()
   const { pagination, setPagination } = useTablePagination({
@@ -58,8 +70,17 @@ export default function IpAddressTable({
         size: 45,
         // 파라미터 타입 명시: @innogrid/ui가 @tanstack/react-table 타입 의존을
         // 선언하지 않아 콜백 시그니처가 추론되지 않는다(설치본 결함).
+        // IP-ADDRESS-API-UI-DIFF-019(Clarify Q2=A): 헤더 전체 선택 = 현재 페이지 행. 설치본 HeaderCheckbox는 렌더 검증(R-15a)에서
+        // 전체 페이지(82건)를 선택해 Figma·결정과 달라, 같은 table 인스턴스의 페이지 범위 API로 Checkbox(문서화 컴포넌트)를 구성한다.
         header: ({ table }: HeaderCheckboxProps<IpAddressViewModel>) => (
-          <HeaderCheckbox table={table} />
+          <Checkbox
+            id="ip-address-select-page"
+            aria-label="현재 페이지 전체 선택"
+            checked={
+              table.getIsAllPageRowsSelected() ? true : table.getIsSomePageRowsSelected() ? 'indeterminate' : false
+            }
+            onCheckedChange={(checked: CheckboxCheckedState) => table.toggleAllPageRowsSelected(checked === true)}
+          />
         ),
         cell: ({ row }: { row: TableRow<IpAddressViewModel> }) => <CellCheckbox row={row} />,
         meta: { enableTooltip: false },
@@ -114,7 +135,8 @@ export default function IpAddressTable({
         // 목록에서는 자원 종류가 텍스트, 아이콘은 할당된 자원 셀에 붙는다(Figma 1:55133 —
         // 서브넷 상세 IP 탭과 표현이 반대).
         header: '자원 종류',
-        accessorFn: (row: IpAddressViewModel) => row.resourceType ?? '-',
+        // SUBNET-API-UI-DIFF-015: 서버 resourceType 원문(INSTANCE 등)을 텍스트로
+        accessorFn: (row: IpAddressViewModel) => row.resourceKind ?? '-',
       },
       {
         id: 'resourceName',
@@ -159,6 +181,11 @@ export default function IpAddressTable({
     [onClickZone, onClickSubnet],
   )
 
+  // 마지막 페이지의 마지막 행 삭제 후 pageIndex 범위 보정(IP-ADDRESS-API-UI-DIFF-012, 005 NetworkZoneTable 동일)
+  const lastPageIndex = Math.max(0, Math.ceil(ipAddresses.length / pagination.pageSize) - 1)
+  const clampedPagination =
+    pagination.pageIndex > lastPageIndex ? { ...pagination, pageIndex: lastPageIndex } : pagination
+
   return (
     <Table
       useMultiSelect
@@ -169,8 +196,11 @@ export default function IpAddressTable({
       sorting={sorting}
       setSorting={setSorting}
       useClientPagination
-      pagination={pagination}
+      pagination={clampedPagination}
       setPagination={setPagination}
+      isLoading={isLoading}
+      isError={isError}
+      errorMessage={errorMessage}
       rowSelection={rowSelection}
       setRowSelection={setRowSelection}
       activeRowId={activeRowId}

@@ -21,12 +21,17 @@ export function useZoneSubnetsQuery(zoneId: string, enabled = true) {
   })
 }
 
-/** SUBNET-API-UI-DIFF-004: 006 목록 — 구역 필터는 서버 파라미터, null이면 전체 */
-export function useSubnetsQuery(zoneFilter: string | null) {
+/**
+ * SUBNET-API-UI-DIFF-004: 006 목록 — 구역 필터는 서버 파라미터, null이면 전체.
+ * IP-ADDRESS-API-UI-DIFF-008: 007이 구역→서브넷 종속 옵션으로 재사용한다 — 구역 미선택 시 호출을 막기 위한 선택적 `enabled`(기본값으로 006 호출부 무변경).
+ *   구역별 query key라 이전 구역의 늦은 응답이 현재 구역 옵션을 덮어쓰지 않는다.
+ */
+export function useSubnetsQuery(zoneFilter: string | null, enabled = true) {
   return useQuery({
     queryKey: subnetKeys.list(zoneFilter),
     queryFn: ({ signal }) =>
       fetchSubnets({ zoneId: zoneFilter ?? undefined }, signal).then((raw) => mapSubnets(raw, zoneFilter ?? undefined)),
+    enabled,
     ...COMMON,
   })
 }

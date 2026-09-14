@@ -7,13 +7,23 @@ interface ActivityLogTableProps {
   logs: ActivityLogViewModel[]
   /** 검색 조건 존재 여부. 데이터 없음과 결과 없음 문구 구분에만 쓴다. */
   searchApplied: boolean
+  /** IP-ADDRESS-API-UI-DIFF-018: 조회 상태 */
+  isLoading?: boolean
+  isError?: boolean
+  errorMessage?: string
 }
 
 /**
  * IP 주소 상세의 행위 이력 테이블 (Figma 3:58517 헤더·3:58526 행).
  * 결과 컬럼은 일반 텍스트로 표시한다 — 칩 아님(FR-021, Figma 기준).
  */
-export default function ActivityLogTable({ logs, searchApplied }: ActivityLogTableProps) {
+export default function ActivityLogTable({
+  logs,
+  searchApplied,
+  isLoading = false,
+  isError = false,
+  errorMessage,
+}: ActivityLogTableProps) {
   const { sorting, setSorting } = useTableSort()
   const { pagination, setPagination } = useTablePagination({
     initialState: { pageIndex: 0, pageSize: 10 },
@@ -60,6 +70,9 @@ export default function ActivityLogTable({ logs, searchApplied }: ActivityLogTab
       useClientPagination
       pagination={pagination}
       setPagination={setPagination}
+      isLoading={isLoading}
+      isError={isError}
+      errorMessage={errorMessage}
       emptyMessage={searchApplied ? '검색 결과가 없습니다.' : '행위 이력이 없습니다.'}
     />
   )

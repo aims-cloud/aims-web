@@ -17,6 +17,8 @@ interface ActivityLogToolbarProps {
   onChangeSearchColumn: (column: ActivityLogSearchColumn) => void
   onSearch: (keyword: string) => void
   onClickRefresh: () => void
+  /** 재조회 중 새로고침 비활성 */
+  isRefreshing?: boolean
 }
 
 /**
@@ -27,6 +29,7 @@ export default function ActivityLogToolbar({
   onChangeSearchColumn,
   onSearch,
   onClickRefresh,
+  isRefreshing = false,
 }: ActivityLogToolbarProps) {
   const [keyword, setKeyword] = useState('')
   const [columnOption, setColumnOption] = useState<SearchColumnOption | null>(null)
@@ -52,7 +55,7 @@ export default function ActivityLogToolbar({
           customSize={{ width: 260 }}
         />
       </div>
-      <IconButton icon="refresh" tooltip="새로고침" onClick={onClickRefresh} />
+      <IconButton icon="refresh" tooltip="새로고침" onClick={onClickRefresh} disabled={isRefreshing} />
     </div>
   )
 }

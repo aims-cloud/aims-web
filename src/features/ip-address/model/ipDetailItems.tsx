@@ -37,7 +37,8 @@ export function buildIpDetailItems(ipAddress: IpAddressViewModel): KeyValueItem[
       ),
     },
     { label: '상태', value: <IpStatusBadge status={ipAddress.status} /> },
-    { label: '자원 종류', value: ipAddress.resourceType ?? '-' },
+    // SUBNET-API-UI-DIFF-015: 서버 resourceType 원문 텍스트
+    { label: '자원 종류', value: ipAddress.resourceKind ?? '-' },
     {
       label: '할당 자원 (ID)',
       // 링크 스타일 표시만 — 대상 자원 화면이 없어 클릭 이동은 없다(승계 결정).
@@ -55,6 +56,7 @@ export function buildIpDetailItems(ipAddress: IpAddressViewModel): KeyValueItem[
           '-'
         ),
     },
+    // IP-ADDRESS-API-UI-DIFF-004: portGroupId 계약 없음 → 이름만. IP-ADDRESS-API-UI-DIFF-022: 할당 자원 링크는 이동 없음
     { label: '연결된 포트 그룹 (ID)', value: withId(ipAddress.portGroup, ipAddress.portGroupId) },
     { label: 'MAC 주소', value: ipAddress.macAddress ?? '-' },
     { label: '별칭', value: ipAddress.alias ?? '-' },

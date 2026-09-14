@@ -1,6 +1,6 @@
 # Research: IP 주소 관리 UI
 
-**Date**: 2026-09-01 | **Spec**: [spec.md](./spec.md)
+**Date**: 2026-09-01 (Phase 1) · 2026-09-10 (Phase 2 API 연동 조사 R-11~R-14 추가) | **Spec**: [spec.md](./spec.md)
 
 사전 조사(Figma get_design_context 전 노드, 기존 코드, innogrid-ui MCP, 설치본 교차 검증) 결과와 설계 결정. Technical Context의 NEEDS CLARIFICATION 없음(spec 단계 3건 해소: Q1 UI 흐름만 / Q2 4옥텟 분할 / Q3 라디오 전환만).
 
@@ -79,3 +79,73 @@
 ## R-10. Figma asset 정책
 
 **Decision**: 임시 URL 잔존 금지(승계). 이 화면의 시각 요소는 전부 컴포넌트 내장 + **기존 openstack.png(shared 승격)**로 충당 — 신규 다운로드 필요 건 0건. IP 입력의 "." 구분자는 텍스트로 렌더(svg 불필요), 필수 별표는 선례 방식(텍스트 `*`).
+
+## R-11. Phase 2 — IP 주소 API 조사 (2026-09-10, Swagger MCP 스냅샷 + 006 2026-09-09 실측 대조)
+
+**Decision**: 태그 `네트워크 > IP 주소`의 6 endpoint(목록 `list_5`·예약 생성 `reserve`·상세 `get_5`·설명 편집 `update_5`·삭제 `delete_5`·서브넷 단위 행위 이력 `histories_2`)를 연동 대상으로 확정한다. `listBySubnet`은 006 Phase 2가 이미 연동했으므로 그대로 둔다. **Rationale**: `/api/v1/ips*`(IP 관리 `IpAllocation`·allocateIp·releaseIp), `/topology/ports/{id}`(포트), 2026-09-08 이전 스냅샷의 `/network/ips*`(제거된 구 endpoint)는 이름만 비슷한 다른 자원이다. **Alternatives**: 목록을 `listBySubnet`으로 서브넷마다 조회 — 전체 목록·구역 필터·상태 필터·검색 계약이 `list_5`에만 있어 기각.
+
+**Decision**: 생성은 예약 등록이며 범위(ipStart~ipEnd)를 같은 endpoint가 지원한다 → 라디오 "범위"를 실동작시킨다(끝 주소 입력 추가, DIFF-010). **Rationale**: `reserve` description "단일 또는 범위(ipStart~ipEnd) 예약. 예약 상태로 관리되며 자원에 즉시 할당되지 않음"이 Figma 배너 문구와 일치한다. 사용자 지시("범위 API가 없으면 반복 단일 요청으로 대체하지 않는다")의 전제가 충족되어 반복 요청이 아닌 단일 요청으로 처리한다. **Alternatives**: Q3(전환만) 유지 — API가 있는 기능을 UI에서 막는 것이라 기각. 시각은 Figma 미정의라 표준형(같은 `IpOctetInput` 2개 + "~")으로 두고 디자인 후속.
+
+**Decision**: 편집은 설명만(`update_5` "IP 주소 편집 (설명)", `UpdateIpRequest{description}`) → 편집 모달에서 라디오 비표시, 구역·서브넷·IP 읽기 전용(006 DIFF-010 방식). **Alternatives**: 전 필드 편집 가능하게 두고 서버 거부 의존 — 요청 스키마에 필드가 없어 전송 자체가 불가, 기각.
+
+**Decision**: 다중 삭제는 항목별 `DELETE /{ipId}` 순차 호출 + 결과 집계(전부 성공/일부 실패/전부 실패), 실패 대상은 다이얼로그에 남긴다. **Rationale**: 일괄 endpoint·항목별 결과 형식이 없다. 025 토스트의 `success` 함수형·`status:'issue'`가 부분 성공을 표현한다. **삭제를 `releaseIp`·포트 삭제·할당 해제로 대체하지 않고 관련 자원을 자동 해제하지 않는다**(사용자 지시). 할당 IP 삭제 정책은 미기재 → 문구 안내 + 서버 message.
+
+**Decision**: IP별 행위 이력은 계약이 없다(`histories_2`는 `subnetId` 단위, `HistoryRow`에 IP 식별 필드 없음) → 상세·하단 패널 탭에 소속 서브넷의 IP 주소 행위 이력을 안내문과 함께 표시하고, `detail` 문자열 매칭 같은 추측 필터를 만들지 않는다. 백엔드에 IP 단위 파라미터 또는 식별 필드를 요청한다(api-ui-differences §E). **Alternatives**: 탭을 빈 상태로 두기 — 계약이 있는 데이터를 감추는 것이라 기각. IP 문자열로 클라이언트 필터 — 계약 없는 추측, 기각.
+
+**Decision**: 구역·서브넷·상태 필터와 검색(`searchField IP|RESOURCE|DESCRIPTION`)은 서버 파라미터로 보내고 query key에 넣는다("key = 서버가 받는 조건", 006 DIFF-004 원칙). 정렬·페이지·전체 건수는 클라이언트. 검색 컬럼에 서버가 지원하는 "할당된 자원"을 추가한다. 조회가 OpenStack 전체 동기화를 수행하므로 `staleTime: Infinity` + focus/reconnect off — 조건 변경·새로고침만 요청.
+
+**미확정(백엔드)**: IPv6 지원(UI는 IPv4 4옥텟만), 단일 예약 시 `ipEnd` 처리, 범위 포함 여부·상한·부분 성공, `ApiResponseInteger` 의미, 중복·서브넷 범위 밖·예약 불가 주소 정책, 상태별 편집·삭제 제한, `portGroup` 의미와 id, `status`·`resourceType` 전체 enum, 오류 응답 형태(api-contract §4·§E).
+
+**실측 제한**: 조사 시점 백엔드 연결 거부(`ECONNREFUSED`, curl·PowerShell·MCP invoke 모두 실패)로 GET 실측·`/v3/api-docs` 직접 재조회를 못 했다. Swagger MCP 스냅샷(세션 시작 시 로드)과 006의 2026-09-09 직접 조회·실측 기록을 대조해 endpoint·스키마가 동일함을 확인했다. 구현 착수 직전 재조회를 FR-033으로 명시.
+
+## R-12. Phase 2 — 공통 기반·재사용 확인
+
+| 기반 | 실제 구현 | 재사용 |
+|---|---|---|
+| API Client·인증 | `src/shared/api`(`apiClient.get/post/put/delete`, envelope 언래핑, GET만 인증 갱신 재시도, `ApiError`) | `features/ip-address/api/ipAddressApi.ts` 확장(`fetchIps`·`fetchIp`·`reserveIp`·`updateIp`·`deleteIp`·`fetchIpHistories`) |
+| Mutation 토스트 | `src/shared/notification/mutationToast.ts`(025 — `success` 함수형·`status:'issue'` 지원) | `hooks/useIpAddressMutations.ts`(신규) `meta: mutationToast` |
+| IP 조회 계층 | 006 Phase 2가 007 feature에 만든 `ipAddressApi.fetchIpsBySubnet`·`mapIpRows`(status unknown·resourceKind 처리)·`ipKeys{all, bySubnet}`·`shouldRetry`·`ipErrorMessage`·`useSubnetIpsQuery` | `ipKeys.list(params)`·`detail(id)`·`histories(subnetId)` 추가, `mapIpRows` 그대로, `classifyIpError` 확장(005/006 동형) |
+| 구역 옵션 | 005 `useNetworkZonesQuery`(`ZoneSummary{id,name}`) | 페이지 주입(R-02 유지) |
+| 구역별 서브넷 옵션 | 006 `useSubnetsQuery(zoneFilter)`(`subnetKeys.list(zoneId)`, 응답 zoneId 교차 필터) | 페이지가 선택 구역으로 호출해 `{value: String(id), label: cidr}` 주입. 툴바·모달 공용 |
+| 행위 이력 매핑 | `shared/api/historyMapper.ts`(`HistoryResponse`·`formatHistoryDateTime`) | `mapIpHistories`: `HistoryResponse[]` → 007 `ActivityLogViewModel[]`(Figma 8컬럼 유지 — shared `HistoryTable`(8컬럼 임시 표)은 007 Figma 컬럼과 달라 사용하지 않음) |
+| 오류 분류·재시도 | 005 `classifyZoneError`·006 `classifySubnetError` 패턴 | `ipAddressQueries.ts classifyIpError` 동형 구현 |
+| 삭제·편집 다이얼로그 pending 패턴 | 006 `SubnetDeleteDialog`(isPending·`onClickConfirm return false`)·`SubnetFormModal`(edit 잠금) | `IpAddressDeleteDialog`(다중·실패 잔여 표시)·`IpAddressFormModal`(edit 잠금·범위 입력) |
+| 캐시 정합 | 006 `RELATED_CACHE_KEYS` 리터럴 상수 방식 | `ipAddressQueries.ts RELATED_CACHE_KEYS = { subnets: ['subnets'] }`로 서브넷 목록·상세·byZone(`usedCount`) invalidate |
+
+## R-13. Phase 2 — Figma 456-78069 비교
+
+`get_metadata` 결과 Section에 3개 프레임(1:53572·3:57269·3:57597)이 그대로 포함되고 하위 구성이 R-00과 동일하다. 신규 프레임·컨트롤 없음(api-ui-differences §F). 모달 IP 입력 `3:57486` 안의 `3:57502`는 hidden 프레임이라 범위 입력 정의로 보지 않는다. Phase 2 화면 변경은 데이터 출처(API), 범위 모드 끝 주소 입력(DIFF-010), 편집 모달 잠금·라디오 비표시(DIFF-011), 삭제 문구·부분 실패 잔여(DIFF-012), 검색 옵션 "할당된 자원"(DIFF-006), 행위 이력 탭 내용·안내문(DIFF-016·017), 옵션·목록 로딩/오류 상태(DIFF-018)에 한정된다.
+
+## R-14. Phase 2 — 계획 결정 (2026-09-10, 조사·명세 단계)
+
+**Decision**: fixture 3종(007 `IP_ADDRESS_FIXTURES`·`ACTIVITY_LOG_FIXTURES`, 005 `NETWORK_ZONE_FIXTURES`, 006 `SUBNET_FIXTURES`)을 제거한다. **Rationale**: 007 페이지 2개가 유일한 소비자(`grep` 확인, 2026-09-10)이고 005 DIFF-012·006 DIFF-001이 "007 Phase 2에서 제거"로 결정해 두었다. fallback 금지.
+
+**Decision**: 목록 query key는 `['ip-addresses','list', {zoneId, subnetId, status, searchField, keyword}]`(생략 값은 넣지 않음). **Rationale**: 서버가 받는 조건만 key에(006 DIFF-004). 상세는 `detail(id)` + 목록·bySubnet 캐시 `initialData`, `staleTime 0`(단건 조회는 동기화 부작용 언급 없음).
+
+**Decision**: 작업 대상 행 해제 판정을 "응답 도착 후"로 옮긴다. **Rationale**: 필터가 서버로 가면 클라이언트 사전 판정(`clearActiveIfFilteredOut`)이 불가하다. 체크 선택은 id 기반 유지.
+
+**Decision**: 행위 이력 표는 007 `ActivityLogTable`(Figma 8컬럼)을 유지하고 shared `HistoryTable`로 교체하지 않는다. **Rationale**: 007은 Figma가 컬럼을 정의했고(005·006은 미정의라 임시 표), `HistoryRow`가 그 컬럼에 대응된다(설명만 대응 없음 → "-").
+
+**이월(구현 단계 확정)**: R-14a 범위 입력 표준형의 시각(폭·"~" 표기) 렌더 대조, R-14b 부분 실패 잔여 다이얼로그 문구, R-14c 서브넷 옵션 로딩 중 Select 표현(`isLoading`), R-14d `ipEnd` 단일 처리(서버 응답으로 확정).
+
+## R-15. Phase 2 — 계획 단계 결정 (2026-09-10, /speckit-plan)
+
+**Decision**: 목록 query key에 정렬·페이지를 넣지 않는다(구역·서브넷·상태·검색만). **Rationale**: 서버 정렬·페이지 파라미터가 없어(api-contract §0-3) key에 넣으면 동일 응답이 조건별로 중복 캐시되고 페이지마다 `list_5`가 재호출되어 OpenStack 재동기화가 남발된다. 사용자 지시 "key에 정렬·페이지 조건 포함"은 서버가 그 조건을 받을 때의 원칙으로 해석하고 차이를 plan에 명시했다. **Alternatives**: 전 조건 key(기각).
+
+**Decision**: 구역 변경 시 이전 구역 서브넷 응답의 덮어쓰기 방지는 TanStack의 구역별 key 분리 + AbortSignal로 충족한다. **Rationale**: `useSubnetsQuery(zoneId)` 응답은 자기 key에만 저장되고 Select는 현재 key만 읽는다. 수동 요청 id 비교는 불필요. 006 `useSubnetsQuery`에 선택적 `enabled` 인자 1개를 추가해 구역 미선택 시 호출을 막는다(006 호출부 무변경).
+
+**Decision**: 다중 삭제는 동시성 1(순차), 자동 재시도 없음, 첫 실패에서 중단하지 않음, 실패 건은 다이얼로그에 남겨 수동 재시도. **Rationale**: 일괄 계약 없음. 순차 처리로 서버 부하·오류 폭주를 막고 결과를 사용자 작업 단위 토스트 1회로 집계한다(025 `success` 함수형·`issue`). **Alternatives**: 병렬(기각), 첫 실패 중단(남은 건 상태 불명, 기각).
+
+**Decision**: 삭제 확인 문구에 "현재 페이지에 표시되지 않는 M건"을 표기한다. **Rationale**: Q2(페이지 이동 시 선택 유지)로 화면에 없는 행이 대상에 포함될 수 있다.
+
+**Decision**: `reserve` 응답(`ApiResponseInteger`)은 동기 완료로 취급해 "예약되었습니다"로 안내한다. 비동기 접수 표현은 쓰지 않는다. **Rationale**: 접수/작업 id 계약이 없다.
+
+**Decision**: IPv4 4옥텟 입력을 유지한다. **Rationale**: Figma 정의이며 서버 IPv6 지원이 미확정(§E). 지원이 확정되면 텍스트 입력 전환을 별도 DIFF로 다룬다 — "IPv6가 지원되면 4옥텟을 강제하지 않는다"는 지시의 전제가 현재 충족되지 않음.
+
+**Decision**: 서버 필드 오류 연결은 오류 스키마 부재로 message 토스트까지만. 필드별 오류 형태가 정의되면 해당 필드 아래 표시로 확장.
+
+**Decision**: 하단 패널 행위 이력 탭은 `renderHistoryTab` slot으로 페이지가 주입한다(006 DIFF-018 `renderIpTab` 동형). **Rationale**: 활성 탭 조건을 페이지가 제어해 패널 렌더마다 조회가 걸리지 않게 한다.
+
+**이월(구현 단계 확정)**: R-15a `HeaderCheckbox`의 실제 선택 범위(현재 페이지 vs 전체) 렌더 검증 → 전체면 페이지 범위로 보정, R-15b `ipEnd` 단일 처리(C24 실측), R-15c 범위 입력 시각(Figma 미정의 표준형) 대조, R-15d get_5 오류 형태 실측(C0).
+
+**구현 판정(2026-09-14)**: R-15a **설치본 `HeaderCheckbox`는 전체 페이지 선택**(82건) → 문서화된 `Checkbox` + TanStack `getIsAllPageRowsSelected/getIsSomePageRowsSelected/toggleAllPageRowsSelected`로 페이지 범위 토글 구성(재검증 10건). R-15b `ipEnd` 단일 처리는 C24(실서버) 대기. R-15c 범위 입력은 246px 고정폭 2개가 480 모달을 넘어 `fullWidth`(컨테이너 맞춤)로 조정. R-15d `get_5` 오류 형태 실측: `999999` → 404 `{success:false,message}`(005·006 동형). **R-15e(추가)**: 삭제 다이얼로그 "비표시 건수"는 Table이 페이지 행 모델을 노출하지 않아 계산 불가 → 대상 IP 전 목록(서브넷 병기) 표기로 대체(DIFF-012). **R-15f(추가)**: 새로고침이 조건 있는 상태에서 캐시된 전체 목록을 재요청하지 않아(staleTime ∞) `removeQueries(list({}))`로 마운트 재요청 유도(DIFF-007). **R-15g(추가)**: 작업 대상 행 해제는 effect 대신 응답 데이터 파생(`activeIp`)으로 처리 — react-hooks/set-state-in-effect 규칙.

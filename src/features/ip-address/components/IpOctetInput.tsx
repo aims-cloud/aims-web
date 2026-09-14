@@ -1,10 +1,18 @@
 import { useRef } from 'react'
 
-export type IpOctets = [string, string, string, string]
+import type { IpOctets } from '../types/ipAddress'
+
+export type { IpOctets }
 
 interface IpOctetInputProps {
   value: IpOctets
   onChange: (next: IpOctets) => void
+  /** IP-ADDRESS-API-UI-DIFF-011: 편집 모달 잠금(서버가 설명만 수정 허용) */
+  disabled?: boolean
+  /** aria 라벨 접두(범위 모드의 시작/끝 구분) */
+  ariaPrefix?: string
+  /** 범위 모드 2개 나열 시 고정폭(246px) 대신 컨테이너 폭에 맞춘다(DIFF-010 표준형) */
+  fullWidth?: boolean
 }
 
 const OCTET_INDEXES = [0, 1, 2, 3] as const
@@ -16,8 +24,15 @@ const OCTET_INDEXES = [0, 1, 2, 3] as const
  *
  * 동작은 FR-016에 정의된 것이 전부다: 숫자만, 옥텟당 최대 3자리,
  * 3자리 입력 시 다음 옥텟으로 포커스 이동. 0~255 범위·IP 완전성 검증은 하지 않는다.
+ * IP-ADDRESS-API-UI-DIFF-014: IPv4 4옥텟 전용(Figma). IPv6 서버 지원은 미확정 — 형식·중복·범위 검증 코드 금지(서버 판정).
  */
-export default function IpOctetInput({ value, onChange }: IpOctetInputProps) {
+export default function IpOctetInput({
+  value,
+  onChange,
+  disabled = false,
+  ariaPrefix = 'IP 주소',
+  fullWidth = false,
+}: IpOctetInputProps) {
   const inputRefs = useRef<(HTMLInputElement | null)[]>([])
 
   const handleChangeOctet = (index: number, raw: string) => {
@@ -31,7 +46,9 @@ export default function IpOctetInput({ value, onChange }: IpOctetInputProps) {
   }
 
   return (
-    <div className="flex h-8 w-[246px] items-center gap-2.5 rounded border border-gray-75 bg-white px-3.5">
+    <div
+      className={`flex h-8 items-center gap-2.5 rounded border border-gray-75 px-3.5 ${fullWidth ? 'min-w-0 flex-1' : 'w-[246px]'} ${disabled ? 'bg-gray-25' : 'bg-white'}`}
+    >
       {OCTET_INDEXES.map((index) => (
         <span key={index} className="flex min-w-0 flex-1 items-center gap-2.5">
           {index > 0 && <span className="shrink-0 text-[13px] text-gray-600">.</span>}
@@ -43,8 +60,9 @@ export default function IpOctetInput({ value, onChange }: IpOctetInputProps) {
             onChange={(e) => handleChangeOctet(index, e.target.value)}
             inputMode="numeric"
             maxLength={3}
-            aria-label={`IP 주소 ${index + 1}번째 옥텟`}
-            className="w-full min-w-0 bg-transparent text-center text-[13px] font-medium text-gray-600 outline-none placeholder:text-gray-200"
+            disabled={disabled}
+            aria-label={`${ariaPrefix} ${index + 1}번째 옥텟`}
+            className="w-full min-w-0 bg-transparent text-center text-[13px] font-medium text-gray-600 outline-none placeholder:text-gray-200 disabled:text-gray-400"
           />
         </span>
       ))}

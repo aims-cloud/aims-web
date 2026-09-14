@@ -56,3 +56,5 @@
 ## E. Figma 439-78069 신규 기능 식별
 
 `get_metadata` 결과 Section은 Phase 1 참조 노드 3개(1:40444·1:41004·1:43528)를 그대로 포함하며 자식 노드 ID·구성(툴바 버튼 3종, 4컬럼, 하단 패널 탭 4종, 모달 입력 2종, 상세 탭 3종, 서브넷 7컬럼)이 Phase 1 조사(research R-1)와 동일하다. **신규 추가 기능 없음.**
+
+> NETWORK-ZONE-API-UI-DIFF-012 후속(2026-09-14): 007 Phase 2에서 마지막 소비자(007 페이지)가 제거되어 `model/fixtures.ts`를 삭제했다(IP-ADDRESS-API-UI-DIFF-001).

@@ -1,93 +1,84 @@
 import { useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Button, Tabs } from '@innogrid/ui'
-import ActivityLogTable from '../../features/ip-address/components/ActivityLogTable'
-import ActivityLogToolbar from '../../features/ip-address/components/ActivityLogToolbar'
+import { IP_ID_PATTERN, classifyIpError, ipErrorMessage } from '../../features/ip-address/api/ipAddressQueries'
 import IpAddressDeleteDialog from '../../features/ip-address/components/IpAddressDeleteDialog'
 import IpAddressFormModal from '../../features/ip-address/components/IpAddressFormModal'
 import { type FilterOption } from '../../features/ip-address/components/IpAddressToolbar'
-import { ACTIVITY_LOG_FIXTURES, IP_ADDRESS_FIXTURES } from '../../features/ip-address/model/fixtures'
+import { useDeleteIps, useUpdateIp } from '../../features/ip-address/hooks/useIpAddressMutations'
+import { useIpQuery } from '../../features/ip-address/hooks/useIpAddressQueries'
 import { buildIpDetailItems } from '../../features/ip-address/model/ipDetailItems'
-import { matchesActivityLogSearch } from '../../features/ip-address/model/ipSearch'
-import type {
-  ActivityLogSearchColumn,
-  IpAddressViewModel,
-} from '../../features/ip-address/types/ipAddress'
-import { NETWORK_ZONE_FIXTURES } from '../../features/network-zone/model/fixtures'
-import { SUBNET_FIXTURES } from '../../features/subnet/model/fixtures'
+import type { IpAddressViewModel } from '../../features/ip-address/types/ipAddress'
+import { useNetworkZonesQuery } from '../../features/network-zone/hooks/useNetworkZoneQueries'
 import ContentCard from '../../shared/components/ContentCard'
 import KeyValueTable from '../../shared/components/KeyValueTable'
+import IpAddressHistoryTab from './IpAddressHistoryTab'
 
-interface ActivityLogTabContentProps {
-  ipAddressId: string
-}
-
-/** 행위 이력 탭 — 검색 상태와 테이블을 묶는다(FR-021). */
-function ActivityLogTabContent({ ipAddressId }: ActivityLogTabContentProps) {
-  const [searchColumn, setSearchColumn] = useState<ActivityLogSearchColumn>(null)
-  const [searchKeyword, setSearchKeyword] = useState('')
-  const [toolbarKey, setToolbarKey] = useState(0)
-
-  const logs = ACTIVITY_LOG_FIXTURES.filter(
-    (log) =>
-      log.ipAddressId === ipAddressId && matchesActivityLogSearch(log, searchKeyword, searchColumn),
-  )
-
+function NotFoundMessage({ text }: { text: string }) {
   return (
-    <div className="flex flex-col gap-4 pt-2">
-      <ActivityLogToolbar
-        key={toolbarKey}
-        onChangeSearchColumn={setSearchColumn}
-        onSearch={setSearchKeyword}
-        onClickRefresh={() => {
-          setSearchKeyword('')
-          setSearchColumn(null)
-          setToolbarKey((key) => key + 1)
-        }}
-      />
-      {/* 상세는 세로 스크롤 페이지라 flex 잔여 높이가 없다 — 가상 스크롤
-          Table이 요구하는 확정 높이를 고정값으로 준다(005 검증 제약). */}
-      <div className="grid h-[400px]">
-        <ActivityLogTable logs={logs} searchApplied={searchKeyword !== ''} />
-      </div>
+    <div className="flex flex-col items-start gap-3 px-6 pb-6">
+      <p className="text-[13px] text-gray-600">{text}</p>
+      <Link to="/network/ip-address" className="text-[13px] text-status-positive underline">
+        IP 주소 목록으로 이동
+      </Link>
     </div>
   )
 }
 
+/** ip를 4옥텟으로 분해한다 — edit 프리필용. */
+function toOctets(ip: string): [string, string, string, string] {
+  const parts = ip.split('.')
+  return [parts[0] ?? '', parts[1] ?? '', parts[2] ?? '', parts[3] ?? '']
+}
+
 /**
- * IP 주소 상세 (Figma 3:57597, specs/007-ip-address US5·US6).
+ * IP 주소 상세 (Figma 3:57597, specs/007-ip-address US5·US6, Phase 2 API 연동).
  *
- * - 편집·삭제 확정은 UI 흐름까지만이다(FR-019).
- * - 직접 URL·새로고침 진입을 지원하며, 존재하지 않는 ipId는
- *   미존재 안내와 목록 링크를 표시한다(FR-022).
+ * - IP-ADDRESS-API-UI-DIFF-002·015: `GET /network/ip-addresses/{ipId}`(useIpQuery, 목록 캐시 initialData). 직접 URL·새로고침 진입 지원(FR-029).
+ *   숫자가 아닌 ipId는 서버가 403 빈 body를 주어 권한 오류와 구분되지 않으므로 요청 없이 미존재 안내.
+ * - IP-ADDRESS-API-UI-DIFF-018: 로딩 / 미존재(404) / 권한(403) / 그 외 오류(재시도) / 성공 5상태 분기.
+ * - IP-ADDRESS-API-UI-DIFF-016: 행위 이력 탭은 소속 서브넷 단위 이력(IpAddressHistoryTab).
+ * - IP-ADDRESS-API-UI-DIFF-011·012: 편집(설명만, 잠금 프리필)·삭제(성공 시 목록 이동) 연동. 결과는 025 공통 토스트.
  */
 export default function IpAddressDetailPage() {
-  const { ipId } = useParams()
+  const { ipId = '' } = useParams()
+  const navigate = useNavigate()
   const [isEditOpen, setIsEditOpen] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<IpAddressViewModel | null>(null)
 
-  const ipAddress = IP_ADDRESS_FIXTURES.find((item) => item.id === ipId)
+  const ipQuery = useIpQuery(ipId)
+  const zonesQuery = useNetworkZonesQuery()
+  const updateIp = useUpdateIp(ipId)
+  const deleteIps = useDeleteIps()
 
-  if (ipAddress === undefined) {
+  if (!IP_ID_PATTERN.test(ipId)) {
+    return <NotFoundMessage text="존재하지 않는 IP 주소입니다." />
+  }
+
+  if (ipQuery.isPending) {
+    return <p className="px-6 pb-6 text-[13px] text-gray-300">IP 주소 정보를 불러오는 중입니다.</p>
+  }
+
+  if (ipQuery.isError) {
+    const kind = classifyIpError(ipQuery.error)
+    if (kind === 'not-found' || kind === 'forbidden') {
+      return <NotFoundMessage text={ipErrorMessage(ipQuery.error)} />
+    }
     return (
       <div className="flex flex-col items-start gap-3 px-6 pb-6">
-        <p className="text-[13px] text-gray-600">존재하지 않는 IP 주소입니다.</p>
-        <Link to="/network/ip-address" className="text-[13px] text-status-positive underline">
-          IP 주소 목록으로 이동
-        </Link>
+        <p role="alert" className="text-[13px] text-red-500">
+          {ipErrorMessage(ipQuery.error)}
+        </p>
+        <Button color="secondary" onClick={() => void ipQuery.refetch()}>
+          다시 시도
+        </Button>
       </div>
     )
   }
 
-  const zoneOptions: FilterOption[] = NETWORK_ZONE_FIXTURES.map((zone) => ({
-    value: zone.id,
-    label: zone.name,
-  }))
-  const getSubnetOptions = (zoneId: string): FilterOption[] =>
-    SUBNET_FIXTURES.filter((subnet) => subnet.zoneId === zoneId).map((subnet) => ({
-      value: subnet.id,
-      label: subnet.cidr,
-    }))
+  const ipAddress = ipQuery.data
+  // IP-ADDRESS-API-UI-DIFF-008: 구역 옵션은 005 훅으로 주입(편집 모달은 잠금 상태라 현재 구역 표시용)
+  const zoneOptions: FilterOption[] = (zonesQuery.data ?? []).map((zone) => ({ value: zone.id, label: zone.name }))
 
   return (
     <div className="flex h-full flex-col gap-4 overflow-y-auto px-6 pb-6">
@@ -105,31 +96,41 @@ export default function IpAddressDetailPage() {
       <div className="flex flex-col pt-2">
         <Tabs
           labels={['행위 이력']}
-          components={[<ActivityLogTabContent key="history" ipAddressId={ipAddress.id} />]}
+          components={[<IpAddressHistoryTab key="history" subnetId={ipAddress.subnetId} active height={400} />]}
         />
       </div>
       {isEditOpen && (
         <IpAddressFormModal
           mode="edit"
           zoneOptions={zoneOptions}
-          getSubnetOptions={getSubnetOptions}
+          subnetOptions={[{ value: ipAddress.subnetId, label: ipAddress.subnetCidr }]}
+          onChangeZone={() => undefined}
           initialValue={{
             method: 'single',
             zoneId: ipAddress.zoneId,
             subnetId: ipAddress.subnetId,
-            octets: [
-              ipAddress.ip.split('.')[0] ?? '',
-              ipAddress.ip.split('.')[1] ?? '',
-              ipAddress.ip.split('.')[2] ?? '',
-              ipAddress.ip.split('.')[3] ?? '',
-            ],
+            octets: toOctets(ipAddress.ip),
+            endOctets: ['', '', '', ''],
             description: ipAddress.description ?? '',
           }}
+          isSubmitting={updateIp.isPending}
+          onSubmit={(value) => updateIp.mutate(value.description, { onSuccess: () => setIsEditOpen(false) })}
           onClose={() => setIsEditOpen(false)}
         />
       )}
       <IpAddressDeleteDialog
         targets={deleteTarget === null ? null : [deleteTarget]}
+        isPending={deleteIps.isPending}
+        onConfirm={(targets) =>
+          deleteIps.mutate(targets, {
+            onSuccess: (result) => {
+              if (result.failed.length === 0) {
+                setDeleteTarget(null)
+                navigate('/network/ip-address')
+              }
+            },
+          })
+        }
         onClose={() => setDeleteTarget(null)}
       />
     </div>
