@@ -13,7 +13,12 @@ export type ResponseType = 'json' | 'blob' | 'void'
 /** 'bearer' = 로그인 토큰 주입 + 인증 실패 시 갱신 재시도 대상. 'none' = 인증 endpoint 전용(재시도 루프 미진입). */
 export type AuthMode = 'bearer' | 'none'
 
-export type QueryParams = Record<string, string | number | boolean | undefined>
+/**
+ * GPU-DASHBOARD-API-UI-DIFF-002: 다중 선택 필터(vmId·gpuTypes 등) ↔ Swagger 파라미터 `string[]` → 배열 값은
+ * 반복 키(`?role=a&role=b`)로 직렬화한다(실측 2026-09-15: 반복 키·콤마 모두 200, Spring 기본 바인딩인 반복 키 채택).
+ * 빈 배열·undefined 는 생략. 스칼라 동작은 변경 없음.
+ */
+export type QueryParams = Record<string, string | number | boolean | readonly string[] | undefined>
 
 export interface RequestOptions {
   params?: QueryParams

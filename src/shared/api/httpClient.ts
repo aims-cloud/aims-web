@@ -136,6 +136,11 @@ function buildUrl(path: string, params?: QueryParams): string {
   const search = new URLSearchParams()
   for (const [key, value] of Object.entries(params)) {
     if (value === undefined) continue
+    // GPU-DASHBOARD-API-UI-DIFF-002: 배열은 원소마다 반복 키로 append, 빈 배열은 생략
+    if (Array.isArray(value)) {
+      for (const item of value) search.append(key, item)
+      continue
+    }
     search.set(key, String(value))
   }
   const query = search.toString()

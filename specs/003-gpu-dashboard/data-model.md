@@ -185,3 +185,86 @@ provider 구현 세부이며 ViewModel 밖으로 노출하지 않는다.
 | 자동 갱신 on/off | 페이지 useState | mock 단계 — 폴링 없음(spec Assumptions) |
 | ViewModel | useGpuDashboardData 훅 내부 파생값 | 파생 상태 중복 저장 금지 |
 ```
+
+---
+
+# Phase 2 데이터 모델 초안 (2026-09-15, API 연동 — 계획 단계에서 확정)
+
+계약: [contracts/api-contract.md](./contracts/api-contract.md) · 차이: [api-ui-differences.md](./api-ui-differences.md). Phase 1 §1~§9는 mock 기준 기록으로 보존한다.
+
+## P2-1. DTO → ViewModel 매핑 (mapper 책임)
+
+| DTO | ViewModel | 변환 |
+|---|---|---|
+| `GpuSummaryResponse.allocatedGpuCount` | `summary.allocatedGpuCount` | 그대로(카드1 "할당 GPU 수" — DIFF-007) |
+| `idleGpuCount` / `highUtilizationGpuCount` | `summary.idleGpuCount` / `highUsageGpuCount` | 그대로 |
+| `vramUtilization` | `summary.vramUtilization.percent` | 그대로(%) |
+| `vramUsedMb` / `vramTotalMb` / `peakVramMb` | `usedGb` / `totalGb` / `peakVram.valueGb` | MB→GB(`/1024`, 소수 1자리 — DIFF-009). null → null |
+| — | `summary.peakVram.vmName` | **삭제**(계약 없음 — DIFF-010) |
+| `GpuDistributionResponse[]`(vms) | `VmDistributionPoint{ id, name, gpuUtil, vramUtil, gpuCount }` | `gpuCountByType` 삭제(DIFF-011) |
+| `GpuDistributionResponse[]`(types) | `GpuTypeDistributionPoint{ id, name, gpuUtil, vramUtil, gpuCount }` | 기존 `GpuDistributionPoint{gpuId,gpuName,type,vmName}` 대체(DIFF-012) |
+| `GpuRankingResponse[]` | `TopRankItem{ id, name, value: number \| null, unit(서버 문자열), role←projectName, deployZone←credentialName, vmId, vmName(옵션 조회, 실패 시 vmId), allocationType, gpuType }` | `unit` 고정 타입 → `string`. `value null` = 미수집(`-`/"미수집"), 0 = `0`. 5개 미만은 "-" 빈 행 패딩(DIFF-013~015·017·022) |
+| `GpuTrendResponse[]` | `TopRankSeriesPoint{ time: 'HH:mm', [name]: value }` | timestamp(초)×1000 → 로컬 HH:mm. 계열 키 = trends `name`(DIFF-016) |
+| `GpuFilterOptionsResponse` | `GpuDashboardFilterOptions{ roles, deployZones(라벨=ID), vms, gpuTypes, periods(클라이언트 프리셋) }` | `allocationTypes`는 보존만(Q-1) |
+| `GpuThresholdResponse` | `ThresholdSettings{ idle.gpuUtil, highUsage.gpuUtil, highUsage.vramUtil }` | `active` **삭제**(DIFF-007·008) |
+| `dataSource` | — | 미매핑(DIFF-020) |
+
+## P2-2. 조회 조건 → 요청 파라미터
+
+| 상태(URL) | 파라미터 | 규칙 |
+|---|---|---|
+| `role` | `role[]` | 단일 선택 → 원소 1개 |
+| `zone` | `deploymentId[]` | 단일 → 원소 1개, 값은 ID |
+| `vms` | `vmId[]` | 콤마 URL → 배열 |
+| `types` | `gpuTypes[]` | Q-1 확정 전 서버 옵션 값 그대로 |
+| `period` | `from`·`to` | 요청 시점 계산(ISO 8601). **기본값 "최근 1시간" 선택 시작**(Clarify 2026-09-15) — 항상 전송 |
+
+미선택 필터는 파라미터를 생략한다(서버 전체 범위). 클라이언트 필터링 없음.
+
+## P2-3. 조회 단위(query) 초안
+
+| 쿼리 | endpoint | key 구성 | 활성 조건 |
+|---|---|---|---|
+| filterOptions | `/filter-options` | 고정 | 진입 시 |
+| thresholds | `/thresholds` | 고정 | 진입 시 |
+| dashboard | `/dashboards/gpu` | 필터 + from/to | 진입·필터 변경·새로고침 |
+| rankingsExtra | `/rankings/gpus` ×2 | metric + 필터 | 진입·필터 변경·새로고침 |
+| trends(card) | `/trends/{vms or gpus}` | kind + metric + 필터 + from/to | 카드가 차트 보기일 때만 |
+| updateThresholds (mutation) | `PUT /thresholds` | — | 적용 클릭 |
+
+자동 갱신은 토글 ON일 때 `refetchInterval: 60_000`(Clarify 2026-09-15, `refetchIntervalInBackground: false`). 세부 key factory·staleTime·오류 분류는 `/speckit-plan`에서 contracts/api-query-contract.md로 확정한다.
+
+## P2-4. 화면 모델 확정 (계획 단계, `types/dashboard.ts`)
+
+```ts
+type PeriodPreset = '1h' | '6h' | '24h' | '7d'            // 기본 '1h' (Clarify 2026-09-15)
+
+interface AppliedFilter { role: string | null; deploymentId: string | null; vmIds: readonly string[]; gpuTypes: readonly string[]; period: PeriodPreset }
+interface AppliedRange  { from: string; to: string }       // ISO 8601 UTC, 새로고침 시점 1회 계산
+
+interface GpuSummary {
+  allocatedGpuCount: number | null      // 카드1 "할당 GPU 수" (DIFF-007)
+  idleGpuCount: number | null
+  highUsageGpuCount: number | null
+  vramUtilizationPercent: number | null // 0~100
+  vramUsedMb: number | null             // 표시 시 formatGb
+  vramTotalMb: number | null
+  peakVramMb: number | null             // 대상 VM 없음 (DIFF-010)
+}
+interface DistributionPoint { id: string; name: string | null; gpuUtil: number | null; vramUtil: number | null; gpuCount: number | null }
+                                        // vmDistribution·typeDistribution 공통 (DIFF-011·012). util null → 포인트 제외
+interface TopRankItem {
+  id: string; name: string | null
+  value: number | null                  // null = 미수집 (DIFF-022)
+  unit: string | null                   // 서버 문자열 (DIFF-013)
+  role: string | null; deployZone: string | null
+  vmId: string | null; vmName: string | null   // vmName = filter-options vms 조회, 실패 시 null → vmId 표시 (DIFF-014)
+  allocationType: string | null; gpuType: string | null
+}
+interface TrendSeries { id: string; name: string | null; points: { timestamp: number; value: number | null }[] }  // 정렬 후, 결측 보존
+interface ThresholdSettings { idleGpuUtil: number | null; highGpuUtil: number | null; highVramUtil: number | null }  // active 없음
+interface GpuDashboardFilterOptions { roles: FilterOption[]; deployZones: FilterOption[]; vms: FilterOption[]; gpuTypes: FilterOption[]; allocationTypes: string[]; periods: FilterOption[] }
+```
+
+- Phase 1 `GpuSummaryMetrics.activeGpuCount`·`peakVram.vmName`·`VmDistributionPoint.gpuCountByType`·`GpuDistributionPoint{gpuId,type,vmName}`·`TopRankItem.unit: '%'|'GB'`·`ThresholdSettings.active`·`TopRankSeriesPoint(LineChart 형태)`는 삭제·대체한다. LineChart 입력은 `TrendSeries[]`에서 컴포넌트가 만든다(가짜 값 없음, 결측은 undefined 유지).
+- 상태 표시 판정은 `null`(미수집)·`[]`(조회 결과 없음)·`isError`(오류)로 하며 값 생성이 없다.

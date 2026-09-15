@@ -15,6 +15,8 @@ import dropdownArrow from '../assets/dropdown-arrow.svg'
 type FilterDropdownProps = {
   label: string
   options: FilterOption[]
+  /** 옵션 로딩·실패 중 트리거 비활성(GPU-DASHBOARD-API-UI-DIFF-021) */
+  disabled?: boolean
 } & (
   | {
       multiple?: false
@@ -31,7 +33,7 @@ type FilterDropdownProps = {
 )
 
 export default function FilterDropdown(props: FilterDropdownProps) {
-  const { label, options } = props
+  const { label, options, disabled = false } = props
   const [open, setOpen] = useState(false)
 
   const keepMenuOpen = (event: Event) => event.preventDefault()
@@ -99,7 +101,8 @@ export default function FilterDropdown(props: FilterDropdownProps) {
     <DropdownMenu menus={menus} open={open} onOpenChange={setOpen} align="start" modal={false}>
       <button
         type="button"
-        className={`flex h-8 w-[180px] items-center gap-2.5 rounded-[4px] border bg-white pl-3 pr-2.5 ${
+        disabled={disabled}
+        className={`flex h-8 w-[180px] items-center gap-2.5 rounded-[4px] border bg-white pl-3 pr-2.5 disabled:cursor-not-allowed disabled:bg-gray-10 ${
           open ? 'border-gray-600' : 'border-gray-75'
         }`}
       >
