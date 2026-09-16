@@ -1,0 +1,89 @@
+/**
+ * 자원 탐색기 표시 변환 공통 계층 (query contract §1).
+ * 단위 변환·반올림·'-' 규칙은 여기서만 수행한다. 컴포넌트·mapper는 산술을 하지 않는다.
+ *
+ * RESOURCE-EXPLORER-API-UI-DIFF-029: fixture 표시 문자열("2026. 03. 10 12:43:10", "12.09") ↔ ISO date-time·Unix 초·number →
+ *   날짜 `YYYY-MM-DD HH:mm:ss`, 축 라벨 HH:mm / MM.DD, 소수 1자리, null → '-', 0 → '0'.
+ */
+
+export const EMPTY_VALUE = '-'
+
+const isNum = (value: number | null | undefined): value is number =>
+  typeof value === 'number' && Number.isFinite(value)
+
+/** 숫자 표시. null → '-', 0 → '0'. digits 지정 시 고정 소수. */
+export function displayNumber(value: number | null | undefined, digits?: number): string {
+  if (!isNum(value)) return EMPTY_VALUE
+  return digits === undefined ? String(value) : value.toFixed(digits)
+}
+
+/** 백분율 값 + ' %'(소수 1자리, 정수면 그대로). */
+export function formatPercent(value: number | null | undefined): string {
+  if (!isNum(value)) return EMPTY_VALUE
+  return `${Number.isInteger(value) ? String(value) : value.toFixed(1)} %`
+}
+
+export function formatGb(value: number | null | undefined): string {
+  if (!isNum(value)) return EMPTY_VALUE
+  return `${Number.isInteger(value) ? String(value) : value.toFixed(1)} GB`
+}
+
+/** 24시간 증감 — 부호 포함(0은 `0 GB`) */
+export function formatSignedGb(value: number | null | undefined): string {
+  if (!isNum(value)) return EMPTY_VALUE
+  const sign = value > 0 ? '+' : ''
+  return `${sign}${Number.isInteger(value) ? String(value) : value.toFixed(1)} GB`
+}
+
+export function formatGhz(value: number | null | undefined): string {
+  if (!isNum(value)) return EMPTY_VALUE
+  return `${value.toFixed(1)} GHz`
+}
+
+export function formatUnit(value: number | null | undefined, unit: string, digits = 1): string {
+  if (!isNum(value)) return EMPTY_VALUE
+  return `${Number.isInteger(value) ? String(value) : value.toFixed(digits)} ${unit}`
+}
+
+/**
+ * RESOURCE-EXPLORER-API-UI-DIFF-013: Network Traffic 카드 값 ↔ `receiveBytesPerSec`(B/s) → 자동 단위(전송률, 누적 전송량 아님).
+ */
+export function formatBytesPerSec(value: number | null | undefined): string {
+  if (!isNum(value)) return EMPTY_VALUE
+  const units = ['B/s', 'KB/s', 'MB/s', 'GB/s', 'TB/s']
+  let scaled = value
+  let index = 0
+  while (scaled >= 1024 && index < units.length - 1) {
+    scaled /= 1024
+    index += 1
+  }
+  return `${index === 0 ? String(Math.round(scaled)) : scaled.toFixed(1)} ${units[index]}`
+}
+
+const pad2 = (value: number): string => String(value).padStart(2, '0')
+
+/** ISO date-time → 로컬 `YYYY-MM-DD HH:mm:ss`. 파싱 불가 → 원문. */
+export function formatDateTime(value: string | null | undefined): string {
+  if (value === null || value === undefined || value === '') return EMPTY_VALUE
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return value
+  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())} ${pad2(date.getHours())}:${pad2(date.getMinutes())}:${pad2(date.getSeconds())}`
+}
+
+/** 시계열 축 라벨 — Unix 초. 하루를 넘는 구간이면 `MM.DD HH:mm`, 아니면 `HH:mm`. */
+export function formatAxisTime(unixSeconds: number, spanSeconds: number): string {
+  const date = new Date(unixSeconds * 1000)
+  const hm = `${pad2(date.getHours())}:${pad2(date.getMinutes())}`
+  if (spanSeconds > 24 * 60 * 60) return `${pad2(date.getMonth() + 1)}.${pad2(date.getDate())} ${hm}`
+  return hm
+}
+
+/** 갱신 실패 배지용 "HH:mm" */
+export function formatLastUpdated(date: Date): string {
+  return `${pad2(date.getHours())}:${pad2(date.getMinutes())}`
+}
+
+/** 문자열 표시 — null·빈 문자열 → '-' */
+export function displayText(value: string | null | undefined): string {
+  return value === null || value === undefined || value === '' ? EMPTY_VALUE : value
+}

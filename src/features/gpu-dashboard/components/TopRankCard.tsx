@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { IconButton } from '@innogrid/ui'
-import { CARD_METRIC, TOP_RANK_TITLES } from '../api/gpuDashboardQueries'
+import { CARD_METRIC, TOP_RANK_TITLES, gpuDashboardErrorMessage } from '../api/gpuDashboardQueries'
 import { useGpuTrendsQuery } from '../hooks/useGpuDashboardQueries'
-import { useWidgetQuery } from '../hooks/useWidgetQuery'
-import type { WidgetStatus } from '../model/widgetStatus'
+import { useWidgetQuery } from '../../../shared/hooks/useWidgetQuery'
+import type { WidgetStatus } from '../../../shared/model/widgetStatus'
 import type { AppliedFilter, AppliedRange, TopRankItem, TopRankKind } from '../types/dashboard'
 import TopRankChart from './TopRankChart'
 import TopRankList from './TopRankList'
@@ -33,7 +33,7 @@ export default function TopRankCard({ kind, items, status, filter, range }: TopR
   const { scope, metric } = CARD_METRIC[kind]
 
   const trends = useGpuTrendsQuery(scope, metric, filter, range, viewMode === 'chart')
-  const { data: trendSeries, status: trendStatus } = useWidgetQuery(trends)
+  const { data: trendSeries, status: trendStatus } = useWidgetQuery(trends, gpuDashboardErrorMessage)
 
   return (
     <div className="flex flex-col rounded-md border border-gray-75">

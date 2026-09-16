@@ -18,7 +18,7 @@ import {
 } from '../../features/gpu-dashboard/hooks/useGpuDashboardQueries'
 import { useGpuThresholdMutation } from '../../features/gpu-dashboard/hooks/useGpuThresholdMutation'
 import { toRange } from '../../features/gpu-dashboard/model/period'
-import { useWidgetQuery } from '../../features/gpu-dashboard/hooks/useWidgetQuery'
+import { useWidgetQuery } from '../../shared/hooks/useWidgetQuery'
 import type { AppliedFilter, TopRankKind } from '../../features/gpu-dashboard/types/dashboard'
 
 /**
@@ -113,9 +113,9 @@ export default function GpuDashboardPage() {
   const thresholdMutation = useGpuThresholdMutation()
 
   // 갱신 실패 시 이전 성공 데이터를 유지한다(DIFF-019)
-  const { data: dashboardData, status: dashboardStatus } = useWidgetQuery(dashboard)
-  const { data: vramUsedItems, status: vramUsedStatus } = useWidgetQuery(vramUsedRanking)
-  const { data: peakVramItems, status: peakVramStatus } = useWidgetQuery(peakVramRanking)
+  const { data: dashboardData, status: dashboardStatus } = useWidgetQuery(dashboard, gpuDashboardErrorMessage)
+  const { data: vramUsedItems, status: vramUsedStatus } = useWidgetQuery(vramUsedRanking, gpuDashboardErrorMessage)
+  const { data: peakVramItems, status: peakVramStatus } = useWidgetQuery(peakVramRanking, gpuDashboardErrorMessage)
 
   // GPU-DASHBOARD-API-UI-DIFF-013: ①~④는 통합 응답, ⑤⑥은 개별 순위 조회
   const topRank = (kind: TopRankKind) => {

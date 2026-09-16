@@ -1,6 +1,6 @@
 import { CHART_COLORS } from '@innogrid/ui/charts'
 import { EMPTY_VALUE, displayNumber } from '../model/gpuDashboardFormat'
-import type { WidgetStatus } from '../model/widgetStatus'
+import type { WidgetStatus } from '../../../shared/model/widgetStatus'
 import type { DistributionPoint } from '../types/dashboard'
 import DistributionChartCard from './DistributionChartCard'
 import type { ScatterSeriesData } from './ScatterChart'

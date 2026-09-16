@@ -8,6 +8,7 @@ import {
   toLocalDateString,
   withHistoryFilter,
   withHistoryPage,
+  type AlarmScope,
   type AppliedHistoryQuery,
 } from '../model/alarmQuery'
 import {
@@ -47,6 +48,11 @@ interface AlarmHistoryPanelProps {
   /** 'policy': 정책 하단 패널·상세 페이지 발생 이력 탭 — 역할·배포영역 필터를 숨기고 policyId 로 조회 */
   variant?: 'full' | 'policy'
   policyId?: string
+  /**
+   * RESOURCE-EXPLORER-API-UI-DIFF-017: 자원 탐색기 알람 탭 스코프(areaId / resourceType+resourceId).
+   * 주어지면 역할·배포영역 Select를 숨기고 모든 조회에 병합한다(query key 포함).
+   */
+  scope?: AlarmScope
 }
 
 /**
@@ -54,8 +60,8 @@ interface AlarmHistoryPanelProps {
  * 툴바 입력(draft)과 적용 조건(applied)을 분리하고, applied 전체가 query key 가 된다.
  * Excel 버튼은 시각만(API 부재 — ALARM-API-UI-DIFF-012: 감사 로그와 동일하게 내보내기 endpoint 없음, 시각 표시 유지).
  */
-export default function AlarmHistoryPanel({ variant = 'full', policyId }: AlarmHistoryPanelProps) {
-  const [applied, setApplied] = useState<AppliedHistoryQuery>(() => initialHistoryQuery(new Date(), policyId ?? null))
+export default function AlarmHistoryPanel({ variant = 'full', policyId, scope }: AlarmHistoryPanelProps) {
+  const [applied, setApplied] = useState<AppliedHistoryQuery>(() => initialHistoryQuery(new Date(), policyId ?? null, scope ?? null))
   const [levelOption, setLevelOption] = useState<OptionItem | null>(null)
   const [presetOption, setPresetOption] = useState<OptionItem | null>(PRESET_OPTIONS[0])
   const [rangeStart, setRangeStart] = useState<DateValue>(() => fromIsoDate(applied.from))
@@ -86,7 +92,7 @@ export default function AlarmHistoryPanel({ variant = 'full', policyId }: AlarmH
   }
 
   const handleRefresh = () => {
-    const initial = initialHistoryQuery(new Date(), policyId ?? null)
+    const initial = initialHistoryQuery(new Date(), policyId ?? null, scope ?? null)
     setApplied(initial)
     setLevelOption(null)
     setPresetOption(PRESET_OPTIONS[0])
@@ -111,7 +117,7 @@ export default function AlarmHistoryPanel({ variant = 'full', policyId }: AlarmH
               placeholder="선택해주세요."
               customSize={{ width: 180 }}
             />
-            {variant === 'full' && (
+            {variant === 'full' && scope === undefined && (
               <>
                 {/*
                   ALARM-API-UI-DIFF-005 (specs/010-alarm-management/api-ui-differences.md)

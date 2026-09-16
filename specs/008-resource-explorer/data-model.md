@@ -121,3 +121,55 @@ type AlarmPolicySearchColumn = 'name' | 'creator' | null
 ```
 
 (컬럼 집합은 Figma 드롭다운 placeholder만 있고 옵션 미정의 — 표시 컬럼 중 텍스트 컬럼으로 구성, 구현 시 quickstart 대조에서 확정 기록)
+
+## Phase 2 — DTO ↔ 화면 모델 (2026-09-15, 계획 단계 입력)
+
+DTO는 서버 키 그대로(`features/resource-explorer/api/resourceExplorerApi.ts`), 화면 모델은 기존 ViewModel을 **API 필드 기준으로 재정의**한다(전 필드 `| null` 허용, 표시 문자열 fixture 필드 폐기).
+
+| 화면 모델 | DTO | 주요 변경 |
+|---|---|---|
+| ExplorerTreeItem | `ResourceTreeNodeResponse` | `kind`→`type`(32종), `resourceId`·`roleName`·`mdcId`·`monitoringStatus` 보존, `deploymentZone`·`headerTitle`·`defined` 제거(defined는 type→화면 매핑표로 대체) |
+| NodeSummaryViewModel | `NodeListItemResponse` / `NodeTopResponse` | `status` 4종, `ipAddresses: string[]`, `memory`·`fileSystem` → `number \| null`(%만), Top은 `value`·`fsFreeGb`·`fsTotalGb` |
+| NodeDetailViewModel | `NodeSummaryResponse`+`NodeInfoResponse`+`NodeMetricTrendResponse[]` | metrics 전부 nullable, network는 B/s 원값, info에 `provider`·`platformType`, `summarySeries` = 6 metric × series[] |
+| MetricSeriesViewModel | `Series{name, dataPoints[{timestamp, value}]}` + 상위 `metric·unit` | `points[{timestamp:number, value:number\|null}]`(정렬·결측 보존), `unit` 서버 문자열 |
+| CpuItem/FileSystemItem/GpuItem | `CpuDeviceListItemResponse`/`FileSystemMountListItemResponse`/`GpuDeviceListItemResponse` | `baseClockGhz` number, `lastCollectedAt` ISO, `inodeUsagePercent`, `temperatureCelsius`·`powerWatts` |
+| FileSystemDetail / GpuDetail | `…MountSummary`+`…MountInfo` / `GpuDeviceSummary`+`GpuDeviceInfo`+`GpuHealthSummary` | `growth24hGb` number(부호 표시는 format) |
+| GpuHealthSummaryViewModel | `GpuHealthSummaryResponse` | `level`=anomalyLevel(3종), `message`=anomalyMessage, cards 4 = `HealthCard{level,count}` → 009 `HealthCardViewModel`(status `stopped` 미사용) |
+| RoleSummaryViewModel | `RoleSummaryResponse` | `zoneCount` → `mdcCount`·`namespaceCount` 분리 |
+| RootSummaryViewModel(신규) | `RootSummaryResponse` | 카드 8 |
+| RoleAreaItem(신규) | `RoleAreaListItemResponse` | 종류·이름·노드/VM 수·`StatusSummary` 스택바 |
+| RoleListItem(신규) | `RoleListItemResponse` | 전체 자원 화면 역할 목록 |
+| Alarm*ViewModel / PolicyTarget | — | **삭제**(010 모델 재사용) |
+
+정규형: `ExplorerTarget{ type, params: { roleName?, mdcId?, nsId?, infraId?, nodeGroupId?, nodeId?, mountPath?, gpuId? } }` — 요청·query key 공통. 기간 `IntervalPreset`(6종)·`TrendRange{from,to,step}`.
+
+### Phase 2 — 선택 문맥·기간·목록 정규형 (plan 2026-09-15)
+
+```ts
+type ExplorerSelection = /* contracts/api-query-contract.md §2 판별 유니언 (root·role·mdc·physicalHost·nodeCategory·fsMount·gpuDevice·vmScope·unsupported) */
+type ExplorerTab = 'overview' | 'vms' | 'usage' | 'alarm' | 'logs' | 'monitoring'
+type IntervalPreset = 'LAST_10M' | 'LAST_1H' | 'LAST_6H' | 'LAST_24H' | 'LAST_30D' | 'LAST_90D'
+interface TrendRange { from: string; to: string; step: string }          // ISO Z, step 표(period.ts)
+interface ListQuery { page: number /*1-based*/; size: number; sort: string | null; status?: NodeStatus | null; searchField?: 'NAME'|'ALIAS'|'IP' | null; keyword?: string | null }
+type NodeStatus = 'running' | 'pending' | 'stop' | 'error'
+interface StatusSummaryVM { total: number|null; running: number|null; error: number|null; pending: number|null; stop: number|null }  // 스택바
+interface ServiceItemVM { serviceId: string; serviceName: string|null; status: string|null; logStatus: string|null; port: number|null; pid: number|null; description: string|null }
+```
+
+- 트리 평면화: `children` 재귀 → `ExplorerTreeItem{ id, parentId, name, type, resourceId, roleName, mdcId, monitoringStatus }[]`(id 중복 시 첫 항목 유지 + 개발 로그 없음·DIFF-003 주석). `/tree`는 서버가 고유 id를 부여하므로 병합 로직은 방어적이다.
+- URL 상태: `node`(treeId)·`tab`(ExplorerTab). 지역 상태: 목록 필터 draft, Top5 interval, 요약 차트 interval, 모니터링 `TrendRange`·프리셋, 자동 갱신 토글.
+
+
+## Phase 3 추가 엔티티 (2026-09-15, DTO → ViewModel)
+
+| ViewModel | 원천 DTO | 요점 |
+|---|---|---|
+| `GroupStatusSummary`(재사용) + `NamespaceSummaryViewModel{infraCount,vmCount,tumblebugUnavailable}` | `NamespaceSummaryResponse` | 상태 4종 재사용 |
+| `InfraSummaryViewModel{vmCount,nodeGroupCount,unclassifiedCount,tumblebugStatus}` | `InfraSummaryResponse` | 상태 원문 유지 |
+| `InfraListItemViewModel{infraId,name,tumblebugStatus,vmCount,vmStatus}` · `NodeGroupListItemViewModel{nodeGroupId,name,unclassified,vmCount,vmStatus}` | `InfraListItemResponse` · `NodeGroupListItemResponse` | 스택바 입력 `vmStatus` |
+| `VmListItemViewModel`(NodeSummaryViewModel 확장: `tumblebugStatus,provider`) | `VmListItemResponse` · `VmTopResponse` | Top5·목록 공용 |
+| `VmInfoViewModel` 11항목 + `cspResourceId` | `VmInfoResponse`(19) | 사양은 `specName` + vCPU/GiB/GB 병기 |
+| `NodeVmListItemViewModel{vmId,name,alias,status,ipAddresses,cpu,memory,disk}` | `NodeVmListItemResponse` | disk 라벨 유지(DIFF-035) |
+| `DailyUsageViewModel{date,maxCpu,maxMemory,maxFs,maxVmCount}` | `NodeDailyUsageResponse` | null 유지 |
+| `DiscoveredServiceViewModel` · `CollectServiceDraft{serviceName,description,log{enabled,syslogEnabled,paths[]},trace{enabled,ports[]}}` · `ValidationIssue{field,message}` | `DiscoveredServiceResponse` · `CollectServiceRequest` · `CollectServiceValidationResponse` | draft는 위저드 지역 상태 |
+| `ExplorerTreeItem` + optional `nsId·infraId·nodeGroupId·monitoringStatus` | `ResourceTreeNodeResponse` | 필드 제공 전제(DIFF-031) |

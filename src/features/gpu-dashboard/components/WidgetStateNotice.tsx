@@ -1,6 +1,6 @@
 import { Badge, Button } from '@innogrid/ui'
 import { formatLastUpdated } from '../model/gpuDashboardFormat'
-import { isInitialError, isStale, type WidgetStatus } from '../model/widgetStatus'
+import { isInitialError, isStale, type WidgetStatus } from '../../../shared/model/widgetStatus'
 
 /**
  * 위젯 공통 상태 표기 (query contract §6).

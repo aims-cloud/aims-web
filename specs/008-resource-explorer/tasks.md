@@ -191,3 +191,230 @@
 ## Implementation Strategy
 
 MVP = Phase 1~3(US1 트리 탐색). 이후 P1(US2) → P2(US3·US4·US5·US6) → P3(US7·US8) 순 증분. 각 Checkpoint에서 quickstart 해당 절 실행 후 다음 스토리 진행.
+
+---
+
+## Phase 2 (API 연동) — 2026-09-15
+
+**Prerequisites**: Phase 1 T001~T043 완료(009 확장 포함). **기존 ID·완료 체크 보존**, Phase 2는 **T044부터**. 근거: spec Phase 2 절·FR-031~041·Clarify 2026-09-15, plan "Phase 2 Implementation Plan", contracts/api-contract.md·api-query-contract.md, api-ui-differences.md DIFF-001~030, quickstart §B.
+
+**Tests**: 테스트 러너 없음(003에서 vitest 미승인). 사용자가 요구한 필수 테스트 10종은 **브라우저 검증(quickstart §B, `window.fetch` 대체)**로 수행하고, 순수 함수 단위 테스트는 T047 승인 시에만 작성한다. Mock은 **테스트 fixture(`__tests__/fixtures.ts`)로만** 유지하고 운영 fallback으로 쓰지 않는다. 009 vm 계열의 임시 fixture(`fixtures.vm.ts`)는 미연동 화면 표시용이며 API 실패 대체가 아니다(DIFF-030).
+
+**기존 미완료 점검**: Phase 1 T001~T043 전부 `[X]` — 미완료 없음. Phase 2로 **개정 대상**: T013(트리 fixture→API), T016~T019(클라이언트 필터·Top5·목록), T021~T022(노드 fixture), T024·T026~T028(카테고리 fixture), T030~T032(모니터링 표시만), T033~T038(자체 알람 → 010 재사용), T039~T040(역할 fixture). 완료 표시는 유지하고 아래 태스크로 대체 구현한다.
+
+---
+
+## Phase 12: 묶음 1 — API 계약·화면 매핑·차이 기록
+
+**Goal**: 실측으로 계약을 확정하고 문서·선행 조건을 잠근다. **테스트 흐름**: 로그인 후 트리 응답의 식별자 형식이 문서와 일치하는지 확인.
+
+- [x] T044 계약 재확인·실측(quickstart B0) — 로그인 세션에서 `GET /monitoring/resource-explorer/tree` 실응답의 PHYSICAL_HOST·FILE_SYSTEM leaf·GPU_DEVICE `resourceId` 형식과 `node/{nodeId}/summary`·`file-system/mount/info?mountPath`·`gpu/devices/{gpuId}/summary` path 값 대응(A-2), 알람 `histories?areaId=`·`resourceId=` 값 형식(A-1)을 GET만으로 확인(물리 노드 없으면 "미실측" 기록). 결과를 `specs/008-resource-explorer/contracts/api-contract.md` §5·§6, `contracts/api-query-contract.md` §2·§8에 반영하고 `quickstart.md` B0에 1줄 기록. **A-2 미확인 시**: `resourceId`를 식별자로 쓰되 백엔드 확인 항목 B-2로 기록하고, 필드가 비면 `unsupported(missing-identifier)`로 요청을 차단(파싱 fallback 금지). **변경 API 호출 금지**
+- [x] T045 [P] 차이 대응표·매트릭스 확정 — `specs/008-resource-explorer/api-ui-differences.md` DIFF-001~030이 T044 결과와 충돌하지 않는지 확인(특히 002 식별자 출처·012 링크 매칭·017 스코프 값), `contracts/api-query-contract.md` §9 주석 매트릭스를 plan Project Structure 파일 목록과 대조해 파일별 남길 ID 확정
+- [x] T046 [P] innogrid 상태 스택바 대응 확인 — MCP `list_components`·`search_docs`로 Running/Error/Pending/Stop 비율 바(스택바) 컴포넌트 존재 여부 확인, 결과를 `specs/008-resource-explorer/research.md` R-16 D-44로 기록(부재 시 직접 구현 근거 — 006 IpUsageIndicator 선례)
+- [x] T047 테스트 러너 도입 승인 요청 — 003과 동일 근거로 `vitest` devDependency + `"test"` 스크립트 제안(CLAUDE.md 패키지 규칙). 승인 시 `vite.config.ts` `test` 설정 + `src/features/resource-explorer/api/__tests__/` 골격. **미승인 시 T054·T058·T085의 단위 테스트는 `[ ]`로 남기고 quickstart §B로 대체** — **결과(2026-09-15)**: 사용자 결정 "추가하지 않음" → T054·T058·T085 미수행 유지
+
+**Checkpoint**: A-1·A-2 판정(또는 미실측 표기), DIFF 30종 확정, 스택바 컴포넌트 결정
+
+---
+
+## Phase 13: 묶음 2 — 자원 식별 모델·API 서비스·변환 함수 (Foundational)
+
+**Goal**: 트리 노드 → 선택 문맥 → 요청 파라미터 → DTO → 화면 모델 경로를 완성한다(UI 변경 전). **테스트 흐름**: 임의 트리 노드로 selection·key·파라미터가 결정되고 mapper가 null·0을 구분하는지.
+
+- [x] T048 003 위젯 상태 공통 승격 — `src/features/gpu-dashboard/hooks/useWidgetQuery.ts` → `src/shared/hooks/useWidgetQuery.ts`, `src/features/gpu-dashboard/model/widgetStatus.ts` → `src/shared/model/widgetStatus.ts`로 이동(오류 문구는 `errorMessage: (error: unknown) => string` 주입형으로 일반화), 003 import 경로 수정(`components/WidgetStateNotice.tsx`·`GpuDashboardPage.tsx`·`TopRankCard.tsx`). `npx tsc -b`·003 quickstart B14·B15 재확인(회귀 0). 주석 `RESOURCE-EXPLORER-API-UI-DIFF-001`(승격 근거)
+- [x] T049 `src/features/resource-explorer/types/explorer.ts` 재정의 — data-model Phase 2 표대로: `NodeStatus`에 `pending` 추가, `ExplorerTreeItem{id,parentId,name,type,resourceId,roleName,mdcId,monitoringStatus}`(deploymentZone·headerTitle·defined 제거), `NodeSummaryViewModel`(ipAddresses[], 사용률 3종 `number|null`, Top용 value·fsFreeGb·fsTotalGb), `NodeDetailViewModel`(metrics nullable·network B/s·info provider/platformType), `MetricSeriesViewModel{metric,unit,series[{name,points[{timestamp,value|null}]}]}`, Cpu/FileSystem/Gpu Item·Detail(계약 필드명), `GpuHealthSummaryViewModel`(level 3종·message·cards HealthCard), `RoleSummaryViewModel`(mdcCount·namespaceCount 분리), 신규 `RootSummaryViewModel`·`RoleAreaItemViewModel`·`RoleListItemViewModel`·`StatusSummaryVM`·`ServiceItemViewModel`. **삭제**: Alarm*·PolicyTarget* 모델. 009 타입은 유지. 주석 DIFF-007·010·012·013·022·028
+- [x] T050 [P] `src/features/resource-explorer/model/explorerFormat.ts` 신규 — `displayNumber(v, digits?)`(null→'-', 0→'0'), `formatPercent`, `formatGb`(소수 1), `formatGhz`, `formatBytesPerSec`(B/s→KB/s·MB/s·GB/s 자동), `formatSignedGb`(+/-), `formatDateTime`(ISO→`YYYY-MM-DD HH:mm:ss`), `formatAxisTime(unixSec, interval|range)`(HH:mm / MM.DD), `formatCount`. 컴포넌트·mapper 산술 금지. 주석 DIFF-013·029
+- [x] T051 [P] `src/features/resource-explorer/model/period.ts` 신규 — `INTERVAL_OPTIONS`(6종 라벨: 최근 10분·1시간·6시간·24시간·30일·90일, 기본 `LAST_10M`), `TREND_PRESETS`(`today`(기본, from=오늘 00:00 로컬→ISO Z)·`1h`·`6h`·`24h`·`7d`·`custom`), `toTrendRange(now, preset | {from,to})` + `stepFor(durationMs)` 표(≤1h 60s / ≤6h 300s / ≤24h 900s / ≤7d 3600s / 그 외 21600s). 주석 DIFF-019
+- [x] T052 `src/features/resource-explorer/api/resourceExplorerApi.ts` 신규 — api-contract §1 DTO(전 필드 optional, 서버 키): `ResourceTreeNodeDto`, `RootSummaryDto`, `RoleListItemDto`, `RoleSummaryDto`, `RoleAreaListItemDto`, `StatusSummaryDto`, `MdcSummaryDto`, `NodeTopDto`, `NodeListItemDto`, `NodeSummaryDto`(+CpuCard·CapacityMetricCard·NetworkTrafficCard·GpuCard), `NodeMetricTrendDto`(+Series·DataPoint), `NodeInfoDto`, `CollectServiceDto`, `CpuSummaryDto`, `CpuDeviceListItemDto`, `CpuMetricTrendDto`, `FileSystemGroupSummaryDto`, `FileSystemMountListItemDto`, `FileSystemMountSummaryDto`, `FileSystemMountInfoDto`, `GpuGroupSummaryDto`, `GpuHealthSummaryDto`(+HealthCard), `GpuDeviceListItemDto`, `GpuDeviceSummaryDto`, `GpuDeviceInfoDto`, 공통 `PageResponse<T>` 재사용. fetch: `fetchTree`, `fetchRootSummary`, `fetchRoles(list)`, `fetchRoleSummary/Areas`, `fetchMdcSummary/Top/Nodes`, `fetchNodeSummary/Trends/Info/Services`, `fetchCpuSummary/Devices/Trend`, `fetchFsSummary/Mounts/MountSummary/MountInfo`, `fetchGpuSummary/Health/Devices/DeviceSummary/DeviceInfo/DeviceHealth`. `toListParams(list)`: **page = pageIndex+1**, `sort="{field},{dir}"`, null·빈 값 생략. 미사용 endpoint(lazy 트리·search·namespace/infra/node-group·vm·usage·vms·memory/network trend·서비스 변경)는 함수 없음(주석). 주석 DIFF-001·003·012·023
+- [x] T053 `src/features/resource-explorer/api/resourceExplorerMapper.ts` 신규 — `MappingError(field, reason)`(erasableSyntaxOnly 준수), `flattenTree(root)`(children 재귀 → 평면 배열, id 중복 시 첫 항목 유지 — 방어), `mapStatus`(RUNNING|PENDING|STOP|ERROR → 소문자, 미지 값 원값 보존), `mapRootSummary`, `mapRoleList/Areas`(StatusSummary), `mapRoleSummary`, `mapMdcSummary`, `mapNodeTop`, `mapNodeList`(ipAddresses 배열 보존), `mapNodeSummary`, `mapNodeTrends`(timestamp 정렬·value null 보존·시리즈 빈 배열 허용·보간 금지), `mapNodeInfo`, `mapServices`(status·logStatus 원값), `mapCpu*`, `mapFs*`, `mapGpu*`(HealthCard level·count → 009 `HealthCardViewModel`, `stopped` 미생성), 숫자 아니면 null·0은 0. 주석 DIFF-011·013·022·024·028·029
+- [ ] T054 [P] 단위 테스트(T047 승인 시) `src/features/resource-explorer/api/__tests__/resourceExplorerMapper.test.ts`·`model/__tests__/explorerFormat.test.ts`·`period.test.ts` — ① null→'-', 0→'0', 빈 배열→빈 목록 ② `formatBytesPerSec(1536)`='1.5 KB/s', `formatGb`, `formatSignedGb(-3.2)` ③ `mapNodeTrends` 역순 정렬·null 보존·빈 series ④ 미지 status·collectStatus 원값 ⑤ `flattenTree` 중복 id 첫 항목 ⑥ `toTrendRange('1h')` step 60s, today from=00:00 ⑦ 비배열 items → MappingError. fixture는 `__tests__/fixtures.ts`(운영 import 금지)
+- [x] T055 `src/features/resource-explorer/model/explorerSelection.ts` 신규(`explorerTree.ts` 대체) — query contract §2: `resolveSelection(treeId, itemsById): ExplorerSelection`(트리 필드 `roleName·mdcId·resourceId`만 사용, 조상 체인 탐색, 결손 시 `{kind:'unsupported', reason:'missing-identifier'}`), `tabsFor(selection): ExplorerTab[]`·`defaultTabFor`, `headerPathFor(selection, itemsById)`(조상 name 체인). **표시 이름·id 문자열 파싱 금지**(주석 명시). 009 vm 계열 type은 `vmScope`로 treeId만 보존. 주석 DIFF-002·005·016·021·027
+- [x] T056 `src/features/resource-explorer/api/resourceExplorerQueries.ts` 신규 — query contract §3·§4·§7: `resourceExplorerKeys`(범위 식별자+list+metric+interval+range 전부 포함), `SORT_FIELDS`(컬럼 id→서버 필드: 노드 name|alias|status|cpuUtilization|…, CPU cpuId|socket|…, FS mountPath|…, GPU gpuId|…, 역할 name, 영역 name|kind|nodeCount|vmCount), `CPU_TREND_METRICS`(6종 코드·라벨), `NODE_TREND_TITLES`(6종), `TOP_METRICS`, `AUTO_REFRESH_INTERVAL_MS = 60_000`(Clarify 근거), `shouldRetry`(401·403·404·501·MappingError 미재시도, 그 외 1회), `classifyExplorerError`(forbidden|notFound|unsupported|network|contract|server), `explorerErrorMessage`(501 "구현 전 API입니다", 404 "권한 범위 밖 자원입니다"). 주석 DIFF-011·019·020
+- [x] T057 `src/features/resource-explorer/hooks/useResourceExplorerQueries.ts` 신규 — query contract §5: `useTreeQuery`(staleTime 5분), `useRootOverviewQueries`, `useRoleOverviewQueries(roleName, list)`, `useMdcOverviewQueries(sel, top, list)`, `useNodeOverviewQueries(sel, interval)`, `useNodeServicesQuery(sel, list)`, `useCpuOverviewQueries/useFsOverviewQueries/useGpuOverviewQueries(sel, list)`, `useFsMountQueries`, `useGpuDeviceQueries`, `useCpuTrendQuery(sel, metric, range)`. 공통 `retry: shouldRetry`·focus/reconnect off·**`refetchInterval` 미사용**·queryFn에 `signal` 전달·`enabled = kind·tab 일치`. 주석 DIFF-001·019
+- [ ] T058 [P] 단위 테스트(T047 승인 시) `src/features/resource-explorer/model/__tests__/explorerSelection.test.ts`·`api/__tests__/resourceExplorerQueries.test.ts` — 같은 이름 다른 노드(`node 01` 2개, 다른 MDC)의 selection·key가 다름 / 다른 Namespace·Infra 하위 같은 이름 VM의 treeId·key 분리 / 필드 결손 시 unsupported / 탭 미지원 → 기본 탭 / `toListParams` page 0→1·sort 문자열 / `shouldRetry` 403·501 false
+
+**Checkpoint**: `npx tsc -b` 통과, UI 무변경 상태에서 계층 완성
+
+---
+
+## Phase 14: 묶음 3 — 트리 조회·펼침·검색·선택 (US1)
+
+**Goal**: 실제 트리로 탐색·URL 복원. **테스트 흐름**: 진입 → 트리 로드 → 검색 → 선택 → URL 새로고침 복원 → 미존재 node 처리.
+
+- [x] T059 [US1] `src/features/resource-explorer/components/ExplorerTreePanel.tsx` 수정 — `useTreeQuery` 데이터(flatten)로 adapter 구성, `type`→아이콘 매핑표(PHYSICAL_ROOT=node-group, MDC=node-group, PHYSICAL_HOST=node, CPU/MEMORY/NETWORK/FILE_SYSTEM/GPU_GROUP/GPU_DEVICE=기존 키, VM_ROOT/NAMESPACE/INFRA/NODE_GROUP/UNCLASSIFIED=vm-group, VIRTUAL_MACHINE=vm, DISK/DISK_IO/PROCESS/SERVICE_STATUS(process-status)/SWAP/SYSTEM=기존, HW_*·기타=기본 아이콘), 라벨 `name`(병기 제거), Tree `isLoading` 로딩, 오류 시 패널 안 오류 문구+다시 시도, 내장 검색 유지(선택 유지·검색 해제 시 원복 — Tree 내장 동작 확인), `expandedIds` 제어로 **선택 노드 조상 자동 펼침**(URL 복원·링크 이동용). 주석 DIFF-002·003·004
+- [x] T060 [US1] `src/pages/observability/ResourceExplorerPage.tsx` 수정(선택·URL) — `useSearchParams` `node`·`tab` ↔ `resolveSelection`, 초기(파라미터 없음) = 루트 id(트리 응답 루트 `id`), URL의 node가 트리에 없으면 안내 배너 "선택한 자원을 찾을 수 없습니다" + 루트로 replace, 탭 미지원 시 `defaultTabFor`로 replace, `ContextHeader`에 `headerPathFor` 경로. 지역 `openPanel`(009) 유지·선택 변경 시 닫기. 주석 DIFF-005·021·027
+- [x] T061 [US1] quickstart B1·B2·B3·B7·B14·B17 브라우저 검증 — 진입 3건, `?node=` 복원·조상 펼침·선택 강조, 미존재 node 안내+루트, 내장 검색 요청 0·선택 유지, 탭 미지원 → 기본 탭 replace, **같은 이름(예 `GPU 01`·`CPU`)의 서로 다른 노드가 각자 URL·헤더 경로로 구분**, 빠른 A→B 선택 시 A 응답 미표시(fetch 3초 지연 대체), 빈 상태 대상(PHYSICAL_ROOT·Namespace·Infra·미분류·Memory·Network·HW_*) 요청 0건. 결과를 `specs/008-resource-explorer/quickstart.md` §B 기록
+
+**Checkpoint**: 트리 MVP — 모든 노드 선택이 오류 없이 헤더·URL·화면(또는 빈 상태)로 전환
+
+---
+
+## Phase 15: 묶음 4 — 전체 자원·역할·MDC 그룹 개요·목록 (US2·US8)
+
+**Goal**: 그룹 화면 3종을 서버 데이터로. **테스트 흐름**: 루트 → 역할 → MDC 순으로 카드·목록·Top5·서버 페이징.
+
+- [x] T062 [P] [US8] `src/features/resource-explorer/components/StatusStackBar.tsx` 신규(T046 부재 시) — `StatusSummaryVM` → Running/Error/Pending/Stop 비율 바 + 수치 툴팁, total null/0 → "-". 색은 기존 상태 점 토큰(초록·빨강·보라·회색). 주석 DIFF-008
+- [x] T063 [US8] `src/features/resource-explorer/components/AreaListSection.tsx` 신규 + `RoleOverview.tsx` 수정 — RoleOverview를 `variant: 'root' | 'role'`로 일반화: 카드(root 8: 역할 수·MDC 수·노드 수·가상머신 수·Running·Error·Pending·Stop / role 9: 멤버 수·MDC 수·Namespace 수·노드 수·가상머신 수·Running·Pending·Stop·Error), 도넛 카드 2 빈 카드 유지(DIFF-009), 섹션 = `AreaListSection`(role: `role/{roleName}/areas` 6컬럼 종류·이름·노드 수·노드 상태 스택바·가상머신 수·가상머신 상태 스택바 / root: `root/roles` 8컬럼 이름·관리자·멤버 수·MDC 수·노드 수·노드 상태·가상머신 수·가상머신 상태), 서버 keyword·sort·page(SearchInput+Table+Pagination, `totalElements`), 행 클릭 → 트리에서 해당 MDC/Namespace/역할 선택(areaId ↔ `mdcId`/`resourceId`, roleName ↔ ROLE 매칭 실패 시 비활성). 위젯 상태(Skeleton·오류·갱신 실패 배지). 주석 DIFF-006·007·008·009
+- [x] T064 [US2] `src/features/resource-explorer/components/NodeTopFive.tsx` 수정 — props `{ items: NodeSummaryViewModel[] | undefined, status: WidgetStatus, metric, onChangeMetric, interval, onChangeInterval }`. 우측 드롭다운 = `INTERVAL_OPTIONS` Select(기능화), 지표 탭 전환 → `onChangeMetric`(재조회), 행 값 = `value`(요청 metric 기준), 보조 = 나머지 2지표 %(null → '-'), 5건 미만 → **"-" 빈 행**("미수집" 문구 없음), Skeleton·오류·갱신 실패 배지. 주석 DIFF-011
+- [x] T065 [US2] `src/features/resource-explorer/components/NodeListSection.tsx`·`GaugeCell.tsx`·`NodeStatusBadge.tsx` 수정 — 서버 목록: 상태 Select(RUNNING·PENDING·STOP·ERROR) + 검색 컬럼 Select(이름·별칭·IP = `searchField`) + SearchInput(적용 시 page 1) → `ListQuery` 상위 콜백, Table `manualSorting/manualPagination`, `totalElements`, IP = `ipAddresses.join(', ')`, alias null '-', `GaugeCell{percent: number|null}` = % + 바만(null → '-' 바 없음), `NodeStatusBadge` pending=purple. 이름 링크 → `onSelectNode(treeId)`(트리 PHYSICAL_HOST `resourceId` 매칭, 실패 시 텍스트). 클라이언트 필터·정렬 코드 삭제. 주석 DIFF-012·028
+- [x] T066 [US2] `src/features/resource-explorer/components/NodeGroupOverview.tsx` 수정 + 페이지 연결 — `useMdcOverviewQueries` 3쿼리, 카드 5(노드 수·Running·Pending·Stop·Error — 서버 값, 클라이언트 집계 삭제), Top5·목록 상태 전달, Tabs [개요·알람](알람은 Phase 18). `src/pages/observability/ResourceExplorerPage.tsx` kind `root`·`role`·`mdc` 분기 연결. 주석 DIFF-010
+- [x] T067 [US2] quickstart B1·B4·B5·B6 브라우저 검증 — 루트 카드 8·역할 목록 스택바, 역할 카드 9·영역 목록 서버 검색/정렬/페이지(page 1-based 확인), MDC(대체 응답): 카드 5, Top5 지표 탭 전환 → `metric` 재요청·interval 재요청, **3건 응답 → 3행 + "-" 2행**, 노드 목록 상태/검색/정렬/페이지 변경마다 서버 요청·`totalElements`·null 사용률 '-', 이름 링크 → 트리 선택. **현재 페이지로 카드·총건수를 계산하지 않음**(카드는 summary 요청 값과 일치) 기록
+
+**Checkpoint**: 그룹 3화면 서버 연동
+
+---
+
+## Phase 16: 묶음 5 — 노드 개요 · 하위 자원 개요·목록·상세 (US3·US4)
+
+**Goal**: 노드 드릴다운 전 화면을 서버 데이터로. **테스트 흐름**: 노드 → CPU → FS → /data → GPU → GPU 01.
+
+- [x] T068 [US3] `src/features/resource-explorer/components/NodeOverview.tsx`·`SeriesChart.tsx` 수정 — `useNodeOverviewQueries(sel, interval)`: 카드 6(CPU % + "코어 N", Memory % + Free/Total GB, FS 동일, Network `formatBytesPerSec` 수신/송신 "(초당)", GPU % + "GPU N", VRAM % + Free/Total), "최근 업데이트" `formatDateTime`; 모니터링 요약 드롭다운 = `INTERVAL_OPTIONS`(재조회), 차트 6 = 응답 `metric` 순(NETWORK 2계열 receive/transmit, unit 서버값, x축 `formatAxisTime`, null 끊김, 빈 series 문구); 노드 정보 9필드 + 배지 `provider`·`platformType`(값 있을 때만); 탭 5 = 개요·가상머신(빈 상태)·자원 사용 현황(빈 상태)·알람(Phase 18)·**로그/트레이스**(Phase 18 목록). 위젯별 상태. 주석 DIFF-013·014·015·016
+- [x] T069 [P] [US4] `src/features/resource-explorer/components/CpuOverview.tsx` 수정 — `useCpuOverviewQueries`: 카드 4(usedPercent·ioWaitPercent·systemPercent·stealPercent), CPU 목록 서버 sort/page 9컬럼(`baseClockGhz`→`formatGhz`, `lastCollectedAt`→`formatDateTime`, `collectStatus` 원값 Badge neutral), Tabs [개요·모니터링](Phase 17). 주석 DIFF-023
+- [x] T070 [P] [US4] `src/features/resource-explorer/components/FileSystemOverview.tsx`·`FileSystemDetail.tsx` 수정 — 그룹: 카드 8(Max 계열 캡션 = `maxUsedPercentMountPath`·`maxUsedGbMountPath`), 목록 7컬럼 서버 sort/page, 마운트 경로 링크 → 트리 leaf `resourceId` 매칭 선택(실패 시 텍스트); 상세: `useFsMountQueries(sel)` 카드 6(`formatSignedGb(growth24hGb)`), 정보 4(`collectStatus` 원값 칩·`formatDateTime`). 모니터링 탭 빈 상태 유지. 주석 DIFF-021·023·024
+- [x] T071 [P] [US4] `src/features/resource-explorer/components/GpuOverview.tsx`·`GpuDetail.tsx`·`GpuHealthSummary.tsx` 수정 — 그룹: 카드 4(totalGpuCount·vram %+Used/Total·totalPowerWatts+"Peak N W"·maxTemperatureCelsius), 상태 요약 = `anomalyLevel`→색·`anomalyMessage` 서버 문구·카드 4 `HealthCard{level,count}`(count 0·NORMAL → "정상", 그 외 "N개"+level 색; `stopped` 렌더 경로 제거), 목록 8컬럼 서버 sort/page, GPU 링크 → 트리 GPU_DEVICE 선택; 상세: `useGpuDeviceQueries` 카드 6·상태 요약·정보 10. 009 사이드패널 카드 클릭은 유지(패널 데이터는 009 fixture — DIFF-030 주석). 주석 DIFF-022·023
+- [x] T072 [US4] `src/pages/observability/ResourceExplorerPage.tsx` kind `physicalHost`·`nodeCategory`·`fsMount`·`gpuDevice` 분기 연결, `vmScope`는 기존 009 화면(fixture.vm)으로 분기하되 상단에 **"API 미연동 — 표시용 데이터" 배너**(DIFF-030, 사용자 확정 2026-09-15), `unsupported` 빈 상태. quickstart B8·B11 브라우저 검증(대체 응답): 노드 3건 요청·B/s 단위·배지·요약 차트 6·interval 재요청 1건, CPU/FS/GPU 각 summary+목록 `page=1` 요청, GB·GHz·일시·growth 부호, 마운트 링크·GPU 링크 → 트리 선택, `null` 카드 '-'·`0` "0". 결과 기록
+
+**Checkpoint**: 5단계 드릴다운 전 화면 서버 연동
+
+---
+
+## Phase 17: 묶음 6 — 모니터링 차트·기간·새로고침·자동 갱신 (US5)
+
+**Goal**: CPU 모니터링 6차트를 `from/to/step`으로, 60초 자동 갱신. **테스트 흐름**: 프리셋 변경 → 직접 지정 → 새로고침 → 자동 갱신 ON/OFF → 이탈.
+
+- [x] T073 [US5] `src/features/resource-explorer/components/MonitoringTab.tsx` 수정 — props `{ selection, range, onChangeRange, autoRefresh, onChangeAutoRefresh, onRefresh, isRefreshing }`. 기간 Select = `TREND_PRESETS`(기본 today) + DateField(datetime range, `custom`일 때만 적용, 시작>종료 시 적용 차단·문구), 차트 카드 6 = `CPU_TREND_METRICS` 각 `useCpuTrendQuery(sel, metric, range)`(카드별 독립 로딩/오류/다시 시도, unit 서버값, null 끊김, 빈 series 문구), ⋮ 메뉴 유지(FR-022·025), 새로고침 IconButton(`isRefreshing` disabled), 자동 갱신 Switch(60초 연결 — 표시만 문구 제거). 주석 DIFF-019·020
+- [x] T074 [US5] `src/pages/observability/ResourceExplorerPage.tsx` 수정(갱신) — `autoRefresh` useState(기본 true) + `useEffect` `setInterval(AUTO_REFRESH_INTERVAL_MS)`: tick에서 `document.visibilityState==='hidden'`이면 생략, 아니면 ① from/to 계열 `range` 재계산(상대 프리셋만; custom은 고정) ② `queryClient.invalidateQueries({ queryKey: 현재 selection 키 prefix, refetchType: 'active' })`. OFF·언마운트 `clearInterval`, 선택·탭 변경 시 재시작(deps). 수동 새로고침 = 같은 함수. `interval` 계열은 invalidate만. 성공 토스트 없음. 주석 DIFF-020
+- [x] T075 [US5] quickstart B12·B13·B16 브라우저 검증 — CPU 모니터링 진입 6건(`from/to/step`, today from=00시), 프리셋 1h → step 60s 6건, 직접 지정 → 입력 from/to, 시작>종료 차단, 카드 1개 500 대체 → 해당 카드만 오류+다시 시도(1건), null 결측 끊김·빈 series 문구; 자동 갱신 ON 60초 후 **현재 화면 활성 쿼리만** 재요청(다른 자원·비활성 탭 0), OFF 75초 0건, 자원 전환 후 이전 자원 요청 0(취소), 페이지 이탈 후 0건; Top5·요약 차트에 DateField 없음(interval Select만). 기록
+
+**Checkpoint**: 모니터링·갱신 완성
+
+---
+
+## Phase 18: 묶음 7 — 알람(010 재사용)·로그/트레이스 목록 (US6·US7)
+
+**Goal**: 범위 확정 항목만 연결 — 알람 탭은 010, 로그/트레이스는 서비스 목록 조회. **테스트 흐름**: MDC 알람 탭 → 노드 알람 탭 → 확인 처리 → 로그/트레이스 탭.
+
+- [x] T076 **[선행·010]** `src/features/alarm/api/alarmApi.ts`·`alarmMapper.ts`·`alarmQueries.ts`·`model/alarmQuery.ts` 수정 — `HistoryListParams{level[], roleName?, areaId?, resourceType?, resourceId?, policyId?, searchField?('ALL'|'RESOURCE_NAME'|'POLICY_NAME'), keyword?, from?, to?, page, size, sort?}`, `PolicyListParams{roleName?, areaId?, resourceType?, resourceId?, level?, keyword?, page, size, sort?}`로 계약 교체(`roleId·deploymentId` 제거·연쇄 수정), 응답 DTO에 `resourceType·resourceId·areaId·areaKind·areaName·source·inhibited` 반영. `specs/010-alarm-management/api-ui-differences.md`에 ALARM-API-UI-DIFF 신규 항목(파라미터 계약 변경) 기록. 010 quickstart 목록·필터 핵심 항목 회귀 확인. 주석 `RESOURCE-EXPLORER-API-UI-DIFF-017`(010 측에도 완전 표기)
+- [x] T077 **[선행·010]** `src/features/alarm/components/AlarmHistoryPanel.tsx`·`AlarmPolicyPanel.tsx` 수정 — `scope?: { roleName?: string; areaId?: string; resourceType?: 'node'|'vm'|'gpu'; resourceId?: string }` prop 추가: scope 있으면 역할·배포영역 Select 숨김, 적용 쿼리에 병합(query key 포함), 페이지 초기화 시 scope 유지. `AlarmPolicyPanel`의 생성·편집·복제·상세 네비게이션 콜백은 008에서 010 라우트로 연결. 주석 DIFF-017·025
+- [x] T078 [US6] `src/features/resource-explorer/components/NodeGroupOverview.tsx`·`NodeOverview.tsx` 알람 탭 연결 — MDC: `<AlarmHistoryPanel scope={{ roleName, areaId: mdcId }} />`·`<AlarmPolicyPanel scope=… onNavigate*={010 라우트 navigate} />`(서브탭 pill 유지 — 008 `PillTabs`), 노드: `scope={{ roleName, resourceType: 'node', resourceId: nodeId }}`. 008 자체 알람 컴포넌트 `AlarmHistoryTab.tsx`·`AlarmPolicyTab.tsx`·`PolicyTargetModal.tsx`·`AlarmLevelBadge.tsx` 삭제, `listFilters.ts` 알람 술어 삭제. 주석 DIFF-017·025·026
+- [x] T079 [US3] `src/features/resource-explorer/components/NodeServiceList.tsx` 신규 + `NodeOverview.tsx` 로그/트레이스 탭 연결 — `useNodeServicesQuery(sel, list)`: SectionCard "수집 서비스" + SearchInput(keyword) + Table 5컬럼(서비스명 텍스트·상태 `status` 원값 칩·포트·PID·설명) + 서버 sort/page + 새로고침 IconButton. `logStatus`는 상태 칩 툴팁/보조 텍스트로 구분 표시("설정 저장 ≠ 실제 수집" 주석). **추가·편집·삭제 버튼·서비스명 링크·로그/트레이스 서브탭 미렌더**(FR-039). 주석 DIFF-018
+- [x] T080 [US6] quickstart B9·B10 브라우저 검증 — MDC 알람 탭 `histories?areaId=…`(역할·배포영역 Select 없음), 노드 `?resourceType=node&resourceId=…`, 정책 탭 `policies?…resourceId`, 대상 자원 수 → 010 모달, **알람 확인 → 010 모달 → 성공 토스트 1회·목록 재조회·중복 제출 시 버튼 disabled(2회 요청 0)·실패(400 대체) 토스트 1회·상태 불변**, 정책 생성·편집 → 010 라우트 이동; 로그/트레이스 탭 `services?page=1` 1건·5컬럼·버튼/링크 없음·status/logStatus 구분. A-1 값 형식 확인 결과 기록
+
+**Checkpoint**: 알람·로그/트레이스 범위 완료
+
+---
+
+## Phase 19: 묶음 8 — 오류·미수집·미지원 처리 · 정리 · 회귀
+
+**Goal**: 상태 구분 전수, mock 제거, 주석·문서·빌드. **테스트 흐름**: 각 위젯에 401/403/404/501/500·null·0·빈·일부 실패 대체 응답 주입.
+
+- [x] T081 `src/features/resource-explorer/components/WidgetStateNotice.tsx` 신규 + 각 위젯 적용 — `WidgetError`(문구 + 다시 시도; **501은 재시도 버튼 없음** "구현 전 API입니다"), `StaleBadge`(Badge neutral "마지막 갱신 HH:mm · 갱신 실패"), `WidgetMessage`(불러오는 중/표시할 데이터가 없습니다). 카드 행·Top5·목록·차트·정보 표·서비스 목록·트리 패널에 일관 적용. 401·403은 공통 client 결과 문구만(토스트 0), 404 "권한 범위 밖 자원입니다". 주석 DIFF-029
+- [x] T082 mock 계층 정리 — `src/features/resource-explorer/model/fixtures.ts` → 009 vm 계열 전용 항목(VM_*·GPU_INSTANCE_*·VM_GPU_GROUP·COLLECT_*·PCIE_*·CLOCKS_*·XID_*)만 `model/fixtures.vm.ts`로 이동(헤더 주석: "009 미연동 화면 표시용 임시 데이터 — API 실패 대체 아님, 009 연동 시 삭제", DIFF-030), 노드 계열 fixture·`EXPLORER_TREE_ITEMS`·`INITIAL_SELECTED_ID`·`listFilters.ts`·`explorerTree.ts` 삭제. `grep -rn "fixtures'\|EXPLORER_TREE_ITEMS\|INITIAL_SELECTED_ID\|listFilters\|explorerTree'" src` 0건(`fixtures.vm` 제외). **API 실패 시 대체 데이터 경로 0건**
+- [x] T083 DIFF 주석 전수 확인 — `grep -rn "RESOURCE-EXPLORER-API-UI-DIFF" src`가 `contracts/api-query-contract.md` §9 매트릭스 파일을 모두 포함하고 DIFF-001~030 전부 완전 표기로 존재, 대응표에 없는 ID 없음, 형식 `<화면 요구> ↔ <API 근거> → <결정·제한>` 준수
+- [x] T084 quickstart B15·B18 브라우저 검증 — 위젯별 대체 응답: 0 → "0", null → "-", 빈 목록/시리즈 문구, 500 → 오류+다시 시도(해당 위젯만, 나머지 정상), 갱신 실패 → 이전 값+배지, **501 → "구현 전 API입니다" 재시도 없음**, 403 빈 body → 권한 문구·토스트 0, 404 → 권한 범위 문구, **일부 조회 실패**(요약 200·목록 500) 분리 표시; 로그아웃 → 재로그인 시 트리·목록 재조회(이전 계정 캐시 미노출). 기록
+- [ ] T085 회귀 단위 테스트(T047 승인 시) `npm test` — T054·T058 + `classifyExplorerError`(403 forbidden·404 notFound·501 unsupported·MappingError contract), `SORT_FIELDS` 매핑 고정, `toListParams` 빈 값 생략, `flattenTree` 대용량(1k 노드) 정합. 미승인 시 `[ ]` 유지
+- [x] T086 문서 갱신 — `specs/008-resource-explorer/quickstart.md` §B 실행 기록(B0 포함), `contracts/api-contract.md` §5·§6 실측·해소, `api-ui-differences.md` 구현 반영 확인·잔여(A-1·A-2·B-1·Q-1~5·8·9 기본값), `research.md` R-16 D-44 이후 기록, `spec.md` Status "Phase 2 구현 완료(미검증 병기)"
+- [x] T087 빌드·린트·금지 사항 — `npx tsc -b`·`npm run lint`·`npm run build` 0 오류. `grep -rn -E "(^|[^e])fetch\(|axios|https?://|Math\.random|refetchInterval" src/features/resource-explorer src/pages/observability/ResourceExplorerPage.tsx` 0건, `figma.com/api/mcp/asset` 0건. **003 회귀**(useWidgetQuery 승격: 003 quickstart B14·B15) · **010 회귀**(파라미터·scope: 010 목록·필터·확인 모달)
+- [x] T088 완료 보고 — 연동한 API·조회 시점, AI가 변경한 화면·규칙과 근거(트리 계층·Pending 카드·Top5 재조회·서버 목록·전체 자원 화면·B/s 단위·010 재사용·서비스 목록), 상태 표시 규칙, 차이 주석 위치, 미검증(물리 노드 부재 항목)·미확정(A-1·A-2·B-1·Q-1~5·8·9)·미승인 테스트를 `quickstart.md` §B·`api-ui-differences.md` 기준으로 정리
+
+---
+
+## Phase 2 Dependencies
+
+- Phase 12 → 13(T044 실측이 T052·T055 식별자 가정에 영향) → 14 → 15 → 16 → 17 → 18 → 19
+- T048(003 승격)은 T057·T081 전제 / T049 → T050·T051 병렬 → T052 → T053 → T055 → T056 → T057
+- T076·T077(010 선행)은 T078 전제 — Phase 15와 병렬 가능(다른 feature 파일)
+- T082(mock 삭제)는 T059~T079 전부 완료 후
+
+### Parallel Opportunities (Phase 2)
+
+- Phase 12: T045 ∥ T046 ∥ T047
+- Phase 13: T050 ∥ T051(T049 후), T054 ∥ T058(승인 시)
+- Phase 15: T062 ∥ T064 ∥ T065(다른 파일) → T063·T066
+- Phase 16: T069 ∥ T070 ∥ T071 → T072
+- Phase 18: T076·T077(010) ∥ Phase 15~17 진행
+
+### Implementation Strategy (Phase 2)
+
+MVP = Phase 12~14(트리 실데이터 + URL 복원). 이후 15(그룹) → 16(노드·하위) → 17(모니터링·갱신) → 18(알람·서비스) → 19(정리·회귀). 각 Checkpoint에서 quickstart §B 해당 행 기록 후 진행. 물리 노드 데이터가 없는 항목은 대체 응답으로 검증하고 미실측으로 표기한다.
+
+
+---
+
+## Phase 3 (API 지원 화면 확장) — 2026-09-15
+
+**Prerequisites**: Phase 2 T044~T088 완료(T054·T058·T085 제외). **기존 ID·체크 보존**, Phase 3는 **T089부터**. 근거: spec "화면 인벤토리 — Phase 3 구분"·FR-042~052·Clarify Session 3, plan "Phase 3 Implementation Plan", [ui-design-decisions.md](./ui-design-decisions.md) DESIGN-001~014, api-ui-differences.md DIFF-031~038, contracts/api-contract.md §7.
+
+**Tests**: 테스트 러너 미도입 유지(T047 결정). 검증은 quickstart §C 브라우저 + `window.fetch` 대체 응답. **변경 API(POST/PUT/DELETE) 실서버 호출 금지(FR-052)**.
+
+**주석 규칙**: 새 화면 코드 상단에 `RESOURCE-EXPLORER-UI-DESIGN-0NN` + 핵심 이유 1줄, Figma/API 차이는 `RESOURCE-EXPLORER-API-UI-DIFF-0NN`.
+
+## Phase 20: 묶음 9 — 계약 확정·식별자 모델·미지원 구분 (Foundational)
+
+- [x] T089 계약 §7 재확인 — Swagger MCP로 C4~C10·D4·D5·E4/E5/E8/E11/E15/E19·F 변경 5종·G 6종의 파라미터·enum·응답 스키마를 `specs/008-resource-explorer/contracts/api-contract.md` §7과 대조, 차이 시 §7·DIFF 갱신. 트리 응답에 `nsId/infraId/nodeGroupId` 필드 존재 여부 실서버 `/tree`로 재확인(B-1)
+- [x] T090 `src/features/resource-explorer/api/resourceExplorerApi.ts` 확장 — 트리 DTO optional `nsId·infraId·nodeGroupId`, Namespace/Infra/NodeGroup/VM/NodeVm/DailyUsage/DiscoveredService/CollectServiceRequest·Validation DTO, fetch 함수(C4~C10·D4·D5·E4·E5·E8·E11·E15·E19·G 6종·F 5종). 주석 DIFF-031·037
+- [x] T091 `src/features/resource-explorer/model/explorerSelection.ts` 확장 — kind `namespace·infra·nodeGroup(unclassified 포함)·vm·vmCategory·physicalRoot·vmRoot`, 식별자는 트리 필드만(부재 → `unsupported(missing-identifier)`), `tabsFor` 확장(node: overview·vms·usage·alarm·logs 활성 / namespace: overview·alarm / infra·nodeGroup: overview / vm: overview·monitoring / vmCategory·memory·network·fsMount·gpuDevice·fs·gpu: monitoring 포함), `monitoringStatus` 노출. 주석 DESIGN-001·FR-042
+- [x] T092 [P] `src/features/resource-explorer/components/UnsupportedNotice.tsx` 신규 — 3종 문구(식별자 미제공 / 구현 전 API / 지원 API 없음) + 아이콘, 재시도 없음. `ResourceExplorerPage.tsx` 미지원 분기 교체. 주석 DESIGN-001·014
+- [x] T093 [P] `src/features/resource-explorer/api/resourceExplorerMapper.ts`·`types/explorer.ts` 확장 — 그룹 요약(Namespace 6·Infra 7·NodeGroup 5), Infra/NodeGroup/VM 목록 행, VM 정보 11항목+cspResourceId, NodeVm 행, DailyUsage 행, DiscoveredService·ValidationIssue. null 유지·단위 변환 규칙 Phase 2와 동일
+- [x] T094 `src/features/resource-explorer/api/resourceExplorerQueries.ts`·`hooks/useResourceExplorerQueries.ts` 확장 — key(ns/infra/nodeGroup/vm/vmCategory/nodeVms/usage/services·discovered), metric 표(`MEMORY_TREND_METRICS`·`NETWORK_`·`FS_`·`GPU_`·`VM_CPU/MEMORY/NETWORK_`), SORT_FIELDS(infras: name|tumblebugStatus|vmCount, vms: name…, usage: date), 신규 useQuery 훅(enabled·signal)
+
+## Phase 21: 묶음 10 — Namespace·Infra·NodeGroup·VM 연동 (US9 가상머신 계열 탐색)
+
+**Goal**: 트리 VM_ROOT 하위 4계층이 실 API로 표시되고 009 fixture가 사라진다. **Independent Test**: 대체 트리(필드 포함)로 Namespace→Infra→NodeGroup→VM 이동마다 계약 파라미터 요청·화면 표시, 실서버(필드 없음)에서는 식별자 미제공 안내.
+
+- [x] T095 [US9] `components/NamespaceOverview.tsx` 신규 — 카드 6 + `tumblebugUnavailable` 배지 + Infra 서버 목록(이름 링크→INFRA, Tumblebug 원문, VM 수, StatusStackBar) + 알람 탭(010 `areaId`). 주석 DESIGN-002
+- [x] T096 [P] [US9] `components/InfraOverview.tsx` 신규 — 카드 7 + Tumblebug 상태 Badge + NodeGroup 배열 목록(미분류 행→UNCLASSIFIED 링크, 정렬·페이지 UI 없음). 주석 DESIGN-003·DIFF-036
+- [x] T097 [US9] `components/NodeGroupVmOverview.tsx` 신규(`NodeGroupOverview` 골격) + `VmGroupOverview.tsx` 삭제 — 카드 5·VM Top 5(metric 재조회)·VM 서버 목록(이름 링크→VM, 상태+Tumblebug 툴팁, CSP, IP, 게이지 3, FS Free/Total). 미분류 `@unclassified`. 주석 DESIGN-004·DIFF-032
+- [x] T098 [US9] `components/VmOverview.tsx` 수정 — `vm/summary`·`info`·`metrics/trend?interval` 연동, 정보 표 11항목+CSP 자원 ID, `FixtureSeriesChart.tsx` 삭제 → `SeriesChart`. 모니터링 탭 = interval 프리셋만. 주석 DESIGN-005·DIFF-014·037
+- [x] T099 [US9] `components/MonitoringTab.tsx` 일반화(1차) — props `metrics[]`·`fetch(metric, range)`·`rangeMode: 'fromTo' | 'interval'`; CPU 기존 동작 회귀 0. VM CPU/Memory/Network 카테고리 연결(9·9·8종, interval)
+- [x] T100 [US9] `pages/observability/ResourceExplorerPage.tsx` 수정 — kind 분기(namespace·infra·nodeGroup·vm·vmCategory), `FixtureBanner`·`VmScopeContent` 삭제, `model/fixtures.vm.ts` 삭제, `VmGpuGroupOverview.tsx`·`VmGpuInstanceDetail.tsx`는 fixture 제거 후 501 안내 골격(DESIGN-014·DIFF-030 개정). `grep -rn "fixtures.vm\|FixtureSeriesChart\|FixtureBanner" src` 0건
+- [x] T101 [US9] quickstart §C C1~C6 브라우저 검증 — 실서버 식별자 미제공 안내(요청 0) / 대체 트리로 4계층 요청 파라미터·링크·Top5 재조회·VM 정보 표·interval 재요청·VM GPU 501 문구
+
+## Phase 22: 묶음 11 — 노드 가상머신·자원 사용 현황 탭 (US3 확장)
+
+- [x] T102 [P] [US3] `components/NodeVmListTab.tsx` 신규 — 상태 Select·SearchInput(keyword) + Table(이름·별칭·상태·IP·CPU·Memory·Disk 게이지, 링크 없음) 서버 page/sort. 주석 DESIGN-006·DIFF-035
+- [x] T103 [P] [US3] `components/NodeUsageTab.tsx` 신규 — 기간 Select(INTERVAL_OPTIONS, 기본 LAST_30D) + Table(일자·최대 CPU/Memory/FS %·최대 VM 수), sort date만 서버. 주석 DESIGN-007
+- [x] T104 [US3] `components/NodeOverview.tsx`·`explorerSelection.ts tabsFor` 수정 — vms·usage 탭 활성, URL `tab=vms|usage` 복원. quickstart §C C7·C8 검증(대체 응답)
+
+## Phase 23: 묶음 12 — 모니터링 탭 확장 (US5 확장)
+
+- [x] T105 [US5] `MonitoringTab.tsx` 일반화(2차) + Memory·Network 카테고리 화면(탭 = 모니터링만) — `memory/metrics/trend` 5종(Free=Available 라벨), `network/metrics/trend` 9종(B/s·pps·/s 단위). 주석 DESIGN-008
+- [x] T106 [P] [US5] FS 그룹(E8)·마운트(E11)·GPU 그룹(E15, GPU별 다중 시리즈 범례)·GPU 장치(E19) 모니터링 탭 연결 — `FileSystemOverview`·`FileSystemDetail`·`GpuOverview`·`GpuDetail`의 monitoring 분기, metric 표 격리. 주석 DESIGN-009·DIFF-033
+- [x] T107 [US5] quickstart §C C9~C11 검증 — 각 화면 metric 수만큼 요청, 표에 없는 metric 카드 미생성, 프리셋·직접 지정·자동 갱신 회귀
+
+## Phase 24: 묶음 13 — 상태 도넛·트리 표식·그룹 루트 (US1·US8 확장)
+
+- [x] T108 [P] [US8] `components/StatusDonutCard.tsx` 신규(innogrid `DonutChart` — MCP props 확인 후) + `RoleOverview.tsx` 빈 카드 2 → 합산 도넛 1 교체(제목 "자원 상태 (노드+가상머신)"). 주석 DESIGN-010·DIFF-038
+- [x] T109 [P] [US1] `components/ExplorerTreePanel.tsx` `treeNodeIcon` 상태 점 + 툴팁, `ContextHeader.tsx` monitoringStatus Badge. 주석 DESIGN-011
+- [x] T110 [P] [US1] `components/GroupRootNotice.tsx` 신규 — PHYSICAL_ROOT·VM_ROOT 안내 + `AreaListSection`(role/areas 전체 kind). 주석 DESIGN-012
+- [x] T111 quickstart §C C12~C14 검증 — 도넛 카운트 합 = 총계, 표식 4값(대체 트리), 그룹 루트 요청 1건·클라이언트 필터 없음
+
+## Phase 25: 묶음 14 — 수집 서비스 추가·편집·삭제 (US3 로그/트레이스 확장)
+
+- [x] T112 [US3] `model/collectServiceDraft.ts` 신규 — draft 타입, 단계 검증(1: 서비스 선택 필수 / 2: 로그·트레이스 중 하나 이상 + 서버 validate), `toCollectServiceRequest`, `issues[].field` → 입력 매핑표(매칭 실패 → 상단 목록)
+- [x] T113 [US3] `hooks/useCollectServiceMutations.ts` 신규 — validate(토스트 없음)·create·update·delete(`meta.toast` 성공 "수집 서비스 설정을 저장했습니다"/"삭제했습니다", 실패 서버 message), 성공 시 `services` key invalidate. 주석 DIFF-034·FR-051
+- [x] T114 [US3] `components/CollectServiceStepSelect.tsx`·`StepSettings.tsx`·`StepSummary.tsx` 신규 (Figma 10:51885·52004·52243·52184; 010 WizardStep* 선례·FieldLabel) — 로그 경로 다중 입력(+), 트레이스 포트 Select+칩, 오류 상태 표기
+- [x] T115 [US3] `pages/observability/CollectServiceWizardPage.tsx` 신규 + `src/app/router.tsx` 라우트 2건(`create`·`:serviceId/edit`) — Stepper 3단계, 2단계 다음 = validate, 생성/저장 = POST/PUT, 성공 시 노드 로그/트레이스 탭으로 복귀(`?node&tab=logs`), 편집은 2단계 시작·1단계 읽기 전용. 주석 DESIGN-013
+- [x] T116 [US3] `components/NodeServiceList.tsx` 수정 + `CollectServiceToolbar.tsx`·`CollectServiceDeleteDialog.tsx` 신규 — 행 단일 선택, 추가/편집(1행)/삭제(1행) 버튼(Figma 10:47480), AlertDialog 확인 → DELETE. 주석 DESIGN-013
+- [x] T117 [US3] quickstart §C C15~C18 검증(**대체 응답만, 실서버 변경 호출 금지**) — discovered 0건 안내, validate 실패 필드 매핑, 생성·편집·삭제 성공 토스트 1회·목록 재조회, 중복 클릭 차단, 실패 시 입력 유지
+
+## Phase 26: 묶음 15 — 정리·회귀·문서
+
+- [x] T118 DESIGN·DIFF 주석 전수 — `grep -rn "RESOURCE-EXPLORER-UI-DESIGN" src` 14종, DIFF-031~038 존재. 코드 상 "준비 중"·"Figma 미정의" 문구 잔존 0건(API 없음 화면 문구는 "지원하는 조회 API가 없습니다")
+- [x] T119 빌드·린트·금지 — `npx tsc -b`·`npm run lint`·`npm run build` 0 오류. `grep -rn -E "fixtures|Math\.random|refetchInterval" src/features/resource-explorer src/pages/observability/ResourceExplorerPage.tsx` 0건
+- [x] T120 문서 갱신 — quickstart §C 실행 기록, api-contract §7 실측, api-ui-differences 구현 반영, ui-design-decisions 각 항목 "구현 상태", spec Status, 010·003 회귀 기록
+- [x] T121 완료 보고 — 연동 API·설계 결정(DESIGN)·Figma 대비 변경(DIFF)·미지원 3종·수행/미수행 검증
+
+## Phase 3 Dependencies
+
+- Phase 20(T089→T090→T091→T093→T094, T092 병렬) → 21 → 22·23·24 병렬 → 25 → 26
+- T099(MonitoringTab 1차)는 T105·T106 전제 / T100(fixture 삭제)은 T095~T098 후
+- T112→T113→T114→T115→T116 순, T116은 Phase 2 `NodeServiceList` 기반
+
+### Parallel Opportunities (Phase 3)
+
+- Phase 20: T092 ∥ T093 / Phase 21: T095 ∥ T096 → T097 → T098 / Phase 22~24 서로 병렬(다른 파일) / Phase 24: T108 ∥ T109 ∥ T110
+
+### Implementation Strategy (Phase 3)
+
+MVP = Phase 20~21(가상머신 계열 실 API + fixture 제거). 이후 22·23·24 → 25(변경 작업) → 26. 각 묶음 완료 시 quickstart §C 해당 행 기록. 실서버에 식별자 필드가 없으면 Phase 21은 대체 트리로 검증하고 "필드 제공 대기"로 표기한다.

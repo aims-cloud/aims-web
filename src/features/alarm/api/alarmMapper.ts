@@ -190,8 +190,8 @@ export function toHistoryParams(query: AppliedHistoryQuery): HistoryListParams {
   return {
     ...serializeRange(query.from, query.to),
     level: query.level === null ? undefined : [toApiLevel(query.level)],
-    roleId: query.roleId ?? undefined,
-    deploymentId: query.deploymentId ?? undefined,
+    // RESOURCE-EXPLORER-API-UI-DIFF-017: 스코프 4필드(없으면 생략)
+    ...(query.scope ?? {}),
     policyId: query.policyId ?? undefined,
     keyword: query.keyword.trim() === '' ? undefined : query.keyword.trim(),
     page: query.page,
@@ -202,8 +202,7 @@ export function toHistoryParams(query: AppliedHistoryQuery): HistoryListParams {
 
 export function toPolicyParams(query: AppliedPolicyQuery): PolicyListParams {
   return {
-    roleId: query.roleId ?? undefined,
-    deploymentId: query.deploymentId ?? undefined,
+    ...(query.scope ?? {}),
     keyword: query.keyword.trim() === '' ? undefined : query.keyword.trim(),
     page: query.page,
     size: query.size,
@@ -229,8 +228,8 @@ export function mapHistoryItem(dto: AlarmHistoryListItemResponse): AlarmHistoryI
     criterion: text(dto.criterion),
     observedValue: text(dto.observedValue),
     role: text(dto.roleName),
-    // 배포영역 표시명 API 미확정 — deploymentId 를 그대로 표시(DIFF-005·006)
-    deployZone: text(dto.deploymentId),
+    // RESOURCE-EXPLORER-API-UI-DIFF-017: 배포영역 = areaName(없으면 areaId 원값)
+    deployZone: text(dto.areaName ?? dto.areaId),
     policyId: optionalId(dto.policyId),
     policyName: text(dto.policyName),
     transmissionCount: typeof dto.deliveryCount === 'number' ? dto.deliveryCount : 0,
@@ -331,7 +330,8 @@ export function mapPolicyListItem(dto: AlarmPolicyListItemResponse): AlarmPolicy
     id: requiredId(dto.policyId, 'policyId'),
     name: text(dto.policyName),
     role: text(dto.roleName),
-    deployZone: text(dto.deploymentId),
+    // RESOURCE-EXPLORER-API-UI-DIFF-017: 목록은 areaId만 제공(표시명 없음) → 원값
+    deployZone: text(dto.areaId),
     resourceType: text(dto.resourceType),
     criterion: text(dto.criterion),
     level: mapLevel(dto.level),

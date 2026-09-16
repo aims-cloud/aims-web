@@ -122,3 +122,55 @@ spec의 화면 인벤토리 13행 전부 위 표에 포함 — 미조사 노드 
 **구현 중 발견한 설치본 제약**: Table에 `pagination`/`setPagination`을 주지 않으면 내부 `getCanNextPage`가 `getState().pagination` 파괴 할당에서 크래시한다. 페이지네이션 없는 테이블(대상 자원 모달, Figma 10:46565)은 **`usePagination={false}`를 명시**해야 한다 — PolicyTargetModal에서 실행 검증 완료.
 
 **카드 아이콘 asset 확보 방식 기록**: download_assets는 인스턴스 변형까지 svgAssets에 포함해 순서 매핑이 불확실 — 카드 그룹 export.png 육안 판별 + SVG path 개형 대조로 배정하고 실행 렌더로 확정했다(CPU 4종·FS 5종·GPU 4종·상태 요약 4종·역할 5종·공용 utilization/network/pie). 노드 정보 우측 장식(빨강 아이콘·IaaS 배지, 10:44796)은 원본 미확보로 보류 — 시각 요소이며 의미 미정의(spec Assumptions).
+
+## R-13. Phase 2 API 조사 (2026-09-15)
+
+- 원본 `/v3/api-docs` 직접 조회(curl, 369KB) → 태그 `관측 > 자원 탐색기 (…)` 82 path·177 스키마 추출. Swagger MCP `list-api-endpoints`는 107KB 초과로 파일 저장 후 파싱. 상세: [contracts/api-contract.md](./contracts/api-contract.md).
+- Figma 495:78070(Section 9) `get_metadata` 1.4MB → 로컬 파싱으로 루트 4개(10:44081·10:46611·10:77078·**10:47347 신규**) 확인, 신규 프레임 스크린샷 8장(10:47348·47480·48372·48768·49172·49404·49606·51487·51885·51943·52004) 대조. 10:47781 hidden.
+- 기존 코드: `features/resource-explorer`(컴포넌트 35·fixtures 839줄·types 459줄, 009 확장 포함), `pages/observability/ResourceExplorerPage.tsx`(지역 상태 selectedId·openPanel). 010 alarm: `AlarmHistoryPanel(variant 'full'|'policy', policyId)`·`AlarmPolicyPanel`·`AlarmAckModal`·`PolicyTargetTable`, `HistoryListParams{roleId, deploymentId, …}`(계약 불일치 — DIFF-017). 010이 이미 `resource-explorer/root/roles`를 역할 옵션으로 호출한다.
+
+## R-14. Phase 2 설계 판단 (plan 단계 입력)
+
+| ID | 판단 | 근거 |
+|---|---|---|
+| D-25 | 트리 = `/tree` 1회 + Tree 내장 검색, `type`→kind/아이콘/파라미터 매핑표 | 실측 13노드, 사용률 미포함(DIFF-002·003) |
+| D-26 | 선택 대상 → 요청 파라미터 해석기(`resolveExplorerTarget` 확장): ROLE→roleName, MDC→mdcId, NAMESPACE→nsId, INFRA→infraId, NODE_GROUP→nodeGroupId('@unclassified' 포함), PHYSICAL_HOST→nodeId, FILE_SYSTEM 항목→mountPath, GPU_DEVICE→gpuId, VIRTUAL_MACHINE→nodeId(VM) | api-contract §1 |
+| D-27 | 서버 상태는 TanStack Query 캐시 단일 출처(R-07 개정). key = [`resource-explorer`, 화면, 파라미터, 기간]. 늦은 응답은 구 key에만 기록 | 003·021 선례 |
+| D-28 | 기간 두 계열 분리: `interval`(요약·Top·요약차트) / `from,to,step`(하위 자원 차트). 새로고침 = 활성 쿼리 재조회, `refetchInterval` 미사용, 자동 갱신 주기는 Q-7 | DIFF-011·014·019·020 |
+| D-29 | 알람 탭 = 010 컴포넌트에 `scope` prop(areaId / resourceType+resourceId) 추가. 008은 알람 API를 직접 호출하지 않음. 010 파라미터 갱신 선행 | DIFF-017 |
+| D-30 | 010 재사용 시 `AlarmLevelBadge`·`KeyValueTable` 등 중복 컴포넌트는 008 것을 삭제하고 shared/010 것을 사용 | 재사용 우선 |
+| D-31 | 상태 스택바(역할·전체 자원 목록) — innogrid 대응 컴포넌트 MCP 확인 후 결정(부재 시 직접 구현, 006 IpUsageIndicator 선례). **결과(2026-09-15, T046)**: 대응 컴포넌트 없음 → `components/StatusStackBar.tsx` 직접 구현(Tailwind 배치만, 색은 상태 토큰) | DIFF-008 |
+| D-32 | 로그/트레이스(10:47347 + API F)는 별도 feature로 분리 권고 — 라우트 2개(상세 페이지)·위저드·변경 API 4종 | DIFF-018 |
+
+## R-15. 미확인 (Phase 2)
+
+api-contract §6 A-1~A-8, api-ui-differences Q-1~Q-11. 핵심: A-1(알람 스코프 값 형식)·A-2(nodeId ↔ 트리 resourceId) 실측은 물리 노드 데이터 유입 후에만 가능.
+
+## R-16. Phase 2 plan 결정 (2026-09-15, Clarify 반영)
+
+| ID | 결정 | 근거 / 대안 |
+|---|---|---|
+| D-33 | 선택 문맥 = 트리 `type`별 판별 유니언 `ExplorerSelection`, 트리 필드만으로 생성(파싱 금지), 결손 시 `unsupported` | 사용자 요구·A-2. 대안(id 파싱) 기각 |
+| D-34 | 탭 미지원 시 기본 탭으로 URL replace, `?node&tab` 복원, 미존재 node 안내+루트 | Clarify Q-11 |
+| D-35 | 전체 트리 1회 + 내장 검색, lazy·서버 검색 미사용, 중복 id는 방어적 첫 항목 유지 | Clarify(트리 방식) |
+| D-36 | 페이지 1-based 변환·sort 필드 매핑을 `resourceExplorerQueries.ts`에 집중, 총건수·합계·Top5는 전용 API만 | 사용자 요구 |
+| D-37 | 기간 두 계열 분리(interval vs from/to/step), interval 대상에 DateField 미표시 | 계약·사용자 요구 |
+| D-38 | 위젯 상태 7종 + 501 `unsupported`, 003 `useWidgetQuery` shared 승격 | 003 검증 완료, 2 feature 사용 |
+| D-39 | 자동 갱신 60초 페이지 타이머 → 현재 selection prefix `invalidateQueries(active)` + range 재계산 | Clarify Q-7, 003 D-18 |
+| D-40 | 알람 = 010 scope prop 재사용, 010 파라미터 갱신 선행 | Clarify Q-10 |
+| D-41 | 로그/트레이스 = 서비스 목록 조회만, 버튼·링크 미렌더 | Clarify Q-6 |
+| D-42 | 로그아웃 캐시 정리는 기존 `authSession.ts` `queryClient.clear()`에 의존(확인) — 추가 구현 없음 | 코드 확인 |
+| D-43 | Top-N "재조회 불필요" 설명 미채택 — metric 전환 시 재조회 | 순위 기준 불일치 |
+
+
+## Phase 3 결정 (2026-09-15 — Figma 미정의 화면 설계)
+
+| ID | Decision | Rationale | Alternatives |
+|---|---|---|---|
+| D-45 | Figma 미정의 화면은 기존 008 골격(그룹 개요·개별 개요·모니터링·서버 목록) 재사용으로 설계, 새 레이아웃 창작 금지 | 사용자 지시(유사 화면 우선), 간격·타이포·색 일관성 | 화면별 새 디자인(기각: 근거 없음) |
+| D-46 | 가상머신 식별자 = 트리 필드 제공 전제 | 사용자 결정, 파싱 금지 원칙 유지 | name 사용 / resourceId 파싱(기각: 추측) |
+| D-47 | 상태 도넛 = innogrid DonutChart 1장(합산) | API가 합산만 제공, 목록 페이지 합산 금지 | 도넛 2장(기각: 데이터 없음), 스택바(기각: Figma 도넛 자리) |
+| D-48 | 트리 monitoringStatus = treeNodeIcon 상태 점 | innogrid Tree에 노드 텍스트 커스텀 prop 없음(MCP) | 라벨 접미(기각: API 불가) |
+| D-49 | 수집 서비스 위저드 = 별도 라우트 + Stepper(010 선례), 편집은 2단계 시작 | Figma 위저드 정의, 편집 화면 미정의 → 동일 골격 | 모달 위저드(기각: Figma 페이지형) |
+| D-50 | MonitoringTab 일반화(metrics·fetch·rangeMode) | 8개 화면이 같은 탭, metric 표만 다름 | 화면별 복제(기각: 중복) |
+| D-51 | 로그/트레이스 서브탭·상세는 별도 feature 유지 | Clarify Q-6 사용자 결정 B(Figma 미정의 사유 아님) | 008 포함(기각: 범위 확대) |

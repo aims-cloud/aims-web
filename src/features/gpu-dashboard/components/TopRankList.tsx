@@ -1,6 +1,6 @@
 import { Skeleton } from '@innogrid/ui'
 import { EMPTY_VALUE, displayNumber } from '../model/gpuDashboardFormat'
-import type { WidgetStatus } from '../model/widgetStatus'
+import type { WidgetStatus } from '../../../shared/model/widgetStatus'
 import type { TopRankItem } from '../types/dashboard'
 import TypeChip from './TypeChip'
 import { WidgetError } from './WidgetStateNotice'

@@ -1,367 +1,450 @@
 /**
- * 자원 탐색기 표시용 ViewModel (specs/008-resource-explorer/data-model.md).
- * 실제 API 계약이 아니며 서버 스키마를 암시하지 않는다(FR-030).
+ * 자원 탐색기 화면 모델 (specs/008-resource-explorer/data-model.md Phase 2).
+ * 서버 DTO는 `api/resourceExplorerApi.ts`에 두고 이 파일은 컴포넌트가 소비하는 형태만 정의한다.
+ * 값이 없는 필드는 `null`로 보존한다(0으로 바꾸지 않음 — FR-034).
+ *
+ * RESOURCE-EXPLORER-API-UI-DIFF-028: Figma 상태 3종(Running/Stop/Error) ↔ API `RUNNING|PENDING|STOP|ERROR` → pending 추가.
  */
 
-/** 트리 노드 유형 — 아이콘과 우측 화면을 결정한다. */
-export type ExplorerNodeKind =
-  | 'role'
-  | 'resource-group'
-  | 'resource'
-  | 'metric-category'
-  | 'metric-item'
+export type NodeStatus = 'running' | 'pending' | 'stop' | 'error'
 
-export type NodeStatus = 'running' | 'stop' | 'error'
-
-/** 알람 레벨 — 심각·주의·정보 */
-export type AlarmLevel = 'critical' | 'warning' | 'info'
-
-/** GPU 상태 요약 단계 — 정상·일부 이상·이상 */
+/** GPU 상태 요약 단계 — 정상·일부 이상(WARNING)·이상(CRITICAL) */
 export type HealthLevel = 'normal' | 'partial' | 'critical'
 
 /** 노드 Top 5 지표 탭 */
 export type TopMetricKey = 'cpu' | 'memory' | 'fileSystem'
 
-export type NodeSearchColumn = 'name' | 'ip' | null
-export type AlarmHistorySearchColumn = 'nodeName' | 'policyName' | null
-export type AlarmPolicySearchColumn = 'name' | 'creator' | null
+/** 트리 노드 `type` — OpenAPI enum 32종(계약 §1-A). 화면 매핑에 없는 값은 그대로 보존한다. */
+export type ExplorerTreeType = string
 
-/** 좌측 트리 항목 (innogrid-ui Tree parentId 평면 배열 입력) */
+/**
+ * 좌측 트리 항목 — `GET /tree` 응답을 평면화한 것(innogrid Tree parentId 방식).
+ * RESOURCE-EXPLORER-API-UI-DIFF-002: Figma "(배포영역: X)" 병기 없음 — 라벨은 서버 `name`.
+ * RESOURCE-EXPLORER-API-UI-DIFF-004: `status`·`monitoringStatus`는 보존만(Figma 표현 없음).
+ * 식별자는 `resourceId`·`roleName`·`mdcId` 필드만 사용한다 — `id`·`name` 문자열을 파싱하지 않는다.
+ */
 export interface ExplorerTreeItem {
   id: string
-  label: string
   parentId: string | null
-  kind: ExplorerNodeKind
-  /** assets 아이콘 매핑 키 (research R-10) */
-  iconKey: string
-  /** false면 선택 시 준비 중 빈 상태를 표시한다(FR-029) */
-  defined: boolean
-  /** 자원 유형 그룹의 배포영역 이름 — label 병기·헤더 경로에 사용(FR-008) */
-  deploymentZone?: string
-  /** 우측 헤더 제목이 label과 다를 때(그룹: "노드 (배포영역: …)" → "노드") */
-  headerTitle?: string
+  name: string
+  type: ExplorerTreeType
+  resourceId: string | null
+  roleName: string | null
+  mdcId: string | null
+  /** RESOURCE-EXPLORER-API-UI-DIFF-031: 계약에는 아직 없는 optional 필드 — 서버가 제공하면 그대로 사용, 없으면 식별자 미제공 */
+  nsId: string | null
+  infraId: string | null
+  nodeGroupId: string | null
+  provider: string | null
+  status: string | null
+  monitoringStatus: string | null
+  leaf: boolean
+  childCount: number | null
 }
 
-/** 게이지 지표 — "used / total"과 백분율 (Figma 10:44212 테이블_게이지) */
-export interface UsageGauge {
-  usedCount: number
-  totalCount: number
-  percent: number
+/** Running/Error/Pending/Stop 스택바 데이터 (`StatusSummary`) */
+export interface StatusSummaryVM {
+  total: number | null
+  running: number | null
+  error: number | null
+  pending: number | null
+  stop: number | null
 }
 
-/** 노드 요약 — 트리·노드 목록·Top 5·상태 카드의 공통 근원 (spec Clarifications) */
+/** 노드 요약 — 노드 목록 행·Top 5 행 공용. 사용률 null = 미수집(계약 설명 "null 이면 미수집('-')"). */
 export interface NodeSummaryViewModel {
   id: string
-  name: string
+  name: string | null
   alias: string | null
-  status: NodeStatus
-  ip: string
-  /** null = 미수집 (spec Q4 — 지표별 수집 차등) */
+  status: NodeStatus | null
+  /** 미지 enum은 원값 보존(표시용) */
+  statusRaw: string | null
+  ipAddresses: string[]
   cpuPercent: number | null
-  memory: UsageGauge | null
-  fileSystem: UsageGauge | null
+  memoryPercent: number | null
+  fileSystemPercent: number | null
+  /** Top 5 응답에만 존재 — 요청 metric 기준 값 */
+  value: number | null
+  fileSystemFreeGb: number | null
+  fileSystemTotalGb: number | null
 }
 
-/** 시계열 차트 1개 (LineChart 입력 소재) */
+/** 시계열 1개(LineChart 입력 소재). points는 timestamp 오름차순, value null = 결측(끊김). */
+export interface TrendSeriesVM {
+  name: string | null
+  points: { timestamp: number; value: number | null }[]
+}
+
 export interface MetricSeriesViewModel {
+  /** 응답 `metric` 코드 */
+  metric: string | null
+  /** 카드 제목(표시 라벨) */
   name: string
-  unit: '%' | 'GB'
-  points: { time: string; value: number }[]
+  /** 서버 `unit` 원값 */
+  unit: string | null
+  series: TrendSeriesVM[]
 }
 
-/** 개별 노드 개요 (Figma 10:44796) */
-export interface NodeDetailViewModel {
-  nodeId: string
-  lastUpdatedAt: string
-  metrics: {
-    cpuPercent: number
-    memoryPercent: number
-    memoryFreeGb: number
-    memoryTotalGb: number
-    fsPercent: number
-    fsFreeGb: number
-    fsTotalGb: number
-    networkRxGb: number
-    networkTxGb: number
-    gpuPercent: number
-    vramPercent: number
-  }
-  summarySeries: MetricSeriesViewModel[]
-  info: {
-    name: string
-    id: string
-    ip: string
-    uptimeDays: string
-    type: string
-    vmCount: string
-    cpuAllocation: string
-    memoryAllocation: string
-    storage: string
-  }
+/** 개별 노드 주요 지표 카드 (D1) — RESOURCE-EXPLORER-API-UI-DIFF-013: network는 B/s 원값, 코어·GPU 수·VRAM Free/Total 추가 */
+export interface NodeSummaryCardsViewModel {
+  lastUpdatedAt: string | null
+  cpuPercent: number | null
+  cpuCoreCount: number | null
+  memoryPercent: number | null
+  memoryFreeGb: number | null
+  memoryTotalGb: number | null
+  fsPercent: number | null
+  fsFreeGb: number | null
+  fsTotalGb: number | null
+  networkReceiveBytesPerSec: number | null
+  networkTransmitBytesPerSec: number | null
+  gpuPercent: number | null
+  gpuCount: number | null
+  vramPercent: number | null
+  vramFreeGb: number | null
+  vramTotalGb: number | null
 }
 
-/** CPU 목록 행 (Figma 10:44963) */
+/** 노드 정보 (D3) — RESOURCE-EXPLORER-API-UI-DIFF-015: provider·platformType = 우상단 배지 */
+export interface NodeInfoViewModel {
+  nodeId: string | null
+  name: string | null
+  ip: string | null
+  uptimeDays: number | null
+  type: string | null
+  vmCount: number | null
+  cpuAllocatedCores: number | null
+  memoryAllocatedGb: number | null
+  storage: string | null
+  provider: string | null
+  platformType: string | null
+}
+
+/** 수집 서비스 목록 행 (F `GET services`, FR-039) — status(수집 상태)·logStatus 구분 */
+export interface ServiceItemViewModel {
+  serviceId: string
+  serviceName: string | null
+  status: string | null
+  logStatus: string | null
+  port: number | null
+  pid: number | null
+  description: string | null
+  capabilities: string[]
+}
+
+/** CPU 목록 행 (E2) */
 export interface CpuItemViewModel {
   cpuId: string
-  socket: number
-  vendor: string
-  model: string
-  coreCount: number
-  threadCount: number
-  baseClock: string
-  collectStatus: string
-  lastCollectedAt: string
+  socket: number | null
+  vendor: string | null
+  model: string | null
+  coreCount: number | null
+  threadCount: number | null
+  baseClockGhz: number | null
+  collectStatus: string | null
+  lastCollectedAt: string | null
 }
 
-/** File system 목록 행 (Figma 10:45214) */
+export interface CpuSummaryViewModel {
+  usedPercent: number | null
+  ioWaitPercent: number | null
+  systemPercent: number | null
+  stealPercent: number | null
+}
+
+/** File system 목록 행 (E7) — 트리 마운트 leaf의 `resourceId`와 mountPath로 매칭(FR-020) */
 export interface FileSystemItemViewModel {
-  /** 트리 metric-item id와 일치 — 링크 전환 근거(FR-020) */
-  id: string
   mountPath: string
-  fsType: string
-  totalGb: number
-  usedPercent: number
-  usedGb: number
-  freeGb: number
-  inodePercent: number
+  fsType: string | null
+  totalGb: number | null
+  usedPercent: number | null
+  usedGb: number | null
+  freeGb: number | null
+  inodeUsagePercent: number | null
 }
 
-/** 개별 File system 개요 (Figma 10:45849) */
-export interface FileSystemDetailViewModel {
-  id: string
-  totalGb: number
-  usedPercent: number
-  usedGb: number
-  freeGb: number
-  /** 24시간 증감 — 부호 포함 표시 문자열 (예: "+45 GB") */
-  growth24h: string
-  inodePercent: number
-  info: {
-    mountPath: string
-    fsType: string
-    collectStatus: string
-    lastCollectedAt: string
-  }
+export interface FileSystemGroupSummaryViewModel {
+  totalMountCount: number | null
+  nearFullCount: number | null
+  maxUsedPercent: number | null
+  maxUsedPercentMountPath: string | null
+  maxUsedGb: number | null
+  maxUsedGbMountPath: string | null
+  totalSizeGb: number | null
+  totalUsedGb: number | null
+  totalFreeGb: number | null
+  maxInodeUsagePercent: number | null
+}
+
+export interface FileSystemMountSummaryViewModel {
+  totalGb: number | null
+  usedPercent: number | null
+  usedGb: number | null
+  freeGb: number | null
+  growth24hGb: number | null
+  inodeUsagePercent: number | null
+}
+
+export interface FileSystemMountInfoViewModel {
+  mountPath: string | null
+  fsType: string | null
+  collectStatus: string | null
+  lastCollectedAt: string | null
 }
 
 /**
- * GPU 상태 요약 (Figma 10:45444·10:45695).
- * cards는 009에서 상태 5종 유니언(HealthCardViewModel)으로 이관 —
- * kind가 클릭 시 열 사이드패널을 결정한다(009 FR-009·010).
+ * GPU 상태 요약 (E13·E18).
+ * RESOURCE-EXPLORER-API-UI-DIFF-022: 단계 = `anomalyLevel`, 문구 = `anomalyMessage`(서버), 카드 = `HealthCard{level,count}`.
+ * cards는 009 `HealthCardViewModel` — status `stopped`는 계약에 없어 mapper가 만들지 않는다.
  */
 export interface GpuHealthSummaryViewModel {
   level: HealthLevel
-  message: string
+  message: string | null
+  anomalyGpuCount: number | null
   cards: HealthCardViewModel[]
 }
 
-/** GPU 목록 행 (Figma 10:45444) */
+/** GPU 목록 행 (E14) — 트리 GPU_DEVICE의 `resourceId`와 gpuId로 매칭 */
 export interface GpuItemViewModel {
-  /** 트리 metric-item id와 일치 */
-  id: string
   gpuId: string
-  model: string
-  utilCurrent: number
-  utilAvg: number
-  vramUtilCurrent: number
-  vramUtilAvg: number
-  vramUsedGb: number
-  vramTotalGb: number
-  temperatureC: number
-  powerW: number
-  recentAlarmCount: number
+  model: string | null
+  utilCurrent: number | null
+  utilAvg: number | null
+  vramUtilCurrent: number | null
+  vramUtilAvg: number | null
+  vramUsedGb: number | null
+  vramTotalGb: number | null
+  temperatureC: number | null
+  powerW: number | null
+  recentAlarmCount: number | null
 }
 
-/** GPU 카테고리 개요 (Figma 10:45444) */
-export interface GpuOverviewViewModel {
-  totalCount: number
-  vramPercent: number
-  vramUsedGb: number
-  vramTotalGb: number
-  powerUsageW: number
-  powerPeakW: number
-  maxTemperatureC: number
-  health: GpuHealthSummaryViewModel
-  items: GpuItemViewModel[]
+export interface GpuGroupSummaryViewModel {
+  totalGpuCount: number | null
+  vramPercent: number | null
+  vramUsedGb: number | null
+  vramTotalGb: number | null
+  totalPowerW: number | null
+  peakPowerW: number | null
+  maxTemperatureC: number | null
 }
 
-/** 개별 GPU 개요 (Figma 10:45695) */
-export interface GpuDetailViewModel {
-  id: string
-  utilizationPercent: number
-  vramPercent: number
-  vramUsedGb: number
-  vramTotalGb: number
-  powerW: number
-  temperatureC: number
-  fanSpeedPercent: number
-  health: GpuHealthSummaryViewModel
-  info: {
-    model: string
-    uuid: string
-    pciBusId: string
-    cudaVersion: string
-    driverVersion: string
-    nvmlVersion: string
-    vbiosVersion: string
-    pState: string
-    collectStatus: string
-    lastCollectedAt: string
-  }
+export interface GpuDeviceSummaryViewModel {
+  utilizationPercent: number | null
+  vramPercent: number | null
+  vramUsedGb: number | null
+  vramTotalGb: number | null
+  powerW: number | null
+  temperatureC: number | null
+  fanSpeedPercent: number | null
 }
 
-/** 알람 발생 이력 행 (Figma 10:46097) — nodeId는 노드 fixture 참조 */
-export interface AlarmHistoryViewModel {
-  id: string
-  occurredAt: string
-  level: AlarmLevel
-  nodeId: string
-  nodeName: string
-  criterion: string
-  observedValue: string
-  policyName: string
-  transmissionCount: number
-  /** true="확인 완료" false="미확인" — 표시만, 클릭해도 불변(FR-023) */
-  acknowledged: boolean
+export interface GpuDeviceInfoViewModel {
+  model: string | null
+  uuid: string | null
+  pciBusId: string | null
+  cudaVersion: string | null
+  driverVersion: string | null
+  nvmlVersion: string | null
+  vbiosVersion: string | null
+  pState: string | null
+  collectStatus: string | null
+  lastCollectedAt: string | null
 }
 
-/** 정책 대상 자원 (모달 10:46565) */
-export interface PolicyTargetViewModel {
-  name: string
-  alias: string
-  resourceId: string
+/** 그룹(MDC) 상태 카드 (C1) — RESOURCE-EXPLORER-API-UI-DIFF-010: Pending 포함 5장 */
+export interface GroupStatusSummaryViewModel {
+  totalCount: number | null
+  runningCount: number | null
+  pendingCount: number | null
+  stopCount: number | null
+  errorCount: number | null
 }
 
-/** 알람 정책 행 (Figma 10:46335) — 대상 자원 수 = targets.length */
-export interface AlarmPolicyViewModel {
-  id: string
-  name: string
-  targets: PolicyTargetViewModel[]
-  criterion: string
-  level: AlarmLevel
-  creator: string
-  createdAt: string
-}
-
-/** 역할 요약 (Figma 10:44313) */
+/** 역할 카드 (B5) — RESOURCE-EXPLORER-API-UI-DIFF-007: 배포영역 수 → MDC 수·Namespace 수 분리 */
 export interface RoleSummaryViewModel {
-  roleId: string
-  memberCount: number
-  zoneCount: number
-  nodeCount: number
-  vmCount: number
-  runningCount: number
-  pendingCount: number
-  stopCount: number
-  errorCount: number
+  memberCount: number | null
+  mdcCount: number | null
+  namespaceCount: number | null
+  nodeCount: number | null
+  vmCount: number | null
+  runningCount: number | null
+  pendingCount: number | null
+  stopCount: number | null
+  errorCount: number | null
 }
 
-/* ── 009 확장: 가상머신 계열 · GPU 관측/진단 (specs/009-gpu-observability/data-model.md) ── */
+/** 전체 자원 카드 (B1) — RESOURCE-EXPLORER-API-UI-DIFF-006 */
+export interface RootSummaryViewModel {
+  roleCount: number | null
+  mdcCount: number | null
+  nodeCount: number | null
+  vmCount: number | null
+  runningCount: number | null
+  pendingCount: number | null
+  stopCount: number | null
+  errorCount: number | null
+}
 
-/** 가상머신 요약 — 노드 요약과 완전 동형(목록·Top5 컴포넌트 재사용, plan R-02) */
-export type VmSummaryViewModel = NodeSummaryViewModel
+/** 역할 "자원 영역" 목록 행 (B6) — RESOURCE-EXPLORER-API-UI-DIFF-008 */
+export interface RoleAreaItemViewModel {
+  areaId: string
+  kind: string | null
+  name: string | null
+  nodeCount: number | null
+  nodeStatus: StatusSummaryVM | null
+  vmCount: number | null
+  vmStatus: StatusSummaryVM | null
+}
 
-/** 개별 가상머신 개요 (Figma 10:46612) — VRAM 카드 없음(노드와 차이) */
-export interface VmDetailViewModel {
+/** 전체 자원 "역할" 목록 행 (B2) */
+export interface RoleListItemViewModel {
+  roleName: string
+  name: string | null
+  managerName: string | null
+  memberCount: number | null
+  mdcCount: number | null
+  nodeCount: number | null
+  nodeStatus: StatusSummaryVM | null
+  vmCount: number | null
+  vmStatus: StatusSummaryVM | null
+}
+
+/** 서버 페이지 응답의 화면 형태 */
+export interface PagedResult<T> {
+  items: T[]
+  page: number
+  size: number
+  totalElements: number
+  totalPages: number
+}
+
+/* ── Phase 3: 가상머신 계열·노드 탭·수집 서비스 변경 (ui-design-decisions.md DESIGN-002~013) ──
+   RESOURCE-EXPLORER-API-UI-DIFF-031: 가상머신 계열 식별자는 트리 필드(nsId·infraId·nodeGroupId)에서만 얻는다(필드 제공 전제). */
+
+/** Namespace 카드 6 (C4) — `tumblebugUnavailable` = 이번 갱신 Tumblebug 조회 실패(이전 값) */
+export interface NamespaceSummaryViewModel extends GroupStatusSummaryViewModel {
+  nsId: string | null
+  name: string | null
+  infraCount: number | null
+  tumblebugUnavailable: boolean
+}
+
+/** Infra 카드 7 (C6) — `tumblebugStatus`는 서버 원문(예 "Running:1 (R:1/1)") */
+export interface InfraSummaryViewModel extends GroupStatusSummaryViewModel {
+  infraId: string | null
+  name: string | null
+  tumblebugStatus: string | null
+  nodeGroupCount: number | null
+  unclassifiedCount: number | null
+}
+
+/** Infra 목록 행 (C5) */
+export interface InfraListItemViewModel {
+  infraId: string
+  name: string | null
+  tumblebugStatus: string | null
+  vmCount: number | null
+  vmStatus: StatusSummaryVM | null
+}
+
+/** NodeGroup 목록 행 (C7, 배열 응답) — 미분류 행 `nodeGroupId='@unclassified'` */
+export interface NodeGroupListItemViewModel {
+  nodeGroupId: string
+  name: string | null
+  unclassified: boolean
+  vmCount: number | null
+  vmStatus: StatusSummaryVM | null
+}
+
+/** VM 목록·Top 5 행 (C9·C10) — NodeSummaryViewModel + Tumblebug 원문·CSP */
+export interface VmListItemViewModel extends NodeSummaryViewModel {
+  tumblebugStatus: string | null
+  provider: string | null
+}
+
+/** VM 정보 (G `vm/info` 19필드 → 업무 요약, DESIGN-005) */
+export interface VmInfoViewModel {
+  vmId: string | null
+  name: string | null
+  nsId: string | null
+  infraId: string | null
+  nodeGroupId: string | null
+  tumblebugStatus: string | null
+  provider: string | null
+  connectionName: string | null
+  region: string | null
+  zone: string | null
+  cspResourceId: string | null
+  ipAddresses: string[]
+  specName: string | null
+  vCpu: number | null
+  memoryGiB: number | null
+  rootDiskGb: number | null
+  rootDiskType: string | null
+  osType: string | null
+  createdTime: string | null
+}
+
+/** 노드 "가상머신" 탭 행 (D4) — RESOURCE-EXPLORER-API-UI-DIFF-035: `diskUtilization`(FS 아님) */
+export interface NodeVmListItemViewModel {
   vmId: string
-  lastUpdatedAt: string
-  metrics: {
-    cpuPercent: number
-    memoryPercent: number
-    memoryFreeGb: number
-    memoryTotalGb: number
-    fsPercent: number
-    fsFreeGb: number
-    fsTotalGb: number
-    networkRxGb: number
-    networkTxGb: number
-    gpuPercent: number
-  }
-  summarySeries: MetricSeriesViewModel[]
-  info: {
-    id: string
-    deploymentZone: string
-    ip: string
-    network: string
-    image: string
-    /** 시스템 상태 칩 라벨 — "미수집" 등 표시 문자열 */
-    systemStatus: string
-    /** 가상 시스템명 — 링크 시각만(이동 없음) */
-    vmSystemName: string
-    project: string
-    specification: string
-    nodeName: string
-    catalog: string
-  }
+  name: string | null
+  alias: string | null
+  status: NodeStatus | null
+  statusRaw: string | null
+  ipAddresses: string[]
+  cpuPercent: number | null
+  memoryPercent: number | null
+  diskPercent: number | null
 }
 
-export type GpuInstanceType = 'PassThrough' | 'MIG'
-
-/** GPU 인스턴스 목록 행 (Figma 10:46787) — id는 트리 vm GPU metric-item과 일치 */
-export interface GpuInstanceItemViewModel {
-  id: string
-  instanceName: string
-  gpuType: GpuInstanceType
-  utilCurrent: number
-  utilAvg: number
-  memUtilCurrent: number
-  memUtilAvg: number
-  vramUsedGb: number
-  vramAllocGb: number
-  collectStatus: GpuCollectHealth
-  recentAlarmCount: number
+/** 노드 "자원 사용 현황" 탭 행 (D5) — 일자별 일간 최대값, null = 해당 일자 미수집 */
+export interface DailyUsageViewModel {
+  date: string
+  maxCpuPercent: number | null
+  maxMemoryPercent: number | null
+  maxFsPercent: number | null
+  maxVmCount: number | null
 }
 
-/** 가상머신 GPU 그룹 개요 (Figma 10:46787) */
-export interface VmGpuGroupViewModel {
-  totalCount: number
-  maxUtilPercent: number
-  avgUtilPercent: number
-  avgMemUtil: number
-  maxMemUtil: number
-  recentAlarmCount: number
-  items: GpuInstanceItemViewModel[]
+/** 탐지 서비스(위저드 1단계 옵션, F `discovered`) */
+export interface DiscoveredServiceViewModel {
+  serviceName: string
+  description: string | null
+  pid: number | null
+  port: number | null
+  capabilities: string[]
 }
 
-/** vm GPU 인스턴스 개요 (Figma 10:46948) */
-export interface GpuInstanceDetailViewModel {
-  id: string
-  utilizationPercent: number
-  memUtilPercent: number
-  ramUsedGb: number
-  ramTotalGb: number
-  powerW: number
-  temperatureC: number
-  fanSpeedPercent: number
-  allocation: {
-    instanceName: string
-    /** 링크 시각만 */
-    vmName: string
-    gpuType: GpuInstanceType
-    mappedPhysicalGpu: string
-    vramAllocGb: number
-    /** "68.2 GB (85%)" 표시 문자열 */
-    vramUsedText: string
-    /** 라이선스 상태 칩 라벨 — "활성화" */
-    licenseStatus: string
-  }
-  info: {
-    model: string
-    uuid: string
-    cudaVersion: string
-    driverVersion: string
-    collectStatus: string
-    lastCollectedAt: string
-  }
+/** 수집 설정 유효성 검증 결과(F `validate`) — `field`는 서버 원문(입력 매핑은 model/collectServiceDraft) */
+export interface ValidationIssueViewModel {
+  field: string | null
+  message: string
 }
 
-/* ── 상태 요약 카드 (Figma 10:83962 — 상태 5종, FR-009) ── */
+export interface CollectServiceValidationViewModel {
+  valid: boolean
+  issues: ValidationIssueViewModel[]
+}
+
+/** 수집 서비스 상세(목록 행 + 편집 프리필용 설정) */
+export interface ServiceDetailViewModel extends ServiceItemViewModel {
+  logEnabled: boolean
+  syslogEnabled: boolean
+  logPaths: string[]
+  traceEnabled: boolean
+  tracePorts: number[]
+}
+
+/* ── 상태 요약 카드 (Figma 10:83962 — 상태 5종, 009 FR-009) ── */
 
 export type HealthCardKind = 'collect' | 'ecc' | 'pcie' | 'clocks'
+/** `stopped`는 009 가이드 변형이나 API 계약에 없어 서버 데이터에서는 생성되지 않는다(DIFF-022) */
 export type HealthCardStatus = 'normal' | 'count' | 'warning' | 'critical' | 'stopped'
 
 export interface HealthCardViewModel {
-  /** 클릭 → 패널 매핑. 'ecc'는 XID 패널로 연결(spec Clarifications Q1) */
+  /** 클릭 → 패널 매핑. 'ecc'는 XID 패널로 연결(009 spec Clarifications Q1) */
   kind: HealthCardKind
   label: string
   status: HealthCardStatus
@@ -371,7 +454,7 @@ export interface HealthCardViewModel {
 
 /* ── 사이드패널 (Figma 10:77078) ── */
 
-/** 인스턴스 스코프는 해당 GPU만 필터(spec Clarifications) */
+/** 인스턴스 스코프는 해당 GPU만 필터(009 spec Clarifications) */
 export type PanelScope = { type: 'category' } | { type: 'instance'; gpuId: string }
 
 export type OpenPanel = { kind: 'collect' | 'pcie' | 'clocks' | 'xid'; scope: PanelScope } | null
@@ -383,7 +466,7 @@ export interface CollectOverviewViewModel {
   targetGpuCount: number
   healthyGpuCount: number
   failedGpuCount: number
-  /** "5초 전" — 고정 fixture 문자열(FR-019) */
+  /** 최근 수집 시각 표시 문자열(서버 lastCollectedAt 포맷) */
   lastCollectedAt: string
   intervalText: string
 }

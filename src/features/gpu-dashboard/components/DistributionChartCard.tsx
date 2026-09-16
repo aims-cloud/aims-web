@@ -1,4 +1,4 @@
-import type { WidgetStatus } from '../model/widgetStatus'
+import type { WidgetStatus } from '../../../shared/model/widgetStatus'
 import ScatterChart, { type ScatterSeriesData } from './ScatterChart'
 import { StaleBadge, WidgetError, WidgetMessage } from './WidgetStateNotice'
 

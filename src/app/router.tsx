@@ -4,6 +4,7 @@ import { flattenLeafItems } from '../features/navigation/model/menuTree'
 import AlarmPage from '../pages/observability/AlarmPage'
 import AlarmPolicyDetailPage from '../pages/observability/AlarmPolicyDetailPage'
 import AlarmPolicyWizardPage from '../pages/observability/AlarmPolicyWizardPage'
+import CollectServiceWizardPage from '../pages/observability/CollectServiceWizardPage'
 import BillingChargeDetailPage from '../pages/billing/BillingChargeDetailPage'
 import BillingChargePage from '../pages/billing/BillingChargePage'
 import BillingInvoicePage from '../pages/billing/BillingInvoicePage'
@@ -197,6 +198,23 @@ export const router = createBrowserRouter([
         handle: {
           breadcrumb: ['CMP', '관측', '로그 관리', '로그 관리 상세'],
           title: '로그 관리 상세',
+        } satisfies AppRouteHandle,
+      },
+      // 수집 서비스 추가·편집 위저드 — 자원 탐색기 별도 라우트(specs/008 Phase 3 DESIGN-013, 010 위저드 선례). breadcrumb는 Figma 10:51885.
+      {
+        path: 'observability/resource-explorer/node/:nodeId/services/create',
+        element: <CollectServiceWizardPage mode="create" />,
+        handle: {
+          breadcrumb: ['CMP', '관측', '자원 탐색기', '서비스 추가'],
+          title: '서비스 추가',
+        } satisfies AppRouteHandle,
+      },
+      {
+        path: 'observability/resource-explorer/node/:nodeId/services/:serviceId/edit',
+        element: <CollectServiceWizardPage mode="edit" />,
+        handle: {
+          breadcrumb: ['CMP', '관측', '자원 탐색기', '서비스 편집'],
+          title: '서비스 편집',
         } satisfies AppRouteHandle,
       },
       // 알람 정책 상세·마법사는 별도 라우트(specs/010 Clarifications C, plan 라우트 설계).

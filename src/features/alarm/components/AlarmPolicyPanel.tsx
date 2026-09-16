@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useTableSelection } from '@innogrid/ui'
 import { alarmErrorMessage, useAlarmPolicies, useDeletePolicies, useDuplicatePolicy } from '../api/alarmQueries'
-import { initialPolicyQuery, withPolicyFilter, withPolicyPage, type AppliedPolicyQuery } from '../model/alarmQuery'
+import { initialPolicyQuery, withPolicyFilter, withPolicyPage, type AlarmScope, type AppliedPolicyQuery } from '../model/alarmQuery'
 import type { AlarmPolicyListItemViewModel } from '../types/alarm'
 import AlarmPolicyTable from './AlarmPolicyTable'
 import AlarmPolicyToolbar from './AlarmPolicyToolbar'
@@ -14,6 +14,8 @@ interface AlarmPolicyPanelProps {
   /** 복제 API 로 생성된 새 정책의 편집 마법사로 이동(from=duplicate) */
   onNavigateDuplicated: (newPolicyId: string) => void
   onNavigateDetail: (policyId: string) => void
+  /** RESOURCE-EXPLORER-API-UI-DIFF-017: 자원 탐색기 스코프 — 해당 자원이 대상에 포함된 정책만 조회, 역할·배포영역 Select 숨김 */
+  scope?: AlarmScope
 }
 
 /**
@@ -26,9 +28,9 @@ interface AlarmPolicyPanelProps {
  * 처리: 복제 클릭 → duplicate mutation → 새 정책 편집 마법사로 이동(clarify 2026-09-08). 요청에 원본 ID·생성자 등 읽기 전용 값 없음
  * 제한: 마법사 취소 시 새 정책 삭제는 AlarmPolicyWizardPage 가 처리
  */
-export default function AlarmPolicyPanel({ onNavigateCreate, onNavigateEdit, onNavigateDuplicated, onNavigateDetail }: AlarmPolicyPanelProps) {
+export default function AlarmPolicyPanel({ onNavigateCreate, onNavigateEdit, onNavigateDuplicated, onNavigateDetail, scope }: AlarmPolicyPanelProps) {
   const { rowSelection, setRowSelection } = useTableSelection()
-  const [applied, setApplied] = useState<AppliedPolicyQuery>(initialPolicyQuery)
+  const [applied, setApplied] = useState<AppliedPolicyQuery>(() => initialPolicyQuery(scope ?? null))
   const [deleteTarget, setDeleteTarget] = useState<AlarmPolicyListItemViewModel | null>(null)
   const [toolbarKey, setToolbarKey] = useState(0)
 
@@ -46,7 +48,7 @@ export default function AlarmPolicyPanel({ onNavigateCreate, onNavigateEdit, onN
   }
 
   const handleRefresh = () => {
-    setApplied(initialPolicyQuery())
+    setApplied(initialPolicyQuery(scope ?? null))
     setRowSelection({})
     setToolbarKey((key) => key + 1)
   }
@@ -70,6 +72,7 @@ export default function AlarmPolicyPanel({ onNavigateCreate, onNavigateEdit, onN
     <div className="flex flex-col gap-4">
       <AlarmPolicyToolbar
         key={toolbarKey}
+        hideScopeFilters={scope !== undefined}
         hasSingleSelection={selectedPolicy !== null}
         isCloning={duplicate.isPending}
         onClickCreate={onNavigateCreate}

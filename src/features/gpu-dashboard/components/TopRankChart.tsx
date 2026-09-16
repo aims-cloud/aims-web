@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { CHART_COLORS, LineChart, type LineChartData } from '@innogrid/ui/charts'
 import type { GpuMetric } from '../api/gpuDashboardApi'
 import { formatHm } from '../model/gpuDashboardFormat'
-import type { WidgetStatus } from '../model/widgetStatus'
+import type { WidgetStatus } from '../../../shared/model/widgetStatus'
 import type { TrendSeries } from '../types/dashboard'
 import { WidgetError, WidgetMessage } from './WidgetStateNotice'
 

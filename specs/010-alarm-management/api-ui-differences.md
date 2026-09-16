@@ -81,3 +81,9 @@
 ## 미확정 요약 (백엔드 확인 필요 — 사용자 결정 아님)
 
 DIFF-005(roleId/deploy-zones 키), DIFF-009①(메시지 수신자 상세 필드), DIFF-019(resourceType 값·대상 자원 후보 API), DIFF-022(metricType↔trend metric), DIFF-031(403). DIFF-025는 clarify로 UI 처리 확정(백엔드 condition 구조 추가는 개선 요청). 각 항목의 임시 UI 처리는 "미지원 표시/비활성"이며 값을 추측해 채우지 않는다.
+
+## F. 계약 갱신 (2026-09-15 — 008 자원 탐색기 연동 선행, RESOURCE-EXPLORER-API-UI-DIFF-017)
+
+| ID | Figma node / FR | API 근거 | 차이 | 판단 결과 | UI 영향 | 관련 코드 위치 |
+|---|---|---|---|---|---|---|
+| ALARM-API-UI-DIFF-042 | 목록 필터 역할·배포영역(DIFF-005) | OpenAPI 2026-09-15: `histories`·`policies` 파라미터가 `roleName·areaId(MDC=mdcId / Namespace=TB:{nsId})·resourceType(node\|vm\|gpu)·resourceId·searchField`로 변경, 응답에 `areaId·areaKind·areaName·source·status·inhibited`(이력)·`areaId·channels`(정책) 추가. `roleId·deploymentId` 없음 | 기존 파라미터 타입이 계약과 불일치 | `HistoryListParams/PolicyListParams`를 계약대로 교체하고 `AlarmScope{roleName,areaId,resourceType,resourceId}`를 `AppliedHistoryQuery.scope`·`AppliedPolicyQuery.scope`로 도입(key 포함). 패널 `scope` prop — 자원 탐색기가 주입, 알람 페이지는 null. 배포영역 표시 = `areaName ?? areaId`(이력) / `areaId`(정책) | 알람 페이지 UI 무변경(역할·배포영역 Select는 DIFF-005 비활성 유지) · 자원 탐색기 알람 탭에서 역할·배포영역 Select 숨김 | `alarmApi.ts`·`alarmMapper.ts`·`model/alarmQuery.ts`·`AlarmHistoryPanel.tsx`·`AlarmPolicyPanel.tsx`·`AlarmPolicyToolbar.tsx` |

@@ -111,3 +111,179 @@ src/
 ## Complexity Tracking
 
 > Constitution Check 위반 없음 — 기재 사항 없음.
+
+## Phase 2 (API 연동) — 계획 이력
+
+- 2026-09-15: 조사·명세 갱신 완료(spec "Phase 2 조사 결과", contracts/api-contract.md, api-ui-differences.md DIFF-001~030, research R-13~R-15). `/speckit-clarify` 5건 확정(Q-6·7·10·11 + 트리 방식). 아래 Phase 2 계획 작성(2026-09-15). Phase 1 내용은 보존.
+
+---
+
+# Phase 2 Implementation Plan: 자원 탐색기 API 연동
+
+**Branch**: `main`(feature 브랜치 미생성 — 사용자 지시) | **Date**: 2026-09-15 | **Spec**: [spec.md](./spec.md) Phase 2 절 · FR-031~041 | **Contracts**: [contracts/api-contract.md](./contracts/api-contract.md) · [contracts/api-query-contract.md](./contracts/api-query-contract.md) · [api-ui-differences.md](./api-ui-differences.md)
+
+## Summary
+
+Phase 1 mock UI를 실제 자원 탐색기 API(82 endpoint 중 008 범위 ~30종)에 연결한다. 트리는 `GET /tree` 1회 조회 + 내장 검색, 선택 문맥을 트리 `type`별 판별 유니언(`ExplorerSelection`)으로 만들어 요청 파라미터·query key·탭 구성을 결정하고 URL(`?node&tab`)에 복원한다. 목록은 서버 검색·정렬·페이지(1-based 변환), 기간은 `interval`/`from,to,step` 두 계열로 분리, 위젯별 로딩/0/null/빈/오류/갱신 실패/501을 구분한다. 알람 탭은 010 컴포넌트에 스코프 prop을 추가해 재사용(010 파라미터 갱신 선행), 로그/트레이스 탭은 수집 서비스 목록만 조회한다. 자동 갱신은 60초 페이지 타이머. 변경 API는 008 범위에 없다.
+
+## Technical Context
+
+**Language/Version**: TypeScript 5.x strict, React 19 · **Dependencies**: 기존(@innogrid/ui 0.0.54 Tree·Table·Select·SearchInput·Badge·Tabs·Skeleton·Button·IconButton·Switch·DateField·DropdownMenu, `@innogrid/ui/charts` LineChart, TanStack Query 5, react-router 7) — **신규 패키지 없음** · **Storage**: TanStack Query 캐시(서버 상태) + URL Search Params(선택·탭) + 지역 상태(필터 draft·기간·자동 갱신 토글) · **Testing**: `npx tsc -b`·`npm run lint`·`npm run build` + quickstart §B 브라우저 검증(러너 없음 — 단위 테스트는 승인 시) · **Target**: 데스크톱 1920 · **Constraints**: 계약 외 endpoint·필드 금지, 데이터 생성·합산·보간 금지, 조회 토스트 금지, `refetchInterval` 미사용, 표시 이름·id 문자열 파싱 금지 · **Scale**: 화면 kind 9종, 탭 최대 5, 동시 활성 쿼리 최대 ~9(CPU 모니터링 6 + 요약).
+
+**NEEDS CLARIFICATION**: 없음(Clarify 2026-09-15 완료). 실측 의존 항목 A-1·A-2(식별자 값 형식)는 구현 착수 시 물리 노드 데이터가 있어야 확인 가능 — 미확인 시 트리 `resourceId` 가정으로 구현하고 quickstart B0에 기록.
+
+## Constitution Check
+
+| 원칙 | 판정 | 근거 |
+|---|---|---|
+| I. Design System First | PASS | 신규 UI 요소: Skeleton(003 검증)·Badge neutral(갱신 실패)·상태 스택바(MCP 확인 후 부재 시 직접 구현 — 006 IpUsageIndicator 선례 기록). 기존 Tree·Table·Select 유지 |
+| II. Spec-Driven | PASS | FR-031~041·DIFF-001~030·Clarify 5건 ↔ 이 plan §Project Structure·§구현 순서 매핑. Figma 미정의 화면은 추가하지 않음 |
+| III. Reuse Before Creation | PASS | 공통 apiClient·PageResponse·mutationToast, 010 알람 패널, 003 `useWidgetQuery` **shared 승격**(2 feature 사용 — 공통화 기준 충족) |
+| IV. Type Safety | PASS | DTO 전 필드 optional, mapper null 보존·MappingError, `ExplorerSelection` 판별 유니언, any/단언 금지 |
+| V. Minimal Change Scope | PASS(정당화) | feature 외 변경 3건: ① 010 파라미터·scope prop(Clarify Q-10 확정) ② 003→shared 승격(import 경로만) ③ 없음. `shared/api` 무변경 |
+
+**Post-design 재평가**: PASS — 정당화 항목은 Complexity Tracking 참조.
+
+## Project Structure (Phase 2)
+
+```text
+src/
+├── shared/
+│   ├── hooks/useWidgetQuery.ts                    [승격] 003에서 이동(오류 문구 함수 주입형)
+│   └── model/widgetStatus.ts                      [승격]
+├── features/gpu-dashboard/…                       [수정] useWidgetQuery import 경로만
+├── features/alarm/                                [수정·선행] alarmApi(HistoryListParams·PolicyListParams 계약 교체)·alarmMapper·alarmQueries·AlarmHistoryPanel·AlarmPolicyPanel(scope prop, 역할·배포영역 Select 숨김)
+├── pages/observability/ResourceExplorerPage.tsx   [수정] URL(node·tab) 상태, selection 해석, 60초 타이머, kind별 분기, vmScope→009 화면/빈 상태
+└── features/resource-explorer/
+    ├── api/
+    │   ├── resourceExplorerApi.ts                 [신규] DTO ~40종 + fetch ~28종, page 1-based 변환
+    │   ├── resourceExplorerMapper.ts              [신규] MappingError, map* (tree flatten, summary, list, trend, health, info)
+    │   └── resourceExplorerQueries.ts             [신규] keys, selection→params, 컬럼→sort 필드 표, metric 표, shouldRetry, classify/errorMessage
+    ├── hooks/useResourceExplorerQueries.ts        [신규] 화면별 훅(§5)
+    ├── model/
+    │   ├── explorerSelection.ts                   [신규] tree→ExplorerSelection, 탭 구성·기본 탭, 헤더 경로
+    │   ├── explorerFormat.ts                      [신규] 단위·일시·'-' 규칙
+    │   ├── period.ts                              [신규] interval 옵션 6종, from/to 프리셋·step 표
+    │   ├── explorerTree.ts                        [삭제→selection으로 대체]
+    │   ├── fixtures.ts / listFilters.ts           [삭제]
+    │   └── fixtures.vm.ts                         [신규·임시] 009 vm 계열 컴포넌트 전용(런타임 fallback 아님 — 009 연동 시 삭제)
+    ├── types/explorer.ts                          [수정] 화면 모델 재정의(data-model Phase 2), Alarm* 삭제, NodeStatus pending, Root/Area/RoleList/Service 모델
+    └── components/
+        ├── ExplorerTreePanel.tsx                  [수정] Query 데이터·type→아이콘·로딩/오류 상태
+        ├── ContextHeader.tsx                      [수정] 경로 = 조상 name
+        ├── RoleOverview.tsx                       [수정] root/role 공용, 카드 9(MDC 수·Namespace 수 분리), 도넛 빈 카드 유지
+        ├── AreaListSection.tsx / StatusStackBar.tsx  [신규] 자원 영역·역할 목록 + 상태 스택바
+        ├── NodeGroupOverview.tsx / NodeTopFive.tsx / NodeListSection.tsx / GaugeCell.tsx / NodeStatusBadge.tsx  [수정] 서버 목록·Pending·interval·"-" 빈 행
+        ├── NodeOverview.tsx                       [수정] summary/trends/info 쿼리, 탭 5(알람=010, 로그/트레이스=목록), 배지
+        ├── NodeServiceList.tsx                    [신규] 수집 서비스 목록(조회만, FR-039)
+        ├── CpuOverview.tsx / FileSystemOverview.tsx / FileSystemDetail.tsx / GpuOverview.tsx / GpuDetail.tsx / GpuHealthSummary.tsx  [수정] API 모델·서버 페이지·상태 표시
+        ├── MonitoringTab.tsx                      [수정] metric 6카드 독립 쿼리, from/to/step 프리셋+DateField, 자동 갱신 토글(60초) 연결
+        ├── SeriesChart.tsx                        [수정] Unix 초 축·null 끊김·unit
+        ├── WidgetStateNotice.tsx                  [신규] 오류/다시 시도/갱신 실패 배지/501 문구(003 동형 — feature 내)
+        └── AlarmHistoryTab.tsx / AlarmPolicyTab.tsx / PolicyTargetModal.tsx / AlarmLevelBadge.tsx  [삭제 → 010]
+```
+
+**Structure Decision**: 003·021과 동형(api/mapper/queries/hooks/model). 선택 문맥이 모든 요청의 원천이므로 `explorerSelection.ts`를 단일 진입점으로 두고, 페이지는 URL ↔ selection ↔ 화면 분기만 담당한다. 009 컴포넌트는 건드리지 않되 fixture import를 `fixtures.vm.ts`로 격리해 빌드를 유지한다.
+
+## 구현 순서 (tasks 단계 입력)
+
+1. 003 `useWidgetQuery`·`widgetStatus` → `shared` 승격(003 import 수정, 회귀 0) → 2. **010 선행**: 파라미터 계약 교체 + `scope` prop(010 quickstart 회귀 확인) → 3. `types/explorer.ts` 재정의 → 4. `model/explorerFormat.ts`·`period.ts` → 5. `api/resourceExplorerApi.ts` → 6. `api/resourceExplorerMapper.ts` → 7. `model/explorerSelection.ts` → 8. `api/resourceExplorerQueries.ts` → 9. `hooks/useResourceExplorerQueries.ts` → 10. 트리 패널 + 페이지 URL/selection/빈 상태 분기 → 11. 전체 자원·역할(카드·영역 목록·스택바) → 12. MDC 그룹(카드·Top5·서버 목록) → 13. 노드 개요(카드·요약 차트·정보·배지) + 알람 탭(010) + 로그/트레이스 목록 → 14. CPU/FS/GPU 개요 5화면 → 15. CPU 모니터링(기간·step·6쿼리) + 60초 타이머·새로고침 → 16. fixture·listFilters·알람 4파일 삭제, `fixtures.vm.ts` 격리, 잔여 참조 0건 → 17. DIFF 주석 전수 확인(§9 매트릭스) → 18. 문서 갱신(quickstart §B 실측·B0) → 19. lint·build·브라우저 검증.
+
+## 핵심 구현 규칙 (query contract 요약)
+
+- **선택 문맥**: 트리 필드(`roleName·mdcId·resourceId`)만으로 `ExplorerSelection` 생성, 파싱 금지. 식별자 결손 → `unsupported(missing-identifier)` 안내, 요청 없음. 탭 미지원 시 기본 탭으로 URL replace.
+- **동일 자원**: 트리·목록 링크·상세는 트리 `id`로만 선택 갱신. 목록 행 ↔ 트리 매칭 실패 시 링크 대신 텍스트.
+- **key**: 범위 식별자 + 필터 + 기간 전부 포함, fetch에 `signal` 전달 → 늦은 응답 격리·취소.
+- **목록**: 서버 page(1-based 변환)/size/sort/status/searchField/keyword. 총건수 = `totalElements`, 카드·합계·Top5는 전용 API.
+- **기간**: `interval`(Top·요약 차트, DateField 없음) vs `from/to/step`(CPU 모니터링, 프리셋 today 기본 + 직접 지정). 서로 대체하지 않음.
+- **표시**: 0/null/빈/오류/갱신 실패/501 구분(§6). 시계열 null 끊김, 보간·집계 생성 금지. Network = 전송률(B/s 자동 단위), Memory Free = Available 기준 라벨. 서버 stale 필드는 mapper 보존.
+- **수명**: kind·tab 일치 쿼리만 enabled, 부분 실패는 위젯 안, 60초 타이머(hidden 생략·OFF/언마운트 정리·선택 변경 재시작), 조회 토스트 없음.
+- **변경 작업**: 008 없음. 알람은 010 mutation·토스트·invalidate. 서비스 목록은 조회만(버튼 미렌더).
+- **금지**: ~~Figma 없는 화면 추가(Q-1~5·8·9 기본값)~~(Phase 3에서 폐기 — 아래 Phase 3 계획), fixture fallback, 클라이언트 재계산, 표시 이름 파싱.
+
+## Complexity Tracking
+
+| 항목 | 필요 이유 | 대안 기각 근거 |
+|---|---|---|
+| 010 feature 수정(파라미터·scope prop) | Clarify Q-10 확정 — API 스코프 파라미터가 계약에 명시, 010이 현 계약과 불일치 | 008 자체 구현은 확인 모달·전송 이력·정책 액션 중복 |
+| 003 → shared 승격 | 두 feature가 동일 위젯 상태 규칙 사용 | feature 내 복제는 중복(architecture 공통화 기준 충족) |
+| `fixtures.vm.ts` 임시 파일 | 009 미연동 컴포넌트 빌드 유지 | fixtures.ts 전체 유지는 노드 계열 fallback 잔존 위험 |
+
+
+---
+
+# Phase 3 Implementation Plan: API 지원 화면 확장 (Figma 미정의 화면 설계·연동)
+
+**Branch**: `main` | **Date**: 2026-09-15 | **Spec**: spec.md "화면 인벤토리 — Phase 3 구분"·FR-042~052·Clarify Session 3 | **설계 결정**: [ui-design-decisions.md](./ui-design-decisions.md) DESIGN-001~014 | **차이**: api-ui-differences.md DIFF-031~038 | **계약**: contracts/api-contract.md §7
+
+## Summary
+
+Phase 2에서 "Figma 미정의 → 빈 상태"로 남긴 화면을, API가 지원하는 범위에서 기존 008 화면 골격(그룹 개요·개별 개요·모니터링 탭·서버 목록)과 프로젝트 패턴(010 위저드·삭제 다이얼로그·공통 토스트)·innogrid 컴포넌트(DonutChart·Stepper·Tree.treeNodeIcon)를 재사용해 설계·연동한다. 009 표시용 fixture 화면은 실 API로 교체·삭제한다. 가상머신 계열은 트리 필드 제공 전제(DESIGN-001)로 구현하고, 식별자 부재·501·API 없음을 서로 다른 미지원 문구로 구분한다.
+
+## Technical Context (변경분)
+
+- 신규 endpoint 그룹: C4~C10(Namespace/Infra/NodeGroup), D4·D5, E4·E5·E8·E11·E15·E19, F 변경 5종(`discovered`·`validate`·POST·PUT·DELETE), G 6종(vm summary/info/trend·cpu/memory/network trend).
+- 변경 작업 도입: 008에 처음 mutation이 생긴다 → 공통 `mutationToast`(`meta.toast`)·`useMutation`·invalidate 규칙은 010과 동일하게 적용.
+- 라우트 추가: `observability/resource-explorer/node/:nodeId/services/create`·`…/:serviceId/edit`(위저드 페이지, `pages/observability/CollectServiceWizardPage.tsx`).
+- 트리 DTO에 optional `nsId`·`infraId`·`nodeGroupId` 선언(계약에는 아직 없음 — 제공 전제, 있으면 사용).
+
+## Constitution Check (Phase 3)
+
+| 원칙 | 상태 | 근거 |
+|---|---|---|
+| I. innogrid 우선 | PASS | DonutChart·Stepper·AlertDialog·Tree.treeNodeIcon MCP 확인. 직접 구현은 StatusStackBar(Phase 2 결정)만 |
+| II. Spec-Driven | PASS | FR-042~052 ↔ DESIGN-001~014 ↔ 본 계획 §구조·§순서 |
+| III. 추측 금지 | PASS | 식별자 필드 제공 전제(사용자 결정), 빈 스키마(`VmCpuSummaryResponse`) 미사용, 합산 상태 분리 계산 금지, kind 클라이언트 필터 금지 |
+| IV. 변경 안전 | PASS | 확인 다이얼로그·중복 제출 차단·서버 성공 후 토스트, 검증 시 실서버 변경 호출 금지(FR-052) |
+
+## Project Structure (Phase 3 — 추가·변경만)
+
+```text
+src/features/resource-explorer/
+├── api/
+│   ├── resourceExplorerApi.ts          [수정] C4~C10·D4·D5·E4/E5/E8/E11/E15/E19·G 6종 fetch, F 변경 5종(POST/PUT/DELETE/validate/discovered) + CollectServiceRequest DTO, 트리 DTO optional nsId/infraId/nodeGroupId
+│   ├── resourceExplorerMapper.ts       [수정] Namespace/Infra/NodeGroup/VM 목록·요약·정보(11항목) 매핑, DailyUsage, NodeVm, DiscoveredService, ValidationIssue
+│   └── resourceExplorerQueries.ts      [수정] key 확장(ns/infra/nodeGroup/vm/services), metric 표(MEMORY_/NETWORK_/FS_/GPU_/VM_*), SORT_FIELDS 확장
+├── hooks/
+│   ├── useResourceExplorerQueries.ts   [수정] 신규 useQuery 훅
+│   └── useCollectServiceMutations.ts   [신규] create/update/delete + validate(mutation, 토스트 없음) — meta.toast
+├── model/
+│   ├── explorerSelection.ts            [수정] kind 추가: namespace·infra·nodeGroup(+unclassified)·vm·vmCategory(cpu|memory|network)·physicalRoot·vmRoot; monitoringStatus 노출; tabsFor 확장(node: vms/usage 활성, memory/network: monitoring, fs/gpu: monitoring)
+│   ├── collectServiceDraft.ts          [신규] 위저드 draft·단계 검증·CollectServiceRequest 변환·issues field 매핑
+│   └── fixtures.vm.ts                  [삭제] (009 표시용 — DESIGN-004·005로 대체)
+├── components/
+│   ├── NamespaceOverview.tsx           [신규] DESIGN-002 (RoleOverview·AreaListSection 골격)
+│   ├── InfraOverview.tsx               [신규] DESIGN-003
+│   ├── NodeGroupVmOverview.tsx         [신규] DESIGN-004 (NodeGroupOverview 골격) — VmGroupOverview.tsx 삭제
+│   ├── VmOverview.tsx                  [수정] DESIGN-005 API 연동, FixtureSeriesChart 삭제 → SeriesChart
+│   ├── NodeVmListTab.tsx               [신규] DESIGN-006
+│   ├── NodeUsageTab.tsx                [신규] DESIGN-007
+│   ├── MonitoringTab.tsx               [수정] metrics·fetcher·rangeMode(from/to | interval) prop 일반화 (DESIGN-005·008·009)
+│   ├── StatusDonutCard.tsx             [신규] DESIGN-010 (innogrid DonutChart)
+│   ├── ExplorerTreePanel.tsx           [수정] treeNodeIcon 상태 점 + 툴팁 (DESIGN-011)
+│   ├── ContextHeader.tsx               [수정] monitoringStatus Badge
+│   ├── GroupRootNotice.tsx             [신규] DESIGN-012 (안내 + AreaListSection)
+│   ├── CollectServiceToolbar.tsx       [신규] 추가·편집·삭제 버튼 + 검색 (Figma 10:47480) → NodeServiceList 수정(행 선택)
+│   ├── CollectServiceDeleteDialog.tsx  [신규] AlertDialog (PolicyDeleteDialog 선례)
+│   ├── CollectServiceStep*.tsx         [신규] 3단계 (WizardStep* 선례)
+│   ├── VmGpuGroupOverview.tsx·VmGpuInstanceDetail.tsx [수정] fixture 제거 → 501 안내 골격 (DESIGN-014)
+│   └── UnsupportedNotice.tsx           [신규] 미지원 3종 문구(식별자 미제공 / 구현 전 / API 없음)
+src/pages/observability/
+├── ResourceExplorerPage.tsx            [수정] kind 분기 확장, FixtureBanner·VmScopeContent 삭제
+└── CollectServiceWizardPage.tsx        [신규] DESIGN-013 (AlarmPolicyWizardPage 선례)
+src/app/router.tsx                      [수정] 위저드 라우트 2건
+```
+
+## 구현 순서 (tasks Phase 20~26 입력)
+
+1. 계약 §7·DESIGN 주석 규칙 확정 → 2. 선택 모델·DTO·mapper·keys 확장(식별자 필드 전제, 미지원 3종 문구) → 3. Namespace/Infra/NodeGroup/VM 연동 + 009 fixture 삭제 → 4. 노드 가상머신·자원 사용 현황 탭 → 5. 모니터링 탭 일반화(Memory/Network/FS/GPU/VM) → 6. 상태 도넛·트리 표식·그룹 루트 화면 → 7. 수집 서비스 변경(위저드·삭제·mutation·라우트) → 8. 검증·문서(quickstart §C)·회귀.
+
+## 핵심 구현 규칙 (Phase 3 추가)
+
+- **식별자**: 트리 필드만. 부재 → `unsupported(missing-identifier)` 문구 "조회 식별자를 서버가 제공하지 않아…". 파싱 금지.
+- **미지원 3종 구분**: 식별자 미제공 / 구현 전(501, 재시도 없음) / API 없음(빈 상태) — 문구·아이콘 다름, 가짜 데이터 금지.
+- **기간**: 노드 하위 모니터링 = `from/to/step`(프리셋+직접 지정), VM 계열 = `interval`만(DateField 없음). 서로 대체 금지.
+- **metric 표**: API별 상수 표(응답 metric이 표에 없으면 카드 미생성). FS/GPU trend는 계약이 "변경 가능" 명시 → 표 1곳만 수정하도록 격리.
+- **변경 작업**: 확인 절차(삭제 다이얼로그·위저드 요약 단계) → `isPending` 중복 차단 → 서버 성공 후 `meta.toast` 1회 + 목록 invalidate. `validate` 성공은 단계 진행만. 저장 문구는 "설정 저장", 수집 시작 표현 금지.
+- **목록**: 서버 page/sort만. 배열 응답(`infra/node-groups`)은 정렬·페이지 UI 없음. 클라이언트 kind 필터 금지.
+- **009 잔재**: fixtures.vm·FixtureSeriesChart·VmGroupOverview·FixtureBanner 삭제. VM GPU는 골격 + 501 안내.

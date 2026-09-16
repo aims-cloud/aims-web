@@ -3,6 +3,8 @@ import { Button, IconButton, SearchInput, Select } from '@innogrid/ui'
 import { POLICY_SEARCH_COLUMN_OPTIONS } from '../model/options'
 
 interface AlarmPolicyToolbarProps {
+  /** RESOURCE-EXPLORER-API-UI-DIFF-017: 자원 탐색기 스코프 사용 시 역할·배포영역 Select 숨김 */
+  hideScopeFilters?: boolean
   /** 정확히 1건 선택 시에만 편집·복제·삭제 활성(contracts C-1b — Figma 무정의 합리 기본, DIFF-027 유지) */
   hasSingleSelection: boolean
   /** 복제 요청 진행 중 — 중복 클릭 방지 */
@@ -23,6 +25,7 @@ interface AlarmPolicyToolbarProps {
  * 검색대상 Select 는 API 미지원으로 '전체' 고정 비활성(ALARM-API-UI-DIFF-004 — AlarmHistoryPanel 주석 참조).
  */
 export default function AlarmPolicyToolbar({
+  hideScopeFilters = false,
   hasSingleSelection,
   isCloning,
   onClickCreate,
@@ -51,19 +54,23 @@ export default function AlarmPolicyToolbar({
             삭제
           </Button>
         </div>
-        <div className="h-7 w-px bg-gray-75" />
-        <div className="flex items-center gap-1.5">
-          <Select label="역할" options={[]} value={null} isError isDisabled placeholder="-" customSize={{ width: 160 }} />
-          <Select
-            label="배포영역"
-            options={[]}
-            value={null}
-            isError
-            isDisabled
-            placeholder="-"
-            customSize={{ width: 200 }}
-          />
-        </div>
+        {!hideScopeFilters && (
+          <>
+            <div className="h-7 w-px bg-gray-75" />
+            <div className="flex items-center gap-1.5">
+              <Select label="역할" options={[]} value={null} isError isDisabled placeholder="-" customSize={{ width: 160 }} />
+              <Select
+                label="배포영역"
+                options={[]}
+                value={null}
+                isError
+                isDisabled
+                placeholder="-"
+                customSize={{ width: 200 }}
+              />
+            </div>
+          </>
+        )}
         <div className="h-7 w-px bg-gray-75" />
         <div className="flex items-center gap-1.5">
           <Select options={POLICY_SEARCH_COLUMN_OPTIONS} value={POLICY_SEARCH_COLUMN_OPTIONS[0]} isDisabled customSize={{ width: 150 }} />

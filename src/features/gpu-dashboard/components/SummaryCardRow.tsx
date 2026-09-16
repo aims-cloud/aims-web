@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { UpdateGpuThresholdRequest } from '../api/gpuDashboardApi'
 import { EMPTY_VALUE, displayNumber, formatGb, formatPercent, formatUsedTotalGb } from '../model/gpuDashboardFormat'
-import type { WidgetStatus } from '../model/widgetStatus'
+import type { WidgetStatus } from '../../../shared/model/widgetStatus'
 import type { GpuSummary, ThresholdSettings } from '../types/dashboard'
 import SummaryCard from './SummaryCard'
 import ThresholdPopup from './ThresholdPopup'

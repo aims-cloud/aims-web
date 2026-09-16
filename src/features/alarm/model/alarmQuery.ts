@@ -8,10 +8,21 @@ import type { PeriodPreset } from './options'
 
 export type SortDirection = 'asc' | 'desc'
 
+/**
+ * RESOURCE-EXPLORER-API-UI-DIFF-017: 자원 탐색기 알람 탭 스코프(역할·자원 영역·자원 유형·특정 자원).
+ * null = 알람 페이지(스코프 없음, 토큰 역할 전체).
+ */
+export interface AlarmScope {
+  roleName?: string
+  areaId?: string
+  resourceType?: 'node' | 'vm' | 'gpu'
+  resourceId?: string
+}
+
 export interface AppliedHistoryQuery {
   level: AlarmLevel | null
-  roleId: string | null
-  deploymentId: string | null
+  /** 자원 탐색기 스코프 — key에 포함되어 자원별 캐시가 분리된다(DIFF-017) */
+  scope: AlarmScope | null
   /** 'YYYY-MM-DD' 로컬 날짜 */
   from: string | null
   to: string | null
@@ -26,8 +37,7 @@ export interface AppliedHistoryQuery {
 }
 
 export interface AppliedPolicyQuery {
-  roleId: string | null
-  deploymentId: string | null
+  scope: AlarmScope | null
   keyword: string
   page: number
   size: number
@@ -55,12 +65,11 @@ export function toLocalDateString(date: Date): string {
  * 처리: 기준 = 발생 일시(occurredAt). 초기값 오늘~오늘(서버 기본과 일치, 011 DIFF-004 준용)
  * 제한: 시간대·종료일 포함 방식은 실측 전(alarmMapper.serializeRange)
  */
-export function initialHistoryQuery(today: Date, policyId: string | null = null): AppliedHistoryQuery {
+export function initialHistoryQuery(today: Date, policyId: string | null = null, scope: AlarmScope | null = null): AppliedHistoryQuery {
   const date = toLocalDateString(today)
   return {
     level: null,
-    roleId: null,
-    deploymentId: null,
+    scope,
     from: date,
     to: date,
     keyword: '',
@@ -83,7 +92,7 @@ export function rangeFromPreset(preset: PeriodPreset, today: Date): { from: stri
 /** 필터 변경 → 첫 페이지 (FR-030) */
 export function withHistoryFilter(
   query: AppliedHistoryQuery,
-  patch: Partial<Pick<AppliedHistoryQuery, 'level' | 'roleId' | 'deploymentId' | 'from' | 'to' | 'keyword' | 'sort'>>,
+  patch: Partial<Pick<AppliedHistoryQuery, 'level' | 'from' | 'to' | 'keyword' | 'sort'>>,
 ): AppliedHistoryQuery {
   return { ...query, ...patch, page: 1 }
 }
@@ -92,13 +101,13 @@ export function withHistoryPage(query: AppliedHistoryQuery, page: number): Appli
   return { ...query, page: Math.max(1, page) }
 }
 
-export function initialPolicyQuery(): AppliedPolicyQuery {
-  return { roleId: null, deploymentId: null, keyword: '', page: 1, size: ALARM_PAGE_SIZE, sort: null }
+export function initialPolicyQuery(scope: AlarmScope | null = null): AppliedPolicyQuery {
+  return { scope, keyword: '', page: 1, size: ALARM_PAGE_SIZE, sort: null }
 }
 
 export function withPolicyFilter(
   query: AppliedPolicyQuery,
-  patch: Partial<Pick<AppliedPolicyQuery, 'roleId' | 'deploymentId' | 'keyword' | 'sort'>>,
+  patch: Partial<Pick<AppliedPolicyQuery, 'keyword' | 'sort'>>,
 ): AppliedPolicyQuery {
   return { ...query, ...patch, page: 1 }
 }

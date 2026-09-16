@@ -29,13 +29,19 @@ export interface AlarmHistoryListItemResponse {
   alarmId?: number
   occurredAt?: string
   level?: string
+  source?: string
+  status?: string
   resourceType?: string
   resourceId?: string
   resourceName?: string
   criterion?: string
   observedValue?: string
   roleName?: string
-  deploymentId?: string
+  /** RESOURCE-EXPLORER-API-UI-DIFF-017: 계약 갱신(2026-09-15) — deploymentId → areaId(MDC=mdcId, Namespace=TB:{nsId})·areaKind·areaName */
+  areaId?: string
+  areaKind?: string
+  areaName?: string
+  inhibited?: boolean
   policyId?: number
   policyName?: string
   deliveryCount?: number
@@ -95,9 +101,11 @@ export interface AlarmPolicyListItemResponse {
   policyId?: number
   policyName?: string
   roleName?: string
-  deploymentId?: string
+  /** RESOURCE-EXPLORER-API-UI-DIFF-017: deploymentId → areaId */
+  areaId?: string
   resourceType?: string
   targetResourceCount?: number
+  channels?: string[]
   criterion?: string
   level?: string
   createdBy?: string
@@ -182,11 +190,22 @@ export interface RoleListItemResponse {
   name?: string
 }
 
-export interface HistoryListParams {
+/**
+ * RESOURCE-EXPLORER-API-UI-DIFF-017: 목록 스코프 파라미터를 현 계약(2026-09-15 OpenAPI)으로 교체 —
+ *   roleId·deploymentId → roleName·areaId(MDC=mdcId / Namespace=TB:{nsId})·resourceType(node|vm|gpu)·resourceId(트리 resourceId).
+ *   자원 탐색기 알람 탭이 이 스코프로 조회한다(실측 2026-09-15: areaId=TB:openstack·resourceId 필터 200).
+ */
+export interface AlarmScopeParams {
+  roleName?: string
+  areaId?: string
+  resourceType?: 'node' | 'vm' | 'gpu'
+  resourceId?: string
+}
+
+export interface HistoryListParams extends AlarmScopeParams {
   level?: string[]
-  roleId?: string
-  deploymentId?: string
   policyId?: string
+  searchField?: 'ALL' | 'RESOURCE_NAME' | 'POLICY_NAME'
   keyword?: string
   from?: string
   to?: string
@@ -195,9 +214,8 @@ export interface HistoryListParams {
   sort?: string
 }
 
-export interface PolicyListParams {
-  roleId?: string
-  deploymentId?: string
+export interface PolicyListParams extends AlarmScopeParams {
+  level?: string
   keyword?: string
   page: number
   size: number

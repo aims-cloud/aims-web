@@ -1,48 +1,70 @@
-import { Badge, Tabs } from '@innogrid/ui'
-import type { FileSystemDetailViewModel } from '../types/explorer'
-import EmptyTabContent from '../../../shared/components/EmptyTabContent'
+import type { ReactNode } from 'react'
+import { Badge, Skeleton } from '@innogrid/ui'
 import KeyValueTable from '../../../shared/components/KeyValueTable'
+import { useWidgetQuery } from '../../../shared/hooks/useWidgetQuery'
+import { explorerErrorMessage, FS_TREND_METRICS } from '../api/resourceExplorerQueries'
+import { useFsMountInfoQuery, useFsMountSummaryQuery } from '../hooks/useResourceExplorerQueries'
+import type { ExplorerSelection, ExplorerTab } from '../model/explorerSelection'
+import { EMPTY_VALUE, displayText, formatDateTime, formatGb, formatPercent, formatSignedGb } from '../model/explorerFormat'
 import iconFree from '../assets/card-fs-free.svg'
 import iconGrowth from '../assets/card-utilization.svg'
 import iconInode from '../assets/card-fs-inode.svg'
 import iconSize from '../assets/card-fs-size.svg'
 import iconPie from '../assets/card-pie.svg'
+import ExplorerTabs from './ExplorerTabs'
+import MonitoringTab from './MonitoringTab'
 import MetricCard from './MetricCard'
 import SectionCard from './SectionCard'
+import { StaleBadge, WidgetError } from './WidgetStateNotice'
 
-/** 개요 탭 — 카드 6종 + File system 정보 (Figma 10:45849) */
-function OverviewTab({ detail }: FileSystemDetailProps) {
+type MountSelection = Extract<ExplorerSelection, { kind: 'fsMount' }>
+
+const icon = (src: string) => <img src={src} alt="" className="size-5" />
+const value = (text: string, pending: boolean): ReactNode => (pending ? <Skeleton width={80} height={39} borderRadius={4} /> : text)
+
+/**
+ * 개요 탭 — 카드 6 + File system 정보 (Figma 10:45849).
+ * RESOURCE-EXPLORER-API-UI-DIFF-024: `mount/summary`·`mount/info` 1:1, Growth = 부호 포함 GB, `collectStatus` 원값 칩.
+ */
+function OverviewTab({ selection }: { selection: MountSelection }) {
+  const summary = useWidgetQuery(useFsMountSummaryQuery(selection.nodeId, selection.mountPath, true), explorerErrorMessage)
+  const info = useWidgetQuery(useFsMountInfoQuery(selection.nodeId, selection.mountPath, true), explorerErrorMessage)
+  const s = summary.data
+  const pending = summary.status.isPending
+
   return (
     <div className="flex flex-col gap-4 p-5">
+      <div className="flex items-center gap-2">
+        <StaleBadge status={summary.status} />
+      </div>
+      <WidgetError status={summary.status} />
       <div className="flex gap-3">
-        <MetricCard icon={<img src={iconSize} alt="" className="size-5" />} label="Total (GB)" value={`${detail.totalGb} GB`} />
-        <MetricCard icon={<img src={iconPie} alt="" className="size-5" />} label="Used (%)" value={`${detail.usedPercent} %`} />
-        <MetricCard icon={<img src={iconPie} alt="" className="size-5" />} label="Used (GB)" value={`${detail.usedGb} GB`} />
+        <MetricCard icon={icon(iconSize)} label="Total (GB)" value={value(formatGb(s?.totalGb), pending)} />
+        <MetricCard icon={icon(iconPie)} label="Used (%)" value={value(formatPercent(s?.usedPercent), pending)} />
+        <MetricCard icon={icon(iconPie)} label="Used (GB)" value={value(formatGb(s?.usedGb), pending)} />
       </div>
       <div className="flex gap-3">
-        <MetricCard icon={<img src={iconFree} alt="" className="size-5" />} label="Free (GB)" value={`${detail.freeGb} GB`} />
-        <MetricCard
-          icon={<img src={iconGrowth} alt="" className="size-5" />}
-          label="Growth (24시간 증감)"
-          value={detail.growth24h}
-        />
-        <MetricCard
-          icon={<img src={iconInode} alt="" className="size-5" />}
-          label="Inode Usage (%)"
-          value={`${detail.inodePercent} %`}
-        />
+        <MetricCard icon={icon(iconFree)} label="Free (GB)" value={value(formatGb(s?.freeGb), pending)} />
+        <MetricCard icon={icon(iconGrowth)} label="Growth (24시간 증감)" value={value(formatSignedGb(s?.growth24hGb), pending)} />
+        <MetricCard icon={icon(iconInode)} label="Inode Usage (%)" value={value(formatPercent(s?.inodeUsagePercent), pending)} />
       </div>
-      <SectionCard title="File system 정보">
+      <SectionCard title="File system 정보" headerRight={<StaleBadge status={info.status} />}>
         <div className="p-5">
-          <KeyValueTable
-            items={[
-              { label: '마운트 경로', value: detail.info.mountPath },
-              { label: '종류', value: detail.info.fsType },
-              // 수집 상태 "정상" 초록 칩 (Figma 10:45849)
-              { label: '수집 상태', value: <Badge color="important">{detail.info.collectStatus}</Badge> },
-              { label: '마지막 수집', value: detail.info.lastCollectedAt },
-            ]}
-          />
+          {info.status.isError && !info.status.hasData ? (
+            <WidgetError status={info.status} />
+          ) : (
+            <KeyValueTable
+              items={[
+                { label: '마운트 경로', value: displayText(info.data?.mountPath ?? selection.mountPath) },
+                { label: '종류', value: displayText(info.data?.fsType) },
+                {
+                  label: '수집 상태',
+                  value: info.data?.collectStatus == null ? EMPTY_VALUE : <Badge color="neutral">{info.data.collectStatus}</Badge>,
+                },
+                { label: '마지막 수집', value: formatDateTime(info.data?.lastCollectedAt) },
+              ]}
+            />
+          )}
         </div>
       </SectionCard>
     </div>
@@ -50,15 +72,33 @@ function OverviewTab({ detail }: FileSystemDetailProps) {
 }
 
 interface FileSystemDetailProps {
-  detail: FileSystemDetailViewModel
+  autoRefresh: boolean
+  onChangeAutoRefresh: (enabled: boolean) => void
+  refreshTick: number
+  selection: MountSelection
+  tab: ExplorerTab
+  onChangeTab: (tab: ExplorerTab) => void
 }
 
-/** 개별 File system 화면 (Figma 10:45849) — 탭 [개요·모니터링], 모니터링 미정의 → 빈 상태 */
-export default function FileSystemDetail({ detail }: FileSystemDetailProps) {
+/** 개별 File system 화면 (Figma 10:45849) — 탭 [개요·모니터링], 모니터링 미정의 → 빈 상태(DIFF-021) */
+export default function FileSystemDetail({ selection, tab, onChangeTab, autoRefresh, onChangeAutoRefresh, refreshTick }: FileSystemDetailProps) {
   return (
-    <Tabs
-      labels={['개요', '모니터링']}
-      components={[<OverviewTab key="overview" detail={detail} />, <EmptyTabContent key="monitoring" />]}
+    <ExplorerTabs
+      tabs={['overview', 'monitoring']}
+      value={tab}
+      onChange={onChangeTab}
+      render={(active) =>
+        active === 'overview' ? <OverviewTab selection={selection} /> : (
+          // RESOURCE-EXPLORER-UI-DESIGN-009: 마운트 모니터링(`mountPath` = 트리 resourceId)
+          <MonitoringTab
+            mode={{ type: 'fromTo', target: { kind: 'fsMount', nodeId: selection.nodeId, mountPath: selection.mountPath } }}
+            metrics={FS_TREND_METRICS}
+            autoRefresh={autoRefresh}
+            onChangeAutoRefresh={onChangeAutoRefresh}
+            refreshTick={refreshTick}
+          />
+        )
+      }
     />
   )
 }
