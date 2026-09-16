@@ -33,7 +33,7 @@ function OverviewTab({ selection }: { selection: MountSelection }) {
   const pending = summary.status.isPending
 
   return (
-    <div className="flex flex-col gap-4 p-5">
+    <div className="flex flex-col gap-4">
       <div className="flex items-center gap-2">
         <StaleBadge status={summary.status} />
       </div>

@@ -43,7 +43,7 @@ function OverviewTab({ selection }: { selection: HostSelection }) {
   const intervalOption = INTERVAL_OPTIONS.find((option) => option.value === interval) ?? null
 
   return (
-    <div className="flex flex-col gap-4 p-5">
+    <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <p className="text-[14px] font-semibold text-gray-900">주요 지표</p>
@@ -95,7 +95,7 @@ function OverviewTab({ selection }: { selection: HostSelection }) {
         />
       </div>
       <SectionCard title="모니터링 요약" headerRight={<StaleBadge status={trends.status} />}>
-        <div className="flex flex-col gap-4 p-5">
+        <div className="flex flex-col gap-4">
           <div className="flex justify-end">
             <Select
               options={INTERVAL_OPTIONS}

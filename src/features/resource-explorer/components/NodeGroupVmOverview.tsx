@@ -148,7 +148,7 @@ export default function NodeGroupVmOverview({ selection, treeItems, onSelectTree
   const filterApplied = (listState.list.status ?? null) !== null || (listState.list.keyword ?? '') !== ''
 
   return (
-    <div className="flex flex-col gap-4 p-5">
+    <div className="flex flex-col gap-4">
       <div className="flex items-center gap-2">
         <StaleBadge status={summary.status} />
       </div>
@@ -162,7 +162,7 @@ export default function NodeGroupVmOverview({ selection, treeItems, onSelectTree
       </div>
       <NodeTopFive title="가상머신 Top 5" items={top.data} status={top.status} metric={metric} onChangeMetric={setMetric} interval={interval} onChangeInterval={setInterval} />
       <SectionCard title="가상머신 목록" headerRight={<StaleBadge status={vms.status} />}>
-        <div className="flex flex-col gap-4 p-5">
+        <div className="flex flex-col gap-4">
           <div className="flex items-center gap-3">
             <Select
               label="상태"

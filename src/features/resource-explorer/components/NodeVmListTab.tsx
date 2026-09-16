@@ -84,7 +84,7 @@ export default function NodeVmListTab({ nodeId }: { nodeId: string }) {
   return (
     <div className="p-5">
       <SectionCard title="가상머신 목록" headerRight={<StaleBadge status={vms.status} />}>
-        <div className="flex flex-col gap-4 p-5">
+        <div className="flex flex-col gap-4">
           <div className="flex items-center gap-3">
             <Select
               label="상태"

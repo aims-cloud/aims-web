@@ -71,7 +71,7 @@ function OverviewTab({ selection, treeItems, onSelectTreeId }: { selection: Name
   )
 
   return (
-    <div className="flex flex-col gap-4 p-5">
+    <div className="flex flex-col gap-4">
       <div className="flex items-center gap-2">
         <StaleBadge status={summary.status} />
         {s?.tumblebugUnavailable === true && <Badge color="warning">Tumblebug 조회 실패 — 이전 값</Badge>}
@@ -86,7 +86,7 @@ function OverviewTab({ selection, treeItems, onSelectTreeId }: { selection: Name
         <MetricCard icon={icon(iconError)} label="Error" value={cardValue(s?.errorCount ?? null, pending)} />
       </div>
       <SectionCard title="Infra 목록" headerRight={<StaleBadge status={infras.status} />}>
-        <div className="flex flex-col gap-4 p-5">
+        <div className="flex flex-col gap-4">
           <SearchInput
             value={keyword}
             onChange={(e) => setKeyword(e.target.value)}

@@ -86,7 +86,7 @@ export default function NodeServiceList({ nodeId, treeId, onNavigate }: NodeServ
   return (
     <div className="p-5">
       <SectionCard title="수집 서비스" headerRight={<StaleBadge status={services.status} />}>
-        <div className="flex flex-col gap-4 p-5">
+        <div className="flex flex-col gap-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-1.5">
               <Button color="primary" onClick={() => onNavigate(`${wizardBase}/create${returnQuery}`)}>

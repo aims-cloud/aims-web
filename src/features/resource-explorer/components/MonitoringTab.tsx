@@ -135,7 +135,7 @@ export default function MonitoringTab({ mode, metrics, autoRefresh, onChangeAuto
   const showEmptyRange = mode.type === 'fromTo' && range === null && !invalidCustom
 
   return (
-    <div className="flex flex-col gap-4 p-5">
+    <div className="flex flex-col gap-4">
       <div className="flex items-start justify-between">
         <div className="flex items-start gap-1.5">
           {mode.type === 'fromTo' ? (

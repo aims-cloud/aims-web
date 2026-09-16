@@ -24,7 +24,7 @@ export default function GroupRootNotice({ variant, roleName, treeItems, onSelect
     treeItems.find((item) => (item.type === 'MDC' && (item.mdcId === areaId || item.resourceId === areaId)) || (item.type === 'NAMESPACE' && item.resourceId === areaId))?.id ?? null
 
   return (
-    <div className="flex flex-col gap-4 p-5">
+    <div className="flex flex-col gap-4">
       <div className="rounded-md border border-gray-75 bg-gray-10 px-4 py-3 text-[13px] font-medium text-gray-600" role="status">
         {variant === 'physicalRoot' ? '노드 그룹(MDC)' : '가상머신 Namespace'} 요약 API가 없어 역할의 자원 영역 목록을 표시합니다. 종류(MDC·Namespace) 컬럼으로 구분해주세요.
       </div>

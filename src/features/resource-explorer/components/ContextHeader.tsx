@@ -17,9 +17,9 @@ export default function ContextHeader({ title, path, monitoringStatus }: Context
   return (
     <div className="flex h-11 shrink-0 items-center gap-3 border-b border-gray-50 bg-white px-4">
       <span className="text-sm font-semibold text-gray-900">{title}</span>
-      <div className="flex items-center gap-[3px]">
+      <div className="flex items-center gap-[8px]">
         {path.map((segment, index) => (
-          <span key={`${segment}-${index}`} className="flex items-center gap-[3px]">
+          <span key={`${segment}-${index}`} className="flex items-center gap-[8px]">
             {index > 0 && <span className="text-[13px] font-medium text-gray-300">&gt;</span>}
             <span className="text-[13px] font-medium text-gray-300">{segment}</span>
           </span>

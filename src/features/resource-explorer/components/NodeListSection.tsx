@@ -131,7 +131,7 @@ export default function NodeListSection({ title, page, status, listState, resolv
 
   return (
     <SectionCard title={title} headerRight={<StaleBadge status={status} />}>
-      <div className="flex flex-col gap-4 p-5">
+      <div className="flex flex-col gap-4">
         <div className="flex items-center gap-3">
           <Select
             label="상태"

@@ -38,7 +38,7 @@ export default function NodeUsageTab({ nodeId }: { nodeId: string }) {
   return (
     <div className="p-5">
       <SectionCard title="일자별 자원 사용 현황" headerRight={<StaleBadge status={usage.status} />}>
-        <div className="flex flex-col gap-4 p-5">
+        <div className="flex flex-col gap-4">
           <Select
             label="조회 기간"
             options={INTERVAL_OPTIONS}

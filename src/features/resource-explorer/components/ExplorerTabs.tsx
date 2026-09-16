@@ -24,6 +24,7 @@ export default function ExplorerTabs({ tabs, value, onChange, render }: Explorer
       components={tabs.map((tab) => (
         <div key={tab}>{tab === tabs[index] ? render(tab) : null}</div>
       ))}
+      className="p-5"
       onValueChange={(next) => {
         const target = tabs[next]
         if (target !== undefined && target !== value) onChange(target)
