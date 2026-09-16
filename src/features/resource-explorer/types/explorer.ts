@@ -252,6 +252,33 @@ export interface GpuDeviceInfoViewModel {
   lastCollectedAt: string | null
 }
 
+/** 상태 분포 버킷 enum (계약 `StatusCount.status`) */
+export type ResourceStatusKind = 'RUNNING' | 'ERROR' | 'PENDING' | 'STOP'
+
+/**
+ * 노드·가상머신 상태 도넛 (B7·B8) — RESOURCE-EXPLORER-API-UI-DIFF-040 / RESOURCE-EXPLORER-UI-DESIGN-016.
+ * 서버가 내려준 버킷만 담는다 — 누락 상태를 0으로 만들지 않는다(없는 데이터 생성 금지).
+ */
+export interface ResourceStatusDistributionViewModel {
+  /** 서버 원값(노드/가상머신 구분) — 표시에는 쓰지 않고 진단용 */
+  resourceKind: string | null
+  totalCount: number | null
+  statusCounts: { status: ResourceStatusKind; count: number | null }[]
+}
+
+/** VM CPU 목록 행 — RESOURCE-EXPLORER-API-UI-DIFF-039 / RESOURCE-EXPLORER-UI-DESIGN-015.
+ * 노드 CPU(E2)와 달리 `cpuId`·`baseClockGhz`·`lastCollectedAt`이 응답에 없다 → 필드를 만들지 않는다. */
+export interface VmCpuItemViewModel {
+  /** 행 key 전용 합성값(서버 필드 아님) */
+  rowId: string
+  socket: number | null
+  vendor: string | null
+  model: string | null
+  coreCount: number | null
+  threadCount: number | null
+  collectStatus: string | null
+}
+
 /** 그룹(MDC) 상태 카드 (C1) — RESOURCE-EXPLORER-API-UI-DIFF-010: Pending 포함 5장 */
 export interface GroupStatusSummaryViewModel {
   totalCount: number | null

@@ -1,6 +1,9 @@
 import type {
   CpuItemViewModel,
   CpuSummaryViewModel,
+  ResourceStatusDistributionViewModel,
+  ResourceStatusKind,
+  VmCpuItemViewModel,
   ExplorerTreeItem,
   FileSystemGroupSummaryViewModel,
   FileSystemItemViewModel,
@@ -51,6 +54,8 @@ import type {
   CollectServiceDto,
   CpuDeviceListItemDto,
   CpuSummaryDto,
+  ResourceStatusDistributionDto,
+  VmCpuListItemDto,
   FileSystemGroupSummaryDto,
   FileSystemMountInfoDto,
   FileSystemMountListItemDto,
@@ -407,6 +412,40 @@ export function mapCpuSummary(dto: CpuSummaryDto | null | undefined): CpuSummary
     ioWaitPercent: num(s.ioWaitPercent),
     systemPercent: num(s.systemPercent),
     stealPercent: num(s.stealPercent),
+  }
+}
+
+/**
+ * RESOURCE-EXPLORER-API-UI-DIFF-040 / RESOURCE-EXPLORER-UI-DESIGN-016 — 노드·가상머신 상태 도넛.
+ * 계약 enum(RUNNING|ERROR|PENDING|STOP) 밖의 버킷은 버리고, 누락 버킷을 0으로 만들지 않는다(없는 데이터 생성 금지).
+ */
+const STATUS_KINDS: readonly ResourceStatusKind[] = ['RUNNING', 'ERROR', 'PENDING', 'STOP']
+
+export function mapResourceStatusDistribution(dto: ResourceStatusDistributionDto | null | undefined): ResourceStatusDistributionViewModel {
+  const d = requireObject(dto, 'status-distribution')
+  const buckets = Array.isArray(d.statusCounts) ? d.statusCounts : []
+  return {
+    resourceKind: str(d.resourceKind),
+    totalCount: num(d.totalCount),
+    statusCounts: buckets.flatMap((bucket) => {
+      const status = str(bucket?.status)
+      return status !== null && (STATUS_KINDS as readonly string[]).includes(status)
+        ? [{ status: status as ResourceStatusKind, count: num(bucket?.count) }]
+        : []
+    }),
+  }
+}
+
+/** RESOURCE-EXPLORER-API-UI-DIFF-039 — VM CPU 목록. 서버가 소켓 식별자를 주지 않아 행 key는 socket+index로 합성한다. */
+export function mapVmCpuItem(dto: VmCpuListItemDto, index: number): VmCpuItemViewModel {
+  return {
+    rowId: `vm-cpu-${dto?.socket ?? index}-${index}`,
+    socket: num(dto?.socket),
+    vendor: str(dto?.vendor),
+    model: str(dto?.model),
+    coreCount: num(dto?.coreCount),
+    threadCount: num(dto?.threadCount),
+    collectStatus: str(dto?.collectStatus),
   }
 }
 

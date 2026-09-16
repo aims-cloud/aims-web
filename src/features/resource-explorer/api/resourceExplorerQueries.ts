@@ -1,7 +1,7 @@
 import { ApiError } from '../../../shared/api'
 import type { ExplorerSelection } from '../model/explorerSelection'
 import type { IntervalPreset, TrendRange } from '../model/period'
-import type { ListQuery } from './resourceExplorerApi'
+import type { ListQuery, StatusDistributionKind } from './resourceExplorerApi'
 import { MappingError } from './resourceExplorerMapper'
 
 /**
@@ -16,10 +16,13 @@ export const resourceExplorerKeys = {
   root: {
     summary: () => ['resource-explorer', 'root', 'summary'] as const,
     roles: (list: ListQuery) => ['resource-explorer', 'root', 'roles', list] as const,
+    /** RESOURCE-EXPLORER-API-UI-DIFF-040 */
+    statusDistribution: (kind: StatusDistributionKind) => ['resource-explorer', 'root', 'status', kind] as const,
   },
   role: {
     summary: (roleName: string) => ['resource-explorer', 'role', roleName, 'summary'] as const,
     areas: (roleName: string, list: ListQuery) => ['resource-explorer', 'role', roleName, 'areas', list] as const,
+    statusDistribution: (roleName: string, kind: StatusDistributionKind) => ['resource-explorer', 'role', roleName, 'status', kind] as const,
   },
   mdc: {
     summary: (roleName: string, mdcId: string) => ['resource-explorer', 'mdc', roleName, mdcId, 'summary'] as const,
@@ -126,6 +129,14 @@ export const SORT_FIELDS = {
     baseClockGhz: 'baseClockGhz',
     collectStatus: 'collectStatus',
     lastCollectedAt: 'lastCollectedAt',
+  },
+  /** RESOURCE-EXPLORER-API-UI-DIFF-039: VM CPU 목록 정렬 필드(노드 CPU와 달리 cpuId·클럭·수집 시각 없음) */
+  vmCpu: {
+    socket: 'socket',
+    vendor: 'vendor',
+    model: 'model',
+    coreCount: 'coreCount',
+    threadCount: 'threadCount',
   },
   mounts: {
     mountPath: 'mountPath',

@@ -39,6 +39,16 @@ export type ExplorerSelection =
   | { kind: 'vmGpu'; treeType: 'GPU_GROUP' | 'GPU_DEVICE' }
   | { kind: 'unsupported'; treeType: string; reason: UnsupportedReason }
 
+/**
+ * VM 하위 CPU 카테고리 — RESOURCE-EXPLORER-UI-DESIGN-015.
+ * CPU만 요약·목록 API가 있어 개요 탭을 갖는다(Memory·Network는 trend만) → 호출 측 분기를 타입으로 보장한다.
+ */
+export type VmCpuCategorySelection = Extract<ExplorerSelection, { kind: 'vmCategory' }> & { category: 'cpu' }
+
+export function isVmCpuCategory(selection: ExplorerSelection): selection is VmCpuCategorySelection {
+  return selection.kind === 'vmCategory' && selection.category === 'cpu'
+}
+
 export type ExplorerTab = 'overview' | 'vms' | 'usage' | 'alarm' | 'logs' | 'monitoring'
 
 /** 계약 C7: 미분류 NodeGroup 식별자 */
@@ -170,9 +180,11 @@ export function tabsFor(selection: ExplorerSelection): ExplorerTab[] {
       // RESOURCE-EXPLORER-API-UI-DIFF-036: Infra·NodeGroup 알람 스코프 미정의 → 알람 탭 없음
       return ['overview']
     case 'vm':
-      return ['overview', 'monitoring']
+      // RESOURCE-EXPLORER-UI-DESIGN-017 · DIFF-041: 알람 스코프 resourceType=vm + resourceId(트리 resourceId, A-1 규칙) — 010 패널 재사용
+      return ['overview', 'monitoring', 'alarm']
     case 'vmCategory':
-      return ['monitoring']
+      // RESOURCE-EXPLORER-UI-DESIGN-015 · DIFF-039: CPU만 요약·목록 API가 있어 개요 탭 추가. Memory·Network는 trend만(DESIGN-008)
+      return selection.category === 'cpu' ? ['overview', 'monitoring'] : ['monitoring']
     default:
       return []
   }

@@ -28,7 +28,9 @@ interface VmOverviewProps {
  * - 카드 5: CPU·Memory·File system·Network(수신/송신 B/s)·GPU(VRAM Free/Total 병기, 계약 `GpuVramCard`). VRAM 카드 없음(노드와 차이).
  * - 모니터링 요약: `interval` Select(6종) → 6차트(NETWORK 2계열). DateField 없음(VM은 interval 계약, DIFF-014 준용).
  * - 정보 표: `vm/info` 19필드 → 업무 요약 11항목 + CSP 자원 ID(009 Figma 11필드와 불일치 → 계약 필드로 재구성, DIFF-030 개정).
- * RESOURCE-EXPLORER-API-UI-DIFF-037: `vm/cpu/summary`·`devices`는 빈 스키마라 사용하지 않는다.
+ * RESOURCE-EXPLORER-API-UI-DIFF-039 (DIFF-037 정정): `vm/cpu/summary`·`devices`는 빈 스키마가 아니라 실제 필드를 가진다 —
+ *   VM 루트가 아니라 하위 **CPU 카테고리 개요 탭**에서 사용한다(`CpuOverview`, DESIGN-015).
+ * RESOURCE-EXPLORER-UI-DESIGN-017 · DIFF-041: VM 탭은 [개요·모니터링·알람] — 알람은 010 패널(`resourceType=vm`)이 담당한다.
  */
 export default function VmOverview({ selection }: VmOverviewProps) {
   const [interval, setInterval] = useState<IntervalPreset>(DEFAULT_INTERVAL)
@@ -53,7 +55,7 @@ export default function VmOverview({ selection }: VmOverviewProps) {
           .join(' · ') || EMPTY_VALUE
 
   return (
-    <div className="flex flex-col gap-4 p-5">
+    <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <p className="text-[14px] font-semibold text-gray-900">주요 지표</p>
@@ -104,8 +106,8 @@ export default function VmOverview({ selection }: VmOverviewProps) {
         />
       </div>
       <SectionCard title="모니터링 요약" headerRight={<StaleBadge status={trends.status} />}>
-        <div className="flex flex-col gap-4 p-5">
-          <div className="flex justify-end">
+        <div className="flex flex-col gap-4">
+          <div className="flex justify-end mt-4 mr-4">
             <Select
               options={INTERVAL_OPTIONS}
               value={intervalOption}
@@ -123,7 +125,7 @@ export default function VmOverview({ selection }: VmOverviewProps) {
           ) : trends.data.length === 0 ? (
             <WidgetMessage>표시할 데이터가 없습니다</WidgetMessage>
           ) : (
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 gap-3 p-4">
               {trends.data.map((series) => (
                 <SeriesChart key={series.metric ?? series.name} series={series} spanSeconds={intervalSpanSeconds(interval)} />
               ))}

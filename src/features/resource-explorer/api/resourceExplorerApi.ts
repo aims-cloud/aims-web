@@ -17,8 +17,11 @@ export interface PageResponse<T> {
  * RESOURCE-EXPLORER-API-UI-DIFF-003: 트리는 `GET /tree` 전체 1회 — lazy(`/tree/roots`·`/{id}/children`)·`/tree/search`는 함수를 만들지 않는다.
  * RESOURCE-EXPLORER-API-UI-DIFF-012·023: 목록은 서버 `page(1-based)/size/sort`(+노드 `status/searchField/keyword`) — UI 0-based pageIndex를
  *   여기서 +1 변환한다.
- * 미사용(함수 없음): namespace/infra/node-group(화면 미정의 Q-9), node/{id}/vms·usage(Q-5), memory·network·fs·gpu trend(Q-8),
- *   서비스 변경 4종(별도 feature), vm/*(009), vm/gpu/*(501 구현 전, DIFF-030).
+ * 미사용(함수 없음) — 2026-09-16 Swagger 전수 재대조 기준(api-contract §8):
+ *   · `vm/gpu/*` **8종**: 문서에 "(구현 전 — 501)" 명시(DIFF-030·044). 무인증 실측은 403이라 501/403 구분은 미확정(A-9).
+ *   · `node/{id}/services/{serviceId}/logs|traces` 12종: API·Figma 모두 존재하나 Clarify Q-6 사용자 범위 결정으로 별도 feature(DIFF-043).
+ *   · `tree/roots`·`tree/{id}/children`·`tree/search`: 존재하지만 전체 1회 + 내장 검색 결정으로 의도적 미사용(DIFF-003).
+ *   · VM 하위 Disk·Process·Swap·System·HW_*: 전 태그 재검색 결과 대응 endpoint 없음(DIFF-045).
  */
 const BASE = '/api/v1/monitoring/resource-explorer'
 
@@ -42,6 +45,13 @@ export interface ResourceTreeNodeDto {
   leaf?: boolean | null
   childCount?: number | null
   children?: ResourceTreeNodeDto[] | null
+}
+
+/** `ResourceStatusDistributionResponse` — RESOURCE-EXPLORER-API-UI-DIFF-040 */
+export interface ResourceStatusDistributionDto {
+  resourceKind?: string | null
+  totalCount?: number | null
+  statusCounts?: { status?: string | null; count?: number | null }[] | null
 }
 
 export interface StatusSummaryDto {
@@ -220,6 +230,16 @@ export interface CpuDeviceListItemDto {
   lastCollectedAt?: string | null
 }
 
+/** `VmCpuListItemResponse` — RESOURCE-EXPLORER-API-UI-DIFF-039 */
+export interface VmCpuListItemDto {
+  socket?: number | null
+  vendor?: string | null
+  model?: string | null
+  coreCount?: number | null
+  threadCount?: number | null
+  collectStatus?: string | null
+}
+
 export interface FileSystemGroupSummaryDto {
   totalMountCount?: number | null
   nearFullCount?: number | null
@@ -382,6 +402,21 @@ export function fetchRoleAreas(roleName: string, list: ListQuery, signal?: Abort
     params: toListParams(list),
     signal,
   })
+}
+
+/**
+ * B7·B8 노드·가상머신 상태 도넛 — RESOURCE-EXPLORER-API-UI-DIFF-040 / RESOURCE-EXPLORER-UI-DESIGN-016.
+ * 종전 "분리 카운트 API 없음"(DIFF-038) 판단은 2026-09-16 Swagger 전수 재대조에서 오판정으로 확인됐다(api-contract §8-1).
+ * 총계 정의는 서버 설명 그대로 — 루트 노드=하이퍼바이저 수, 역할 노드=물리 호스트 수, 역할 VM=1세부 가상자원+Tumblebug VM.
+ */
+export type StatusDistributionKind = 'node' | 'vm'
+
+export function fetchRootStatusDistribution(kind: StatusDistributionKind, signal?: AbortSignal) {
+  return apiClient.get<ResourceStatusDistributionDto>(`${BASE}/root/${kind}-status`, { signal })
+}
+
+export function fetchRoleStatusDistribution(roleName: string, kind: StatusDistributionKind, signal?: AbortSignal) {
+  return apiClient.get<ResourceStatusDistributionDto>(`${BASE}/role/${encodeURIComponent(roleName)}/${kind}-status`, { signal })
 }
 
 // ── C. 노드 그룹(MDC) ──
@@ -858,7 +893,13 @@ export function fetchGpuXidErrors(nodeId: string, gpuId: string | null, signal?:
   return apiClient.get<GpuXidErrorsDto>(`${nodePath(nodeId)}/gpu/health/xid-errors`, { params: { gpuId: gpuId ?? undefined }, signal })
 }
 
-// ── G. VM (DESIGN-005) — 전부 `interval`(from/to 없음, DIFF-014 준용). RESOURCE-EXPLORER-API-UI-DIFF-037: vm/cpu/summary·devices 빈 스키마 → 미사용 ──
+/**
+ * ── G. VM (DESIGN-005) — 시계열은 전부 `interval`(from/to 없음, DIFF-014 준용) ──
+ *
+ * RESOURCE-EXPLORER-API-UI-DIFF-039 / RESOURCE-EXPLORER-UI-DESIGN-015: `vm/cpu/summary`·`vm/cpu/devices`를
+ *   "빈 스키마(`VmCpuSummaryResponse {}`)라 미사용"으로 본 DIFF-037은 오판정이었다 — 2026-09-16 재대조 결과
+ *   `CpuSummaryResponse`(4지표)·`PageResponse<VmCpuListItemResponse>`(6필드)로 확인되어 CPU 개요 탭에 연동한다(api-contract §8-1).
+ */
 
 export function fetchVmSummary(scope: VmScope, signal?: AbortSignal) {
   return apiClient.get<VmSummaryDto>(`${BASE}/vm/summary`, { params: vmParams(scope), signal })
@@ -871,6 +912,19 @@ export function fetchVmInfo(scope: VmScope, signal?: AbortSignal) {
 /** metric 생략 → 6종 배열(NETWORK 2시리즈) */
 export function fetchVmTrends(scope: VmScope, interval: string, signal?: AbortSignal) {
   return apiClient.get<MetricTrendDto[]>(`${BASE}/vm/metrics/trend`, { params: { ...vmParams(scope), interval }, signal })
+}
+
+/** VM CPU 개요 — 노드 CPU(E1)와 같은 `CpuSummaryResponse` (DIFF-039) */
+export function fetchVmCpuSummary(scope: VmScope, signal?: AbortSignal) {
+  return apiClient.get<CpuSummaryDto>(`${BASE}/vm/cpu/summary`, { params: vmParams(scope), signal })
+}
+
+/** VM CPU 목록 — 서버 `page(1-based)/size/sort`. 노드 CPU 목록과 컬럼 집합이 다르다(cpuId·클럭·수집 시각 없음) */
+export function fetchVmCpuDevices(scope: VmScope, list: ListQuery, signal?: AbortSignal) {
+  return apiClient.get<PageResponse<VmCpuListItemDto>>(`${BASE}/vm/cpu/devices`, {
+    params: { ...vmParams(scope), ...toListParams(list) },
+    signal,
+  })
 }
 
 export type VmCategory = 'cpu' | 'memory' | 'network'

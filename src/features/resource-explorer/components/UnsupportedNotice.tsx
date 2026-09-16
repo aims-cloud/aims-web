@@ -16,7 +16,12 @@ const COPY: Record<UnsupportedKind, { badge: string; title: string; description:
     title: '이 자원의 조회 식별자를 서버가 제공하지 않아 데이터를 표시할 수 없습니다.',
     description: '트리 응답에 조회 식별자(nsId·infraId·nodeGroupId 등)가 포함되면 자동으로 표시됩니다.',
   },
-  // RESOURCE-EXPLORER-API-UI-DIFF-030: 501 구현 전 — 재시도 무의미
+  // RESOURCE-EXPLORER-API-UI-DIFF-030·044 / A-9 해소(2026-09-16 로그인 세션 실측):
+  //   vm GPU 8 operation은 전부 403(빈 본문)이지만 이는 권한 거부가 아니다 — 같은 세션에서
+  //   ① 존재하지 않는 경로(`/resource-explorer/this-route-does-not-exist`)도 403 빈 본문,
+  //   ② 구현된 라우트에 잘못된 값을 주면 404 + message(`"Namespace 를 찾을 수 없습니다"`)로 응답한다.
+  //   즉 이 서버는 **매핑되지 않은 라우트를 403 빈 본문으로 반환**하며, vm GPU의 403은 문서의 "(구현 전 — 501)"과 일치한다.
+  //   재시도는 무의미(이 화면은 요청 자체를 보내지 않는다).
   'not-implemented': {
     badge: '구현 전 API',
     title: '구현 전 API입니다. 백엔드 제공 후 표시됩니다.',

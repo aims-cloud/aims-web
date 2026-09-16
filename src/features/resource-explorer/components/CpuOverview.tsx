@@ -1,12 +1,13 @@
 import { useMemo, type ReactNode } from 'react'
 import { Badge, Skeleton, Table, type ColDef, type TableRow } from '@innogrid/ui'
 import { useWidgetQuery } from '../../../shared/hooks/useWidgetQuery'
-import { CPU_TREND_METRICS, SORT_FIELDS, explorerErrorMessage } from '../api/resourceExplorerQueries'
+import type { VmScope } from '../api/resourceExplorerApi'
+import { CPU_TREND_METRICS, SORT_FIELDS, VM_CPU_TREND_METRICS, explorerErrorMessage } from '../api/resourceExplorerQueries'
 import { useListQueryState } from '../hooks/useListQueryState'
-import { useCpuDevicesQuery, useCpuSummaryQuery } from '../hooks/useResourceExplorerQueries'
-import type { ExplorerSelection, ExplorerTab } from '../model/explorerSelection'
+import { useCpuDevicesQuery, useCpuSummaryQuery, useVmCpuDevicesQuery, useVmCpuSummaryQuery } from '../hooks/useResourceExplorerQueries'
+import type { ExplorerSelection, ExplorerTab, VmCpuCategorySelection } from '../model/explorerSelection'
 import { EMPTY_VALUE, displayNumber, formatDateTime, formatGhz, formatPercent } from '../model/explorerFormat'
-import type { CpuItemViewModel } from '../types/explorer'
+import type { CpuItemViewModel, VmCpuItemViewModel } from '../types/explorer'
 import iconIoWait from '../assets/card-cpu-io-wait.svg'
 import iconSteal from '../assets/card-cpu-steal.svg'
 import iconSystem from '../assets/card-cpu-system.svg'
@@ -18,6 +19,7 @@ import SectionCard from './SectionCard'
 import { StaleBadge, WidgetError } from './WidgetStateNotice'
 
 type CategorySelection = Extract<ExplorerSelection, { kind: 'nodeCategory' }>
+
 
 const icon = (src: string) => <img src={src} alt="" className="size-5" />
 const value = (text: string, pending: boolean): ReactNode => (pending ? <Skeleton width={80} height={39} borderRadius={4} /> : text)
@@ -57,7 +59,7 @@ function OverviewTab({ nodeId }: { nodeId: string }) {
   )
 
   return (
-    <div className="flex flex-col gap-4 p-5">
+    <div className="flex flex-col gap-4">
       <div className="flex items-center gap-2">
         <StaleBadge status={summary.status} />
       </div>
@@ -94,8 +96,82 @@ function OverviewTab({ nodeId }: { nodeId: string }) {
   )
 }
 
+/**
+ * VM CPU 개요 탭 — RESOURCE-EXPLORER-UI-DESIGN-015.
+ * 노드 CPU 개요와 같은 구성(카드 4 + 목록)이되 응답에 `cpuId`·`baseClockGhz`·`lastCollectedAt`이 없어 컬럼을 만들지 않는다.
+ */
+function VmOverviewTab({ selection }: { selection: VmCpuCategorySelection }) {
+  const listState = useListQueryState(SORT_FIELDS.vmCpu)
+  const scope = useMemo<VmScope>(
+    () => ({ roleName: selection.roleName, nsId: selection.nsId, infraId: selection.infraId, vmId: selection.vmId }),
+    [selection.roleName, selection.nsId, selection.infraId, selection.vmId],
+  )
+  const summary = useWidgetQuery(useVmCpuSummaryQuery(scope, true), explorerErrorMessage)
+  const devices = useWidgetQuery(useVmCpuDevicesQuery(scope, listState.list, true), explorerErrorMessage)
+  const pending = summary.status.isPending
+  const s = summary.data
+
+  const columns = useMemo<ColDef<VmCpuItemViewModel>[]>(
+    () => [
+      { id: 'socket', header: '소켓', accessorFn: (row: VmCpuItemViewModel) => displayNumber(row.socket), size: 90 },
+      { id: 'vendor', header: '벤더', accessorFn: (row: VmCpuItemViewModel) => row.vendor ?? EMPTY_VALUE },
+      { id: 'model', header: '모델', accessorFn: (row: VmCpuItemViewModel) => row.model ?? EMPTY_VALUE },
+      { id: 'coreCount', header: '코어 수', accessorFn: (row: VmCpuItemViewModel) => displayNumber(row.coreCount), size: 100 },
+      { id: 'threadCount', header: '스레드 수', accessorFn: (row: VmCpuItemViewModel) => displayNumber(row.threadCount), size: 110 },
+      {
+        id: 'collectStatus',
+        header: '수집 상태',
+        accessorFn: (row: VmCpuItemViewModel) => row.collectStatus ?? '',
+        cell: ({ row }: { row: TableRow<VmCpuItemViewModel> }) =>
+          row.original.collectStatus === null ? <span className="text-gray-300">{EMPTY_VALUE}</span> : <Badge color="neutral">{row.original.collectStatus}</Badge>,
+        size: 120,
+        meta: { enableTooltip: false },
+      },
+    ],
+    [],
+  )
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex items-center gap-2">
+        <StaleBadge status={summary.status} />
+      </div>
+      <WidgetError status={summary.status} />
+      <div className="flex gap-3">
+        <MetricCard icon={icon(iconUsed)} label="CPU Used" value={value(formatPercent(s?.usedPercent), pending)} />
+        <MetricCard icon={icon(iconIoWait)} label="CPU I/O Wait" value={value(formatPercent(s?.ioWaitPercent), pending)} />
+        <MetricCard icon={icon(iconSystem)} label="CPU System" value={value(formatPercent(s?.systemPercent), pending)} />
+        <MetricCard icon={icon(iconSteal)} label="CPU Steal" value={value(formatPercent(s?.stealPercent), pending)} />
+      </div>
+      <SectionCard title="CPU 목록" headerRight={<StaleBadge status={devices.status} />}>
+        <div className="p-5">
+          {devices.status.isError && !devices.status.hasData ? (
+            <WidgetError status={devices.status} fill />
+          ) : (
+            <div className="grid h-[604px]">
+              <Table
+                columns={columns}
+                data={devices.data?.items ?? []}
+                totalCount={devices.data?.totalElements ?? 0}
+                getRowId={(row) => row.rowId}
+                sorting={listState.sorting}
+                setSorting={listState.setSorting}
+                pagination={listState.pagination}
+                setPagination={listState.setPagination}
+                isLoading={devices.status.isPending}
+                emptyMessage="CPU 정보가 없습니다."
+              />
+            </div>
+          )}
+        </div>
+      </SectionCard>
+    </div>
+  )
+}
+
 interface CpuOverviewProps {
-  selection: CategorySelection
+  /** 물리 노드 CPU(E1·E2) 또는 VM CPU(DESIGN-015) — 응답 스키마가 달라 개요 탭 내용이 갈린다 */
+  selection: CategorySelection | VmCpuCategorySelection
   tab: ExplorerTab
   onChangeTab: (tab: ExplorerTab) => void
   autoRefresh: boolean
@@ -103,8 +179,16 @@ interface CpuOverviewProps {
   refreshTick: number
 }
 
-/** CPU 카테고리 화면 (Figma 10:44963) — 탭 [개요·모니터링](FR-009) */
+/**
+ * CPU 카테고리 화면 (Figma 10:44963) — 탭 [개요·모니터링](FR-009).
+ *
+ * RESOURCE-EXPLORER-UI-DESIGN-015 / RESOURCE-EXPLORER-API-UI-DIFF-039: VM 하위 CPU도 같은 골격을 쓴다.
+ *   종전에는 `vm/cpu/summary`·`vm/cpu/devices`를 빈 스키마로 보고(DIFF-037) 모니터링 탭만 두었으나,
+ *   2026-09-16 재대조에서 `CpuSummaryResponse`·`PageResponse<VmCpuListItemResponse>`가 확인되어 개요 탭을 추가한다.
+ *   노드 CPU는 `from/to/step`, VM CPU는 `interval` 계약이라 모니터링 모드가 다르다(DIFF-014 준용).
+ */
 export default function CpuOverview({ selection, tab, onChangeTab, autoRefresh, onChangeAutoRefresh, refreshTick }: CpuOverviewProps) {
+  const isVm = selection.kind === 'vmCategory'
   return (
     <ExplorerTabs
       tabs={['overview', 'monitoring']}
@@ -112,11 +196,15 @@ export default function CpuOverview({ selection, tab, onChangeTab, autoRefresh, 
       onChange={onChangeTab}
       render={(active) =>
         active === 'overview' ? (
-          <OverviewTab nodeId={selection.nodeId} />
+          isVm ? (
+            <VmOverviewTab selection={selection} />
+          ) : (
+            <OverviewTab nodeId={selection.nodeId} />
+          )
         ) : (
           <MonitoringTab
-            mode={{ type: 'fromTo', target: { kind: 'cpu', nodeId: selection.nodeId } }}
-            metrics={CPU_TREND_METRICS}
+            mode={isVm ? { type: 'interval', scope: selection, category: 'cpu' } : { type: 'fromTo', target: { kind: 'cpu', nodeId: selection.nodeId } }}
+            metrics={isVm ? VM_CPU_TREND_METRICS : CPU_TREND_METRICS}
             autoRefresh={autoRefresh}
             onChangeAutoRefresh={onChangeAutoRefresh}
             refreshTick={refreshTick}

@@ -25,6 +25,8 @@ import {
   fetchRoleAreas,
   fetchRoleSummary,
   fetchRoles,
+  fetchRootStatusDistribution,
+  fetchRoleStatusDistribution,
   fetchRootSummary,
   fetchTree,
   fetchNamespaceSummary,
@@ -47,6 +49,8 @@ import {
   fetchGpuPcieReplay,
   fetchGpuClocksEvents,
   fetchGpuXidErrors,
+  fetchVmCpuDevices,
+  fetchVmCpuSummary,
   fetchVmSummary,
   fetchVmInfo,
   fetchVmTrends,
@@ -59,6 +63,7 @@ import {
   type NodeGroupScope,
   type VmScope,
   type VmCategory,
+  type StatusDistributionKind,
   type TrendRangeParams,
 } from '../api/resourceExplorerApi'
 import {
@@ -85,7 +90,9 @@ import {
   mapRoleArea,
   mapRoleListItem,
   mapRoleSummary,
+  mapResourceStatusDistribution,
   mapRootSummary,
+  mapVmCpuItem,
   mapService,
   mapServiceDetail,
   mapNamespaceSummary,
@@ -165,6 +172,30 @@ export function useRoleAreasQuery(roleName: string | null, list: ListQuery, enab
   return useQuery({
     queryKey: resourceExplorerKeys.role.areas(roleName ?? '', list),
     queryFn: ({ signal }) => fetchRoleAreas(roleName ?? '', list, signal).then((page) => mapPage(page, pageFallback(list), mapRoleArea)),
+    enabled: enabled && roleName !== null,
+    staleTime: 0,
+    ...COMMON,
+  })
+}
+
+/**
+ * RESOURCE-EXPLORER-API-UI-DIFF-040 / RESOURCE-EXPLORER-UI-DESIGN-016 — 노드·가상머신 상태 도넛(분리 API).
+ * 요약 카드 쿼리와 분리해 카드별 독립 로딩·오류·재시도가 가능하게 한다.
+ */
+export function useRootStatusDistributionQuery(kind: StatusDistributionKind, enabled: boolean) {
+  return useQuery({
+    queryKey: resourceExplorerKeys.root.statusDistribution(kind),
+    queryFn: ({ signal }) => fetchRootStatusDistribution(kind, signal).then(mapResourceStatusDistribution),
+    enabled,
+    staleTime: 0,
+    ...COMMON,
+  })
+}
+
+export function useRoleStatusDistributionQuery(roleName: string | null, kind: StatusDistributionKind, enabled: boolean) {
+  return useQuery({
+    queryKey: resourceExplorerKeys.role.statusDistribution(roleName ?? '', kind),
+    queryFn: ({ signal }) => fetchRoleStatusDistribution(roleName ?? '', kind, signal).then(mapResourceStatusDistribution),
     enabled: enabled && roleName !== null,
     staleTime: 0,
     ...COMMON,
@@ -610,6 +641,27 @@ export function useVmTrendsQuery(scope: VmScope, interval: IntervalPreset, enabl
   return useQuery({
     queryKey: resourceExplorerKeys.ns.vm(scope.nsId, scope.infraId, scope.vmId, 'trends', interval),
     queryFn: ({ signal }) => fetchVmTrends(scope, interval, signal).then(mapNodeTrends),
+    enabled,
+    staleTime: 0,
+    ...COMMON,
+  })
+}
+
+/** RESOURCE-EXPLORER-API-UI-DIFF-039 / RESOURCE-EXPLORER-UI-DESIGN-015 — VM CPU 개요 탭 */
+export function useVmCpuSummaryQuery(scope: VmScope, enabled: boolean) {
+  return useQuery({
+    queryKey: resourceExplorerKeys.ns.vm(scope.nsId, scope.infraId, scope.vmId, 'cpu-summary'),
+    queryFn: ({ signal }) => fetchVmCpuSummary(scope, signal).then(mapCpuSummary),
+    enabled,
+    staleTime: 0,
+    ...COMMON,
+  })
+}
+
+export function useVmCpuDevicesQuery(scope: VmScope, list: ListQuery, enabled: boolean) {
+  return useQuery({
+    queryKey: resourceExplorerKeys.ns.vm(scope.nsId, scope.infraId, scope.vmId, 'cpu-devices', list),
+    queryFn: ({ signal }) => fetchVmCpuDevices(scope, list, signal).then((page) => mapPage(page, pageFallback(list), mapVmCpuItem)),
     enabled,
     staleTime: 0,
     ...COMMON,

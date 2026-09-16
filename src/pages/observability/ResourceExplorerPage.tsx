@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
+import AlarmHistoryPanel from '../../features/alarm/components/AlarmHistoryPanel'
 import AlarmPolicyPanel from '../../features/alarm/components/AlarmPolicyPanel'
 import ContextHeader from '../../features/resource-explorer/components/ContextHeader'
 import CpuOverview from '../../features/resource-explorer/components/CpuOverview'
@@ -38,6 +39,7 @@ import {
   headerPathFor,
   indexTree,
   isExplorerTab,
+  isVmCpuCategory,
   resolveSelection,
   tabsFor,
   type ExplorerSelection,
@@ -335,20 +337,31 @@ function ExplorerContent({
     case 'vm':
       return (
         <ExplorerTabs
-          tabs={['overview', 'monitoring']}
+          tabs={['overview', 'monitoring', 'alarm']}
           value={tab ?? 'overview'}
           onChange={onChangeTab}
-          render={(active) =>
-            active === 'overview' ? (
-              <VmOverview selection={selection} />
-            ) : (
-              // VM 루트 모니터링 = vm/metrics/trend 6종은 개요 요약과 공용 → 모니터링 탭은 CPU 9종(interval)
-              <MonitoringTab mode={{ type: 'interval', scope: selection, category: 'cpu' }} metrics={VM_CPU_TREND_METRICS} {...monitoring} />
-            )
-          }
+          render={(active) => {
+            if (active === 'overview') return <VmOverview selection={selection} />
+            if (active === 'alarm') {
+              // RESOURCE-EXPLORER-UI-DESIGN-017 · RESOURCE-EXPLORER-API-UI-DIFF-041: 알람 스코프 resourceType=vm(계약 enum node|vm|gpu).
+              // resourceId = 트리 VIRTUAL_MACHINE의 resourceId(A-1 실측 규칙). 노드 알람 탭과 동일하게 010 패널을 재사용한다.
+              return (
+                <div className="p-5">
+                  <AlarmHistoryPanel scope={{ roleName: selection.roleName, resourceType: 'vm', resourceId: selection.vmId }} />
+                </div>
+              )
+            }
+            // VM 루트 모니터링 = vm/metrics/trend 6종은 개요 요약과 공용 → 모니터링 탭은 CPU 9종(interval)
+            return <MonitoringTab mode={{ type: 'interval', scope: selection, category: 'cpu' }} metrics={VM_CPU_TREND_METRICS} {...monitoring} />
+          }}
         />
       )
     case 'vmCategory':
+      // RESOURCE-EXPLORER-UI-DESIGN-015 · RESOURCE-EXPLORER-API-UI-DIFF-039: CPU는 개요(요약 4 + 목록) + 모니터링,
+      //   Memory·Network는 요약 API가 없어 모니터링만(DESIGN-008). CPU 화면은 노드 CPU와 같은 컴포넌트를 스코프로 분기해 재사용한다.
+      if (isVmCpuCategory(selection)) {
+        return <CpuOverview selection={selection} tab={tab ?? 'overview'} onChangeTab={onChangeTab} {...monitoring} />
+      }
       return (
         <ExplorerTabs
           tabs={['monitoring']}
@@ -357,15 +370,21 @@ function ExplorerContent({
           render={() => (
             <MonitoringTab
               mode={{ type: 'interval', scope: selection, category: selection.category }}
-              metrics={selection.category === 'cpu' ? VM_CPU_TREND_METRICS : selection.category === 'memory' ? VM_MEMORY_TREND_METRICS : VM_NETWORK_TREND_METRICS}
+              metrics={selection.category === 'memory' ? VM_MEMORY_TREND_METRICS : VM_NETWORK_TREND_METRICS}
               {...monitoring}
             />
           )}
         />
       )
     case 'vmGpu':
-      // RESOURCE-EXPLORER-API-UI-DIFF-030 · DESIGN-014: vm GPU 6종은 501 구현 전 — 미지원 안내(표시용 데이터 금지)
-      return <UnsupportedNotice kind="not-implemented" detail={selection.treeType === 'GPU_GROUP' ? 'vm/gpu/summary·instances·metrics/trend' : 'vm/gpu/instances/{id}/summary·allocation·info'} />
+      // RESOURCE-EXPLORER-API-UI-DIFF-030·044 · DESIGN-014: vm GPU **8 operation**(6종 아님) — 문서 "구현 전(501)",
+      //   실측 403(빈 본문) = 이 서버의 미매핑 라우트 응답(UnsupportedNotice 주석의 대조 실험). 요청 0건, 표시용 데이터 금지.
+      return (
+        <UnsupportedNotice
+          kind="not-implemented"
+          detail={selection.treeType === 'GPU_GROUP' ? 'vm/gpu/summary·instances·metrics/trend' : 'vm/gpu/instances/{id}/summary·allocation·info·metrics/trend'}
+        />
+      )
     default:
       return <UnsupportedNotice kind={selection.reason} detail={`트리 type: ${selection.treeType}`} />
   }
