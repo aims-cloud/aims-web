@@ -344,10 +344,10 @@ function ExplorerContent({
             if (active === 'overview') return <VmOverview selection={selection} />
             if (active === 'alarm') {
               // RESOURCE-EXPLORER-UI-DESIGN-017 · RESOURCE-EXPLORER-API-UI-DIFF-041: 알람 스코프 resourceType=vm(계약 enum node|vm|gpu).
-              // resourceId = 트리 VIRTUAL_MACHINE의 resourceId(A-1 실측 규칙). 노드 알람 탭과 동일하게 010 패널을 재사용한다.
+              // resourceId는 **트리 resourceId 원형**(`TB:ns/infra/vm`)이라야 매칭된다 — vm/* API의 nodeId(순수 id)와 다른 값이다(api-contract §13).
               return (
                 <div className="p-5">
-                  <AlarmHistoryPanel scope={{ roleName: selection.roleName, resourceType: 'vm', resourceId: selection.vmId }} />
+                  <AlarmHistoryPanel scope={{ roleName: selection.roleName, resourceType: 'vm', resourceId: selection.vmResourceId ?? selection.vmId }} />
                 </div>
               )
             }

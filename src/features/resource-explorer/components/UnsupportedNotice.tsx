@@ -10,11 +10,12 @@ interface UnsupportedNoticeProps {
 }
 
 const COPY: Record<UnsupportedKind, { badge: string; title: string; description: string }> = {
-  // RESOURCE-EXPLORER-UI-DESIGN-001 / DIFF-031: 트리 응답에 nsId·infraId·nodeGroupId 필드가 없을 때 — 요청 0건, 재시도 없음
+  // RESOURCE-EXPLORER-UI-DESIGN-019(DESIGN-001 개정): 필드가 없고 **트리 `id` 파싱도 실패**한 경우에만 도달한다.
+  //   즉 `id` 형식이 계약 api-contract §12의 실측 문법과 다르다는 신호다 — 요청 0건, 재시도 없음.
   'missing-identifier': {
     badge: '식별자 미제공',
-    title: '이 자원의 조회 식별자를 서버가 제공하지 않아 데이터를 표시할 수 없습니다.',
-    description: '트리 응답에 조회 식별자(nsId·infraId·nodeGroupId 등)가 포함되면 자동으로 표시됩니다.',
+    title: '이 자원의 조회 식별자를 확인할 수 없어 데이터를 표시할 수 없습니다.',
+    description: '트리 응답의 식별자 필드(nsId·infraId·nodeGroupId)가 없고, 항목 id 형식도 알려진 형태와 달라 조회 조건을 만들지 못했습니다.',
   },
   // RESOURCE-EXPLORER-API-UI-DIFF-030·044 / A-9 해소(2026-09-16 로그인 세션 실측):
   //   vm GPU 8 operation은 전부 403(빈 본문)이지만 이는 권한 거부가 아니다 — 같은 세션에서

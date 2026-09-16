@@ -42,6 +42,24 @@ export interface ExplorerTreeItem {
   childCount: number | null
 }
 
+/**
+ * 트리 `id`에서 파싱한 가상머신 계열 식별자 — RESOURCE-EXPLORER-UI-DESIGN-019 / api-contract §12.
+ * 파싱 실패는 `null`(부분 값 금지). 레벨에 없는 식별자는 `null`.
+ */
+export interface VmTreeIdentity {
+  roleName: string
+  nsId: string
+  infraId: string | null
+  nodeGroupId: string | null
+  vmId: string | null
+}
+
+/**
+ * 식별자를 어디서 얻었는지 — 조회 파라미터에는 넣지 않는다(진단·전환 판정용).
+ * `'field'` = 서버 응답 필드(B-1 반영 후 기대값) / `'parsed'` = 트리 `id` 파싱(현재 대체 경로).
+ */
+export type IdentitySource = 'field' | 'parsed'
+
 /** Running/Error/Pending/Stop 스택바 데이터 (`StatusSummary`) */
 export interface StatusSummaryVM {
   total: number | null
