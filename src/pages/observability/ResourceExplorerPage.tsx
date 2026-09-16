@@ -197,7 +197,7 @@ export default function ResourceExplorerPage() {
         {selection !== null && (
           <>
             <ContextHeader title={headerTitle} path={headerPath} monitoringStatus={selectedItem?.monitoringStatus} />
-            <div className="min-h-0 flex-1 overflow-y-auto">
+            <div className="min-h-0 flex-1 overflow-y-auto p-4">
               <ExplorerContent
                 selection={selection}
                 selectedId={selectedId ?? ''}
