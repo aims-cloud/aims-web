@@ -418,3 +418,196 @@ MVP = Phase 12~14(트리 실데이터 + URL 복원). 이후 15(그룹) → 16(�
 ### Implementation Strategy (Phase 3)
 
 MVP = Phase 20~21(가상머신 계열 실 API + fixture 제거). 이후 22·23·24 → 25(변경 작업) → 26. 각 묶음 완료 시 quickstart §C 해당 행 기록. 실서버에 식별자 필드가 없으면 Phase 21은 대체 트리로 검증하고 "필드 제공 대기"로 표기한다.
+
+---
+
+## Phase 27: 재검증 후속 — 게이트 (2026-09-16)
+
+**근거**: plan.md "Phase 4 Implementation Plan" · api-ui-differences.md §J(DIFF-039~046) · ui-design-decisions.md DESIGN-015~018 · contracts/api-contract.md §8 · quickstart.md §D
+
+**중요**: Phase 27의 게이트를 통과하지 못한 항목은 Phase 28~30을 착수하지 않는다. 문서에 endpoint가 있다는 사실만으로 화면을 붙이지 않는다(잘못된 키의 0건이 "이상 없음"으로 읽힘).
+
+**검증 제약**: 이 페이즈의 모든 실측은 **GET만**. 서버 데이터를 생성·수정·삭제하지 않는다. 변경 API 회귀가 필요하면 `window.fetch` 대체 응답으로 한다(Phase 3 선례).
+
+### 기존 완료 항목의 재작업 표시 (ID·완료 이력 보존)
+
+- [~] T108 [US8] **재작업 대상** — `src/features/resource-explorer/components/StatusDonutCard.tsx`·`RoleOverview.tsx`. "분리 카운트 API 없음"(DIFF-038) 전제로 합산 도넛 1장을 만들었으나 `root|role`의 `node-status`·`vm-status` 4 endpoint가 실재한다(DIFF-040). **해소(2026-09-16)**: T203~T204에서 2도넛으로 교체 완료. Phase 3 완료 이력은 보존
+- [~] T101 [US5] **부분 재작업 대상** — VM 카테고리 화면. `vm/cpu/summary`·`devices`를 "빈 스키마"(DIFF-037)로 판단해 모니터링 탭만 두었으나 두 endpoint에 실제 스키마가 있다(DIFF-039) → **해소(2026-09-16)**: Phase 29에서 개요 탭 추가 완료
+- [~] T104 [US5] **부분 재작업 대상** — `src/pages/observability/ResourceExplorerPage.tsx`의 `vmCategory` 분기가 `['monitoring']` 고정. **해소(2026-09-16)**: T214~T215에서 CPU만 `['overview','monitoring']`로 확장 완료
+- [x] T120 완료 유지 — 문서 기재 오류(vm GPU 6→8종, DIFF-037·038 정정)는 2026-09-16 갱신에 반영 완료
+
+### 게이트 작업
+
+- [X] T130 G1 실측 **완료(2026-09-16 로그인 세션, GET만)** — 6종 전부 200, 응답 필드가 §8-1과 일치. 기록: api-contract §10 — 로그인 세션에서 **GET만** 호출해 `root/node-status`·`root/vm-status`·`role/{roleName}/node-status`·`role/{roleName}/vm-status`·`vm/cpu/summary`·`vm/cpu/devices` 6종의 상태코드·응답 필드가 `specs/008-resource-explorer/contracts/api-contract.md` §8-1과 일치하는지 확인하고 결과를 같은 파일 §5 실측 표에 추가
+- [X] T131 [P] G1 실측 **완료** — vm/gpu 8 operation **전부 403(빈 본문)**, 문서의 501 표기와 불일치. 화면 문구 정정(T230). 기록: api-contract §10 — 같은 세션에서 `vm/gpu/summary`·`vm/gpu/metrics/trend`·`vm/gpu/instances`·`instances/{id}/summary`·`/allocation`·`/info`·`/metrics/trend` 8 operation의 **실제 상태코드(501 vs 403)** 를 확인하고 `specs/008-resource-explorer/contracts/api-contract.md` §8-4 A-9에 기록
+- [ ] T132 [P] G2 확인(A-10) — 알람 `resourceType=gpu`의 `resourceId` 값 규칙을 백엔드에 질의. **추정 호출로 대체 금지**. 답변을 `specs/008-resource-explorer/contracts/api-contract.md` §8-4에 기록
+- [ ] T133 [P] G3 확인(B-4) — 트리 `HW_*`(HARDWARE·HW_TEMPERATURE·HW_FAN·HW_POWER·HW_VOLTAGE·HW_HEALTH·HW_EVENTS) ↔ 020 물리 자산 `serverId`(`/api/v1/monitoring/physical/{serverId}`) 대응 규칙 유무를 백엔드에 질의하고 `specs/008-resource-explorer/contracts/api-contract.md` §8-4에 기록
+- [ ] T134 G4 확인(Q-7) — 로그/트레이스 서브탭·상세(API 12종·Figma 10:47347)의 008 편입 여부를 사용자에게 확인하고 `specs/008-resource-explorer/api-ui-differences.md` §J에 결정 기록. **결정 전 착수 금지**, 편입 시 DESIGN-019~ 설계 후 별도 태스크 생성
+
+**Checkpoint**: T130 통과분만 Phase 28~30 착수. 미통과 endpoint는 현행 미지원 안내를 그대로 유지한다.
+
+---
+
+## Phase 28: 노드/가상머신 상태 도넛 분리 (US8, Priority: P3)
+
+**Goal**: 전체 자원·역할 화면의 합산 도넛 1장을 Figma 원안대로 "노드 상태"·"가상머신 상태" 2도넛으로 복원한다(DESIGN-016·DIFF-040).
+
+**Independent Test**: 루트·역할 선택 시 status 요청이 각각 2건 나가고, 각 도넛의 범례 카운트 합이 중앙 총계와 일치하며, 캡션에 집계 대상(하이퍼바이저 수 / 물리 호스트 수 / 1세부 가상자원+Tumblebug VM)이 표기된다.
+
+**선행**: T130
+
+- [X] T200 [P] [US8] `src/features/resource-explorer/types/explorer.ts`에 `ResourceStatusDistribution` DTO·ViewModel 타입 추가(`resourceKind`·`totalCount`·`statusCounts[{status,count}]`, `status`는 `RUNNING|ERROR|PENDING|STOP` 유니언) — data-model.md 2026-09-16 절 기준
+- [X] T201 [US8] `src/features/resource-explorer/api/resourceExplorerApi.ts`에 `fetchRootNodeStatus`·`fetchRootVmStatus`·`fetchRoleNodeStatus(roleName)`·`fetchRoleVmStatus(roleName)` 추가 + `src/features/resource-explorer/api/resourceExplorerMapper.ts`에 분포 매퍼 추가(서버 버킷 그대로, 응답에 없는 상태를 0으로 만들지 않음)
+- [X] T202 [US8] `src/features/resource-explorer/api/resourceExplorerQueries.ts`에 query key 추가 + `src/features/resource-explorer/hooks/useResourceExplorerQueries.ts`에 `useRootStatusQuery`·`useRoleStatusQuery`(kind: node|vm) 추가 — 기존 `useWidgetQuery`·`widgetStatus` 패턴 준수
+- [X] T203 [US8] `src/features/resource-explorer/components/StatusDonutCard.tsx` 일반화 — props를 `{title, caption, totalCount, statusCounts, status}`로 교체하고 내부 합산 재계산과 "자원 상태 (노드 + 가상머신 합산)" 하드코딩 제목 제거. 색 매핑(Running 초록·Pending 보라·Stop 회색·Error 빨강)은 유지
+- [X] T204 [US8] `src/features/resource-explorer/components/RoleOverview.tsx` — 도넛 1장을 2장으로 교체(root variant는 `root/*-status`, role variant는 `role/{roleName}/*-status`). 총계 캡션은 서버 설명 그대로, `role/summary` 합산 4상태 카드는 그대로 둔다
+- [X] T205 [US8] **placeholder·주석 정리** — `src/features/resource-explorer/components/StatusDonutCard.tsx`·`RoleOverview.tsx`의 `RESOURCE-EXPLORER-API-UI-DIFF-009·038`("합산만 제공 → 도넛 1장") 주석을 `DESIGN-016·DIFF-040`으로 교체하고 "분리 API 제공 시 2장으로 복원" 문구 삭제
+- [X] T206 [US8] 브라우저 검증(quickstart §D D2) — 루트·역할 각각 status 요청 2건, 범례 합 = 중앙 총계, `totalCount=0` → 빈 도넛 + "집계된 자원이 없습니다", 카드별 독립 오류·재시도 동작. 결과를 `specs/008-resource-explorer/quickstart.md` §D D2에 기록
+
+**Checkpoint**: US8 역할·전체 자원 화면이 2도넛으로 독립 동작. 다른 스토리 영향 없음.
+
+---
+
+## Phase 29: VM CPU 카테고리 개요 탭 (US4, Priority: P2)
+
+**Goal**: VM 하위 CPU 카테고리에 개요 탭(카드 4 + CPU 목록)을 추가한다(DESIGN-015·DIFF-039).
+
+**Independent Test**: 트리에서 VM > CPU 선택 시 탭이 [개요·모니터링]으로 나오고, 개요 진입 요청이 `vm/cpu/summary`·`vm/cpu/devices` 2건이며, 목록 정렬·페이지 변경이 서버 요청으로 나간다.
+
+**선행**: T130 · 트리 `nsId`·`infraId` 필드(B-1) — 미제공 시 대체 응답으로만 검증
+
+- [X] T210 [P] [US4] `src/features/resource-explorer/types/explorer.ts`에 `VmCpuItemViewModel`(`socket`·`vendor`·`model`·`coreCount`·`threadCount`·`collectStatus`) 추가 — `cpuId`·`baseClockGhz`·`lastCollectedAt`은 **응답에 없으므로 만들지 않는다**
+- [X] T211 [US4] `src/features/resource-explorer/api/resourceExplorerApi.ts`에 `fetchVmCpuSummary`·`fetchVmCpuDevices`(`roleName? nsId* infraId* nodeId*` + `page`(1-based)·`size`·`sort`) 추가 + `resourceExplorerMapper.ts` 매퍼. 정렬 필드 매핑표 `socket|vendor|model|coreCount|threadCount`를 `resourceExplorerQueries.ts`의 `SORT_FIELDS.vmCpu`에 추가
+- [X] T212 [US4] `src/features/resource-explorer/hooks/useResourceExplorerQueries.ts`에 `useVmCpuSummaryQuery`·`useVmCpuDevicesQuery` 추가 — query key에 vm 스코프(`nsId`·`infraId`·`vmId`) 포함
+- [X] T213 [US4] `src/features/resource-explorer/components/CpuOverview.tsx` 일반화 — 스코프 prop(`node` | `vm`)으로 쿼리·컬럼 세트 분기. **신규 컴포넌트 생성 금지**(constitution III). VM 컬럼은 소켓·벤더·모델·코어 수·스레드 수·수집 상태 6종, 카드 4종은 기존 `card-cpu-used/io-wait/system/steal.svg` 재사용
+- [X] T214 [US4] `src/features/resource-explorer/model/explorerSelection.ts`의 `tabsFor` — `vmCategory` 중 `category === 'cpu'`만 `['overview','monitoring']`, memory·network는 `['monitoring']` 유지
+- [X] T215 [US4] `src/pages/observability/ResourceExplorerPage.tsx`의 `vmCategory` 분기 — CPU는 `CpuOverview`(vm 스코프)로 렌더, 그 외는 현행 `MonitoringTab` 유지
+- [X] T216 [US4] **placeholder·주석 정리** — `src/features/resource-explorer/api/resourceExplorerApi.ts`의 "RESOURCE-EXPLORER-API-UI-DIFF-037: vm/cpu/summary·devices 빈 스키마 → 미사용"(G 섹션 주석)을 `DIFF-039·DESIGN-015`로 교체하고, 같은 파일 헤더의 범위 주석도 갱신
+- [X] T217 [US4] 브라우저 검증(quickstart §D D1) — 개요 진입 2건, 정렬·페이지 서버 요청, `vendor`/`model` null → "-", 0건 빈 문구, 모니터링 탭 회귀 없음. 식별자 필드 미제공 서버에서는 요청 0건 + "식별자 미제공" 유지(DESIGN-001). 결과를 `quickstart.md` §D D1에 기록
+
+**Checkpoint**: US4 VM CPU 개요가 노드 CPU 개요와 동일 골격으로 동작.
+
+---
+
+## Phase 30: 개별 가상머신 알람 탭 (US6, Priority: P2)
+
+**Goal**: VM 선택 화면에 알람 탭을 추가한다(DESIGN-017·DIFF-041). 008은 알람 API를 직접 호출하지 않고 010 패널을 재사용한다(DIFF-017 유지).
+
+**Independent Test**: VM 선택 후 알람 탭에서 010 패널 요청이 `resourceType=vm&resourceId={트리 resourceId}`로 나가고 200이며, URL `tab=alarm`이 복원된다.
+
+**선행**: T130 + T220(실값 검증). 미확인 상태로 탭을 노출하지 않는다.
+
+- [X] T220 [US6] VM `resourceId` 실값 검증 **완료** — 실알람 1건 조회, 존재하지 않는 id는 0건 → 필터 동작 확인 — 로그인 세션에서 `GET /api/v1/monitoring/alarms/histories?roleName=…&resourceType=vm&resourceId={트리 VIRTUAL_MACHINE resourceId}` 200 및 필터 동작 확인 후 `specs/008-resource-explorer/contracts/api-contract.md` §5에 기록. **실패 시 T221~T223 착수 금지**
+- [X] T221 [US6] `src/features/resource-explorer/model/explorerSelection.ts`의 `tabsFor` — `vm` kind를 `['overview','monitoring','alarm']`으로 확장
+- [X] T222 [US6] `src/pages/observability/ResourceExplorerPage.tsx`의 `vm` 분기 — `AlarmHistoryPanel` scope `{roleName, resourceType:'vm', resourceId: selection.vmId}` 연결, 노드 알람 탭과 동일 배치. 주석 `RESOURCE-EXPLORER-UI-DESIGN-017 · RESOURCE-EXPLORER-API-UI-DIFF-041`
+- [X] T223 [US6] 브라우저 검증(quickstart §D D3) — 탭 진입 시 010 패널 요청 파라미터 확인, 0건 시 010 기본 빈 문구, URL `tab=alarm` 복원, 개요·모니터링 탭 회귀 없음. 결과를 `quickstart.md` §D D3에 기록
+
+**Checkpoint**: US6 알람 스코프가 노드·MDC·Namespace·VM 4종으로 확장.
+
+---
+
+## Phase 31: 미지원 안내 정정 · 문서 · 품질 게이트
+
+**Purpose**: 게이트 결과를 화면 문구와 문서에 반영하고 회귀를 확인한다.
+
+- [X] T230 [US4]  `src/features/resource-explorer/components/UnsupportedNotice.tsx`·`src/pages/observability/ResourceExplorerPage.tsx` — T131 결과 반영. `vm/gpu/*`가 **403이면** "구현 전 API입니다" 대신 권한 문구로 교체(원인 오표기 금지), **501이면** 현행 유지. `detail` 문자열의 endpoint 목록을 6종 → 8종으로 정정
+- [ ] T231 [P] [US1] T133(B-4) 결과 반영 — 대응 규칙이 없으면 `src/features/resource-explorer/model/explorerSelection.ts`의 `HW_*` → `unsupported('no-api')` 판정에 "물리 자산 식별자 대응 미정의(B-4 확정)" 주석을 남기고 현행 안내 유지. 규칙이 있으면 별도 설계 태스크를 생성한다
+- [ ] T232 [P] T132(A-10) 결과 반영 — `resourceId` 규칙이 확정되면 `specs/008-resource-explorer/ui-design-decisions.md` DESIGN-018 보류를 해제하고 GPU 장치 알람 탭 태스크를 추가 생성. 미확정이면 보류 근거를 갱신
+- [X] T233 주석 전수 확인 — `grep -rn "DIFF-037\|DIFF-038" src` 0건, `grep -rn "RESOURCE-EXPLORER-UI-DESIGN-01[5-8]" src`로 신규 주석 존재 확인, 코드 내 "빈 스키마"·"분리 API 없음"·"합산만" 잔존 문구 0건
+- [X] T234 품질 게이트 — `npx tsc -b`·`npm run lint`·`npm run build` 0 오류(package.json에 실제 존재하는 스크립트만 실행). 자동화 테스트는 이 feature에 미요청 — 검증은 quickstart 수동 절차로 대체한다
+- [X] T235 문서 갱신  — `quickstart.md` §D에 D1~D4 실행 결과, `contracts/api-contract.md` §5·§8에 실측, `api-ui-differences.md` §J 판정을 "확정"으로, `ui-design-decisions.md` "구현 상태" 표를 갱신하고 Phase 27의 재작업 표시(T108·T101·T104)를 해소 처리
+- [ ] T237 [P] 단위 테스트(T047 승인 시) `src/features/resource-explorer/model/__tests__/explorerSelection.test.ts`·`api/__tests__/resourceExplorerMapper.test.ts` 확장 — `tabsFor`가 vmCategory(cpu)=[overview,monitoring]·(memory|network)=[monitoring]·vm=[overview,monitoring,alarm]를 반환, 상태 분포 매퍼가 응답에 없는 상태 버킷을 생성하지 않음, VM CPU 목록 매퍼가 null vendor/model을 보존. **T047 미승인 시 [ ] 유지**
+- [X] T236 완료 보고 — 연동한 endpoint, 정정한 판정(DIFF-039·040·041), 실제 미지원으로 확정된 항목, 미해소로 남은 확인 항목(A-9/A-10/B-4/Q-7 중 잔여)을 구분해 보고
+
+---
+
+## Phase 27~31 Dependencies
+
+- **T130(G1)** → Phase 28·29 전체 / **T130 + T220** → Phase 30 / **T131** → T230 / **T133** → T231 / **T132** → T232 / **T134** → 로그/트레이스 작업 전체(현재 미생성)
+- Phase 28 내부: T200 → T201 → T202 → T203 → T204 → T205 → T206
+- Phase 29 내부: T210 → T211 → T212 → T213 → T214 → T215 → T216 → T217
+- Phase 30 내부: T220 → T221 → T222 → T223
+- Phase 31은 Phase 28~30 완료 후(T233·T234는 마지막)
+
+### Parallel Opportunities (Phase 27~31)
+
+- Phase 27: T131 ∥ T132 ∥ T133 (T130 이후, 서로 다른 확인 경로)
+- Phase 28 ∥ Phase 29 (다른 파일·다른 스토리). Phase 30은 `explorerSelection.ts`·`ResourceExplorerPage.tsx`를 Phase 29와 공유하므로 **순차**
+- T200 ∥ T210 은 같은 파일(`types/explorer.ts`)이라 편집 충돌 주의 — 한쪽 완료 후 진행 권장
+- Phase 31: T231 ∥ T232
+
+### Implementation Strategy (Phase 27~31)
+
+MVP = **Phase 27(게이트) + Phase 28**(도넛 2장). Phase 28은 트리 식별자 필드(B-1)에 종속되지 않는 유일한 항목이라 실서버에서 즉시 검증할 수 있다. 이후 Phase 29 → 30 순으로 진행하되, 트리 `nsId`·`infraId` 미제공 상태에서는 대체 응답 검증까지만 하고 "필드 제공 대기"로 표기한다. Phase 31은 게이트 결과가 모두 확정된 뒤 한 번에 처리한다.
+
+---
+
+## Phase 32: Foundational — 트리 `id` 파싱 모듈 (블로킹)
+
+**Purpose**: 가상머신 계열 화면 전체의 차단 사유(조회 식별자 미제공)를 푸는 공통 기반. **이 페이즈가 끝나기 전에는 Phase 33을 시작하지 않는다.**
+
+**근거**: plan.md "Phase 5" · research.md D-57~D-59 · ui-design-decisions.md DESIGN-019 · contracts/api-contract.md §12 · data-model.md "Phase 5"
+
+**검증 제약**: 실측은 **GET만**. 서버 데이터를 생성·수정·삭제하지 않는다.
+
+- [X] T300 **C-2 실측(차단 선행)** — 로그인 세션에서 파싱 값 `nodeGroupId=openstack-nodegroup-01` 로 `GET /api/v1/monitoring/resource-explorer/node-group/summary`·`/top`·`/vms` 호출해 200 확인. `resourceId` 쪽 형태인 `@openstack-nodegroup-01` 도 함께 호출해 어느 쪽을 수용하는지 비교하고, 결과를 `specs/008-resource-explorer/contracts/api-contract.md` §12 "미확인" 표에 기록. **두 형태 모두 실패하면 T303의 NodeGroup 분기를 보류하고 사용자에게 보고**
+- [X] T301 `src/features/resource-explorer/model/explorerIdentity.ts` 신규 — `parseTreeId(id): VmTreeIdentity | null`. 접두사(`role`·`vmroot`·`ns`·`infra`·`ng`·`tbvm`·`cat`)와 **세그먼트 수를 함께 검증**하고, 불일치·빈 세그먼트는 `null`. 카테고리는 알려진 트리 `type` enum 접미사만 떼어 부모 id 복원. 파일 상단에 DESIGN-019·api-contract §12 주석과 "계약 외 서버 내부 표현 — 이 파일 밖에서 `id.split(':')` 금지" 명시
+- [X] T302 [P] `src/features/resource-explorer/types/explorer.ts` — `VmTreeIdentity`·`IdentitySource`(`'field' | 'parsed'`) 타입 추가 (data-model.md "Phase 5" 기준)
+- [X] T303 `src/features/resource-explorer/model/explorerSelection.ts` — 가상머신 계열 식별자 해석을 **필드 우선·파싱 대체**로 교체(`nsNode.nsId ?? parseTreeId(nsNode.id)?.nsId ?? 미지원`). `namespace`·`infra`·`nodeGroup`·`vm`·`vmCategory` variant에 `identitySource` 추가. **물리 노드 계열 분기는 수정하지 않는다**(C-3). 주석 DESIGN-019·D-58
+- [X] T304 `src/features/resource-explorer/components/UnsupportedNotice.tsx` — `missing-identifier` 문구에 "트리 `id` 형식이 예상과 달라 식별자를 얻지 못했다"는 경우를 반영(파싱까지 실패한 상태임을 구분). 주석 DESIGN-019
+- [~] T305 [P] 단위 테스트 — **T047에서 테스트 러너 미도입 확정** → 파일 미작성. 대신 dev 서버에서 `explorerIdentity` 모듈을 직접 import해 13케이스 검증(quickstart §E E7). 원안: 단위 테스트(T047 승인 시) `src/features/resource-explorer/model/__tests__/explorerIdentity.test.ts` — ① 정상 6종(`role`·`vmroot`·`ns`·`infra`·`ng`·`tbvm`) ② 세그먼트 수 부족/초과 → `null` ③ 빈 세그먼트(`ns:ADMIN:`) → `null` ④ 값에 `:` 포함 시 **틀린 값 대신 `null`** ⑤ 카테고리 중첩(`cat:tbvm:…:CPU`) 부모 복원 ⑥ 알 수 없는 접두사 → `null`. **T047 미승인 시 `[ ]` 유지**
+
+**Checkpoint**: 파싱 모듈이 안전 실패까지 포함해 동작. 화면 변화는 아직 없을 수 있음(실서버 트리 형식에 따라 Phase 33에서 드러남).
+
+---
+
+## Phase 33: 가상머신 계열 화면 개통 (US1 · US2 · US4 · US6)
+
+**Goal**: Phase 3~4에서 구현했으나 "식별자 미제공"으로 대기 중이던 6화면이 실서버 데이터를 실제로 렌더한다.
+
+**Independent Test**: 트리에서 Namespace → Infra → NodeGroup → VM → CPU 순으로 내려가며 각 화면이 계약대로 요청을 보내고 데이터를 표시한다. 종전 "식별자 미제공" 안내가 사라진다.
+
+**선행**: Phase 32 전체 (T300 포함)
+
+- [X] T306 [US1] 트리 선택 문맥 검증 — `src/pages/observability/ResourceExplorerPage.tsx` 경로로 Namespace·Infra·NodeGroup·VM·VM 카테고리를 차례로 선택해 `identitySource='parsed'`로 해석되는지, 헤더 경로·URL(`?node&tab`) 복원이 종전과 같은지 확인(quickstart §E E1~E5 공통 전제)
+- [X] T307 [P] [US2] Namespace·Infra 개요 개통 확인 — `namespace/summary`·`namespace/infras`(`nsId`), `infra/summary`·`infra/node-groups`(`nsId`·`infraId`) 요청 발신·카드·목록 렌더. 링크 이동(Infra → NodeGroup) 동작. quickstart §E E1·E2 기록. 주석 대상 `NamespaceOverview.tsx`·`InfraOverview.tsx`
+- [X] T308 [US2] NodeGroup 개요 개통 확인 — `node-group/summary`·`top`·`vms` 3건(T300에서 확정한 `nodeGroupId` 형태 사용), 지표 탭 전환 재요청, 상태 필터·검색·정렬·페이지 서버 요청. 미분류(`UNCLASSIFIED`) 항목이 실서버에 나타나면 `id` 형태를 §12 C-1에 기록. quickstart §E E3. 대상 `NodeGroupVmOverview.tsx`
+- [X] T309 [P] [US3] VM 개요·모니터링 개통 확인 — `vm/summary`·`vm/info`·`vm/metrics/trend` 3건, interval 변경 시 trend 재요청 1건, 정보 표 11항목. quickstart §E E4. 대상 `VmOverview.tsx`
+- [X] T310 [P] [US4] VM CPU 개요 개통 확인 — `vm/cpu/summary`·`vm/cpu/devices` 2건, 카드 4·목록 6컬럼, 정렬(`sort=coreCount,asc`)·페이지 서버 요청, `vendor`/`model` null → "-". Memory·Network는 모니터링 탭만 유지(회귀). quickstart §E E5. 대상 `CpuOverview.tsx`
+- [X] T311 [P] [US6] VM 알람 탭 개통 확인 — 010 `AlarmHistoryPanel` 요청이 `resourceType=vm&resourceId={트리 resourceId}` 로 나가고 **실알람이 표시**되는지(§10 실측에서 1건 존재 확인). quickstart §E E6. 대상 `ResourceExplorerPage.tsx` vm 분기
+
+**Checkpoint**: 가상머신 계열 6화면이 실데이터로 동작. 물리 노드 계열·전체 자원·역할 화면은 무변화.
+
+---
+
+## Phase 34: 안전성·회귀·문서
+
+**Purpose**: 파싱이 실패할 때 잘못된 값으로 요청하지 않는지 확인하고, 계약 외 의존 사실을 문서에 남긴다.
+
+- [X] T312 [US1] **안전 실패 검증** — `window.fetch` 대체 응답으로 형식이 어긋난 트리(`ns:ADMIN` 처럼 세그먼트 부족, 값에 `:` 포함, 알 수 없는 접두사)를 주입해 **요청 0건 + "식별자 미제공"** 유지 확인. 부분 파싱 값으로 요청이 나가지 않는지 네트워크 탭으로 확인. quickstart §E E7
+- [X] T313 [P] 회귀 검증 — 전체 자원·역할(상태 도넛 2장)·물리 노드 계열 화면의 요청 수·표시 불변, `HW_*`·VM Disk 등 "조회 API 없음" 안내 유지, vm GPU "구현 전 API" 안내 유지. quickstart §E E8
+- [X] T314 [P] 파싱 격리 확인 — `grep -rn "split(':')" src/features/resource-explorer src/pages/observability` 결과가 `model/explorerIdentity.ts` 1건인지 확인. 다른 파일에 있으면 모듈로 이동
+- [X] T315 품질 게이트 — `npx tsc -b`·`npm run lint`·`npm run build` 0 오류(package.json에 실제 존재하는 스크립트만 실행)
+- [X] T316 문서 갱신 — `quickstart.md` §E에 E0~E8 실행 결과 기록, `contracts/api-contract.md` §12의 C-1·C-2를 실측 결과로 확정, `ui-design-decisions.md` DESIGN-019 "구현 상태" 갱신, **B-1 백엔드 요청은 철회하지 않고 "필드 제공 시 파싱 제거" 주석과 함께 유지**
+- [X] T317 완료 보고 — 개통된 화면, 파싱으로 얻은 식별자와 서버 필드로 얻은 식별자 구분(`identitySource`), 남은 미확인(C-1·C-3), B-1 유지 사유
+
+---
+
+## Phase 32~34 Dependencies
+
+- **T300(C-2 실측)** → T303의 NodeGroup 분기 → T308. T300 실패 시 NodeGroup만 보류하고 나머지 진행
+- T301 → T303 → Phase 33 전체 / T302는 T301·T303과 병렬 가능(다른 파일이나 `types/explorer.ts` 편집 충돌 주의)
+- T304는 T303 이후(파싱 실패 경로가 생긴 뒤)
+- Phase 33 완료 → Phase 34. T315·T316·T317은 마지막
+
+### Parallel Opportunities (Phase 32~34)
+
+- Phase 32: T302 ∥ T305 (T301 이후)
+- Phase 33: T307 ∥ T309 ∥ T310 ∥ T311 (서로 다른 화면·파일). T306은 공통 전제라 먼저, T308은 T300 결과에 종속
+- Phase 34: T313 ∥ T314
+
+### Implementation Strategy (Phase 32~34)
+
+**MVP = Phase 32 + T307(Namespace·Infra)**. 파싱 모듈이 동작하는지 가장 얕은 계층(`ns:` 3세그먼트, `infra:` 4세그먼트)에서 먼저 확인한 뒤 깊은 계층으로 내려간다. T300 결과에 따라 NodeGroup(T308)만 분리 보류할 수 있으며, 그 경우에도 VM·VM CPU·VM 알람(T309~T311)은 `tbvm:` 파싱만으로 진행 가능하다.
+
+**중단 조건**: 실서버 트리 `id`가 §12 표와 다른 형태로 오면 파싱을 강행하지 말고 T316에 기록한 뒤 사용자에게 보고한다 — 틀린 식별자로 만든 화면은 "데이터 없음"과 구분되지 않는다.

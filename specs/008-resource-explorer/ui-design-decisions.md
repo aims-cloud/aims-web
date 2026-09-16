@@ -31,7 +31,7 @@
 
 ## 결정 목록
 
-### RESOURCE-EXPLORER-UI-DESIGN-001 — 식별자 미제공 시 안내(가상머신 계열 공통 전제)
+### RESOURCE-EXPLORER-UI-DESIGN-001 — 식별자 미제공 시 안내(가상머신 계열 공통 전제) — **2026-09-16 DESIGN-019로 개정(파싱 대체 경로 추가)**
 
 - **사용자 흐름**: 트리에서 NAMESPACE·INFRA·NODE_GROUP·UNCLASSIFIED·VIRTUAL_MACHINE(및 하위 카테고리) 선택.
 - **근거 API**: C4~C10·G 8종 — 필수 파라미터 `nsId`·`infraId`·`nodeGroupId`·`nodeId(VM id)`. 트리 응답 `ResourceTreeNodeResponse`에는 해당 필드가 **없음**(Swagger 확인, `resourceId`·`name`만 제공). 사용자 결정(2026-09-15): **필드 제공 전제** — `name`·`resourceId` 파싱 금지 유지.
@@ -69,7 +69,7 @@
 ### RESOURCE-EXPLORER-UI-DESIGN-005 — 가상머신(VM) 개요·카테고리 화면 API 연동 (009 Figma 정의 화면)
 
 - **흐름**: NodeGroup > **VM** 선택. 탭 = [개요 · 모니터링]. VM 하위 CPU·Memory·Network 카테고리 = [모니터링]. Disk·Disk I/O·Process·Process status·Swap·System·GPU(VM) = API 없음/501 → 빈 상태·미지원 안내 유지.
-- **API**: G `vm/summary`(카드 5 + 최근 업데이트), `vm/info`(19필드), `vm/metrics/trend?metric&interval`(6종, NETWORK 2시리즈), `vm/cpu/metrics/trend`(9종 %), `vm/memory/metrics/trend`(9종 GB·%), `vm/network/metrics/trend`(8종 원시 단위). `vm/cpu/summary`·`vm/cpu/devices`는 스키마가 비어 있어(`VmCpuSummaryResponse {}`) 사용하지 않는다(DIFF-037).
+- **API**: G `vm/summary`(카드 5 + 최근 업데이트), `vm/info`(19필드), `vm/metrics/trend?metric&interval`(6종, NETWORK 2시리즈), `vm/cpu/metrics/trend`(9종 %), `vm/memory/metrics/trend`(9종 GB·%), `vm/network/metrics/trend`(8종 원시 단위). ~~`vm/cpu/summary`·`vm/cpu/devices`는 스키마가 비어 있어 사용하지 않는다(DIFF-037)~~ → **2026-09-16 정정**: 두 endpoint는 실제 스키마를 가지며 CPU 카테고리 개요 탭으로 연동한다(DIFF-039·DESIGN-015).
 - **참고**: Figma 10:46612(009) 우선, 구현은 `NodeOverview`·`MonitoringTab` 재사용. `FixtureSeriesChart` 삭제 → `SeriesChart`.
 - **구성**: 개요 = 주요 지표 카드 5(CPU·Memory·File system·Network 수신/송신·GPU(VRAM Free/Total)) + 모니터링 요약(interval Select, 6차트) + 가상머신 정보 표 — **업무 요약 11항목**: 이름·Namespace·Infra·NodeGroup·상태(Tumblebug 원문)·프로바이더/Connection·Region/Zone·IP·사양(`specName`, vCPU·메모리 GiB·루트 디스크 GB/타입 병기)·OS·생성 시각. `cspResourceId`는 정보 표 하단 1행(복사용). 모니터링 탭 = interval 프리셋만(직접 지정 없음 — VM은 `interval` 계약, DIFF-014 준용) + metric 카드(CPU 9·Memory 9·Network 8, VM 루트 모니터링은 6종).
 - **상태**: 카드 null → "-"·미수집 / 빈 시리즈 → "표시할 데이터가 없습니다" / 정보 조회 실패 → 표 영역 오류 + 재시도.
@@ -111,7 +111,7 @@
 - **상태**: 시리즈 다수(GPU별) → 범례 표시, 시리즈 0 → 빈 문구.
 - **수락**: 각 화면 진입 6건, 마운트/장치 화면은 path·param에 트리 `resourceId` 사용.
 
-### RESOURCE-EXPLORER-UI-DESIGN-010 — 전체 자원·역할 화면 상태 분포 카드
+### RESOURCE-EXPLORER-UI-DESIGN-010 — 전체 자원·역할 화면 상태 분포 카드 — **2026-09-16 DESIGN-016으로 개정(분리 API 존재 확인)**
 
 - **흐름**: 루트 "전체 자원"·역할 선택 화면의 "노드 상태"·"가상머신 상태" 빈 카드(Figma 10:44313 빈 도넛 자리).
 - **API**: `root/summary`·`role/{roleName}/summary`는 상태 카운트가 **노드+가상머신 합산 4종**만 제공(노드/VM 분리 없음). `role/{roleName}/areas` 행에는 `nodeStatus`·`vmStatus`가 있으나 페이지 단위라 합산 계산 금지(DIFF-009).
@@ -149,5 +149,88 @@
 
 - **VM GPU 6종(501)**: 009 화면(VmGpuGroupOverview·VmGpuInstanceDetail·GPU 사이드패널)은 골격 유지, 데이터 영역은 "구현 전 API입니다"(재시도 없음) — fixture 표시 금지(DIFF-030 개정).
 - **VM 하위 Disk·Disk I/O·Process·Process status·Swap·System·HW_***: API 없음 → 헤더 + "지원하는 조회 API가 없습니다"(기존 빈 상태 문구 유지, FR-029 개정).
-- **로그/트레이스 서브탭·로그 상세 페이지·트레이스 상세 패널(Figma 정의, API 11종)**: Clarify 2026-09-15 Q-6 **사용자 결정(B)** 유지 — 별도 feature. 이번 결정(Figma 미정의 조건 폐기)의 대상이 아니다. 로그/트레이스 탭은 수집 서비스 섹션만 렌더하고 서브탭 영역은 렌더하지 않는다.
+- **로그/트레이스 서브탭·로그 상세 페이지·트레이스 상세 패널(Figma 정의, API 12종 — 2026-09-16 재확인)**: Clarify 2026-09-15 Q-6 **사용자 결정(B)** 유지 — 별도 feature. 이번 결정(Figma 미정의 조건 폐기)의 대상이 아니다. 로그/트레이스 탭은 수집 서비스 섹션만 렌더하고 서브탭 영역은 렌더하지 않는다.
 - **수락**: 위 화면 선택 시 요청 0건(501 화면은 요청 후 501 표시), 가짜 데이터 없음.
+
+---
+
+## 2026-09-16 재검증 후속 설계 (DESIGN-015~018)
+
+**배경**: "API 없음"으로 처리했던 항목을 Swagger 전수 재대조한 결과 3건이 오판정이었다(DIFF-039·040·041). 해당 화면을 기존 자원 탐색기 골격·innogrid 컴포넌트 재사용으로 설계한다. Figma 정의가 없는 부분은 동일 계층 화면(노드 CPU 개요·역할 화면·노드 알람 탭)을 그대로 따른다 — 새 시각 언어를 만들지 않는다.
+
+### RESOURCE-EXPLORER-UI-DESIGN-015 — VM CPU 카테고리 "개요" 탭 (DIFF-039)
+
+- **흐름**: 역할 > 가상머신 > Namespace > Infra > NodeGroup > **VM > CPU** 선택. 탭 = [개요 · 모니터링] (현재 [모니터링]만).
+- **근거 API**: `GET /vm/cpu/summary?roleName?&nsId*&infraId*&nodeId*` → `CpuSummaryResponse{usedPercent, ioWaitPercent, systemPercent, stealPercent}` · `GET /vm/cpu/devices`(+`page`(1-based)·`size`·`sort`) → `PageResponse<VmCpuListItemResponse{socket, vendor, model, coreCount, threadCount, collectStatus}>`. 정렬 필드 `socket|vendor|model|coreCount|threadCount`.
+- **참고 화면**: 노드 CPU 개요(`CpuOverview`, Figma 10:44963) — 카드 4 + CPU 목록. 응답 형태가 동일하므로 **같은 컴포넌트를 스코프 prop으로 일반화**한다(새 컴포넌트 생성 금지).
+- **구성**: 카드 4(CPU Used · CPU I/O Wait · CPU System · CPU Steal, 단위 %, 기존 `card-cpu-*.svg` 재사용) + "CPU 목록" SectionCard(컬럼 소켓·벤더·모델·코어 수·스레드 수·수집 상태, 서버 정렬·페이지). 노드 CPU 목록과 달리 `baseClockGhz`·`lastCollectedAt`이 응답에 없으므로 **해당 컬럼을 만들지 않는다**.
+- **상태**: null 지표 → "-"(미수집) / `vendor`·`model` null → "-"(서버 설명: `node_cpu_info` 미수집 시 논리 CPU 수만으로 1행) / 0건 → 빈 문구 / 실패 → 위젯 오류 + 다시 시도.
+- **전제**: 트리 `nsId`·`infraId` 필드 제공(DESIGN-001). 미제공 시 종전대로 "식별자 미제공" 안내 — 이 설계로 바뀌지 않는다.
+- **수락**: 개요 진입 요청 2건, 정렬·페이지 변경마다 `devices` 1건, 모니터링 탭 회귀 없음.
+
+### RESOURCE-EXPLORER-UI-DESIGN-016 — 노드/가상머신 상태 도넛 분리 (DESIGN-010 개정, DIFF-040)
+
+- **흐름**: 루트 "전체 자원" · 역할 화면.
+- **근거 API**: `GET /root/node-status`·`/root/vm-status`(파라미터 없음) · `GET /role/{roleName}/node-status`·`/vm-status` → `ResourceStatusDistributionResponse{resourceKind, totalCount, statusCounts[{status, count}]}`.
+- **개정 내용**: DESIGN-010의 "합산 도넛 1장"은 분리 API 부재를 전제로 한 임시안이었다 → **Figma 원안대로 "노드 상태"·"가상머신 상태" 2도넛으로 복원**한다. `StatusDonutCard`를 `{title, totalCount, statusCounts}` 입력으로 일반화해 2회 사용.
+- **구성**: 카드 2장(각 중앙 총계 + 범례 Running/Pending/Stop/Error 카운트). 색은 기존 `NodeStatusBadge` 상태 토큰 유지. 총계 캡션은 서버 설명을 그대로 표기 — 루트 노드 도넛 "하이퍼바이저 수", 역할 노드 도넛 "물리 호스트 수", 역할 VM 도넛 "1세부 가상자원 + Tumblebug VM". **합산 규칙을 프론트가 다시 계산하지 않는다.**
+- **상태**: `totalCount=0` → 빈 도넛 + "집계된 자원이 없습니다" / 카드별 독립 오류·재시도(요약 카드 쿼리와 분리) / `statusCounts`에 없는 상태는 0으로 표시하지 않고 **범례에서 생략**(서버가 내려준 버킷만).
+- **주의**: `role/{roleName}/summary`의 4 상태 카드(합산)는 그대로 둔다 — 도넛과 값이 달라 보일 수 있으므로 도넛 캡션에 집계 대상을 명시해 구분한다.
+- **수락**: 각 화면 진입 시 status 요청 2건 추가(총 요청 수 변화 기록), 범례 카운트 합 = 중앙 총계.
+
+### RESOURCE-EXPLORER-UI-DESIGN-017 — 개별 가상머신 "알람" 탭 (DIFF-041)
+
+- **흐름**: NodeGroup > **VM** 선택. 탭 = [개요 · 모니터링 · **알람**].
+- **근거 API**: 010 `GET /monitoring/alarms/histories`·`/policies` 의 `resourceType=vm` + `resourceId`. 계약 설명 "resourceId — 자원 탐색기 알람 탭에서 사용", 값 규칙은 A-1 실측(트리 `resourceId` 그대로).
+- **참고 화면**: 개별 노드 알람 탭(`AlarmHistoryPanel` scope `{roleName, resourceType:'node', resourceId}`) — **동일 패턴에 `resourceType:'vm'`만 교체**. 008은 알람 API를 직접 호출하지 않는다(DIFF-017 유지).
+- **구성**: 노드 알람 탭과 동일(발생 이력 패널). 정책 패널은 노드 탭과 동일 기준으로 노출한다.
+- **상태**: 0건 → 010 패널 기본 빈 문구 / 실패 → 010 패널 오류 UI.
+- **전제·검증**: VM `resourceId` 실값(`TB:{nsId}/{infraId}/{vmName}` 형태 관찰)이 알람 필터에 실제 매칭되는지 로그인 세션에서 200 + 필터 동작으로 확인한 뒤 탭을 노출한다. 미확인 상태로 빈 목록을 "알람 없음"으로 보이게 하지 않는다.
+- **수락**: 탭 진입 시 010 패널 요청이 `resourceType=vm&resourceId=…`로 나감, URL `tab=alarm` 복원.
+
+### RESOURCE-EXPLORER-UI-DESIGN-018 — GPU 장치 알람 탭 (보류, DIFF-042)
+
+- `resourceType=gpu`는 계약에 존재하나 `resourceId` 값 규칙이 정의되지 않았다(A-10). **값 규칙 확인 전까지 탭을 추가하지 않는다** — 잘못된 식별자로 조회하면 "알람 0건"이 사실처럼 표시되기 때문이다.
+- 확인되면 DESIGN-017과 동일 구성으로 GPU 장치 화면에 [알람] 탭을 추가한다.
+
+## 구현 상태 (2026-09-16 추가)
+
+| ID | 상태 | 비고 |
+|---|---|---|
+| 010 | **개정 완료** | 합산 도넛 1장 → DESIGN-016 2도넛으로 교체됨(`StatusDonutCard` 일반화 재사용) |
+| 015 | **구현 · 실응답 200 확인** | DIFF-039. 화면 노출은 트리 식별자 필드(B-1) 대기 — 실서버에서는 "식별자 미제공" |
+| 016 | **구현 · 실응답 200 확인** | DIFF-040. 서버가 4 상태 버킷을 항상 내려줌 |
+| 017 | **구현 · 실응답 + 필터 동작 확인** | DIFF-041. 실알람 1건 조회·오식별자 0건으로 필터 검증(T220 해소). 화면 노출은 B-1 대기 |
+| 018 | 보류 | A-10 답변 대기 — GPU 장치 알람 탭 미구현 |
+
+### RESOURCE-EXPLORER-UI-DESIGN-019 — 트리 `id` 파싱으로 가상머신 계열 식별자 확보 (DESIGN-001 개정)
+
+- **배경**: DESIGN-001은 "`name`·`resourceId` 파싱 금지 + 필드 제공 전제"였다. 그러나 2026-09-16 실측에서
+  ① 트리 응답에 `nsId`·`infraId`·`nodeGroupId`가 여전히 없고 ② 서버는 `resourceId` 원형을 받지 않으며(404, api-contract §11)
+  ③ lazy 트리도 같은 필드만 반환한다는 것이 확인됐다. 필드 제공(B-1)을 기다리면 가상머신 계열 6화면이 무기한 대기한다.
+- **결정(사용자, 2026-09-16)**: 트리 **`id`** 를 `:`로 분절해 파싱한다. 대상은 가상머신 계열뿐이며 `resourceId`는 계속 파싱하지 않는다.
+- **구조 — 필드 우선 · 파싱 대체**: `nsNode.nsId ?? parseTreeId(nsNode.id)?.nsId ?? 미지원`.
+  서버 필드가 오면 항상 그쪽이 이기므로, B-1이 반영되는 순간 파싱 경로는 코드 변경 없이 죽는다.
+- **안전 실패**: 접두사와 세그먼트 수를 함께 검증해 어긋나면 `null` → 기존 `unsupported('missing-identifier')` 경로.
+  값에 `:`가 섞이면 세그먼트 수가 어긋나 **틀린 값을 만드는 대신 거부**된다. 부분 파싱 값으로 요청하지 않는다.
+- **격리**: 파싱은 `model/explorerIdentity.ts` 한 파일에만 둔다. 다른 곳에서 `id.split(':')` 금지.
+- **추적**: `identitySource: 'field' | 'parsed'`로 현재 경로를 구분한다(쿼리 파라미터 아님).
+- **범위 제외**: 물리 노드 계열(`MDC`·`PHYSICAL_HOST`·마운트·GPU 장치)은 표본이 없어 문법을 모르므로 파싱하지 않는다(C-3).
+- **위험 인수**: `id` 문법은 OpenAPI에 없는 서버 내부 표현이다. 변경 시 타입 검사·린트에 걸리지 않고 런타임에서만 드러난다.
+  완화는 안전 실패와 출처 추적이며, 근본 해소는 B-1뿐이므로 **백엔드 요청은 철회하지 않는다**.
+- **수락 조건**: 실서버에서 Namespace·Infra·NodeGroup·VM·VM CPU·VM 알람 6화면이 실제 데이터를 렌더한다.
+  형식이 어긋난 트리(대체 응답)에서는 요청 0건 + "식별자 미제공"이 유지된다.
+
+## 구현 상태 (2026-09-16 Phase 5)
+
+| ID | 상태 | 비고 |
+|---|---|---|
+| 001 | **개정** | 파싱 대체 경로 추가 — DESIGN-019 |
+| 019 | **구현 · 실서버 검증 완료** | Namespace·Infra·NodeGroup·VM·VM CPU·VM 알람 6화면이 실데이터로 동작. C-2 해소(파싱값이 정답), 파싱 모듈 13케이스 통과. **구현 중 발견**: VM은 `vmId`(순수 id, API용)와 `vmResourceId`(원형, 알람용) 두 값이 필요 — api-contract §13 |
+
+### DESIGN-019 보강 — VM 식별자 이원화 (2026-09-16 구현 중 확정)
+
+"필드 우선 · 파싱 대체"는 `nsId`·`infraId`·`nodeGroupId`에만 적용된다. **VM id는 예외로 파싱값이 1순위**다.
+트리 `resourceId`(`TB:ns/infra/vm`)를 `vm/*` API의 `nodeId`에 넣으면 404이고(api-contract §13),
+반대로 알람 스코프 `resourceId`에는 그 원형이라야 매칭된다. 따라서 selection이 두 값을 함께 싣는다.
+실서버에서 이 구분을 하지 않으면 VM 개요·VM CPU 전체가 404가 되고, 값을 반대로 넣으면 알람이 0건으로 보인다.

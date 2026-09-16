@@ -48,10 +48,10 @@
 | B | 전체 자원·역할 "자원 상태(노드+가상머신 합산)" 도넛 카드 | root/role summary 4상태 | DESIGN-010 |
 | B | 트리 monitoringStatus 표식 | 트리 enum 4종 | DESIGN-011 |
 | B | PHYSICAL_ROOT·VM_ROOT 선택 화면(자원 영역 목록 재표시) | role/areas | DESIGN-012 |
-| **C. API 미지원·미제공** | VM GPU 6종 화면(009 골격) | 501 구현 전 | "구현 전 API" 안내(DESIGN-014) |
+| **C. API 미지원·미제공** | VM GPU **8종** 화면(009 골격) — 2026-09-16 재확인(DIFF-044) | 501 구현 전(문서 명시) | "구현 전 API" 안내(DESIGN-014) |
 | C | VM 하위 Disk·Disk I/O·Process·Process status·Swap·System, HW_* | API 없음 | "지원하는 조회 API가 없습니다" |
 | C | 가상머신 계열 전체(식별자 필드 부재 시) | 트리 응답에 nsId/infraId/nodeGroupId 없음(B-1) | "식별자 미제공" 안내(DESIGN-001) — 필드 제공 시 자동 동작 |
-| C(범위 외) | 로그/트레이스 서브탭·로그 상세·트레이스 상세(Figma 정의, API 11종) | Clarify Q-6 사용자 결정 B | 별도 feature 유지(DESIGN-014) |
+| C(범위 외) | 로그/트레이스 서브탭·로그 상세·트레이스 상세(Figma 정의, API **12종** — 2026-09-16 재확인) | Clarify Q-6 사용자 결정 B. **"API 없음"이 아니라 범위 결정** — 재편입 여부는 Q-7 | 별도 feature 유지(DESIGN-014·DIFF-043) |
 
 ## Phase 2 조사 결과 (2026-09-15 — Figma 495:78070 Section 9 · OpenAPI `/v3/api-docs` · 공통 기반 · 010/009 재사용 확인)
 
@@ -73,7 +73,7 @@
 
 - **Phase 2 연동 완료**: 트리(전체 조회+내장 검색), 전체 자원·역할 화면, 노드 그룹(MDC) 개요, 개별 노드 개요, CPU/File system/GPU 카테고리·항목 개요 5화면, CPU 모니터링, 알람 탭(010 재사용), 수집 서비스 목록.
 - **Phase 3 연동·설계(이번 갱신)**: 위 "화면 인벤토리 — Phase 3 구분" 표의 A(009 계열·서비스 위저드)·B 전부. 종전 "화면 정의 없어 확인 필요(Q-1~5·8·9)"는 **전부 해소** — Q-1·2는 Phase 2 결정 유지, Q-3→DESIGN-010, Q-4→DESIGN-011, Q-5→DESIGN-006·007, Q-8→DESIGN-008·009, Q-9→DESIGN-002·003·004·012.
-- **API 미지원·구현 전·미제공**: vm GPU 6종(501), VM 하위 Disk 등(API 없음), 가상머신 계열 식별자 필드 부재(B-1 — 필드 제공 전제, DESIGN-001), 노드/VM 분리 상태 카운트(합산만 — DIFF-038), Infra·NodeGroup 알람 스코프(미정의 — DIFF-036).
+- **API 미지원·구현 전·미제공**(2026-09-16 재검증 반영): vm GPU 8종(501), VM 하위 Disk 등(API 없음), 가상머신 계열 식별자 필드 부재(B-1 — 필드 제공 전제, DESIGN-001), ~~노드/VM 분리 상태 카운트(합산만 — DIFF-038)~~ **정정: 분리 endpoint 존재(DIFF-040·DESIGN-016)**, Infra·NodeGroup 알람 스코프(미정의 — DIFF-036).
 - **범위 외(확대 금지)**: 로그/트레이스 서브탭·상세(Clarify Q-6 B, 별도 feature), 수집 서비스 로그/트레이스 조회 11종, GPU 사이드패널 5종 API(009 화면 골격만 유지, 501 아님이나 탐색 흐름 필수 아님 — 후속 검토).
 
 ### Mock 전용 요구사항 재검토 (실제 API 기준)
@@ -410,3 +410,21 @@
 - **페이지네이션**: 클라이언트 페이지네이션(서버 페이지네이션 제외 범위). Figma 표기(전체 326, 1/58)는 fixture 규모와 무관하게 컴포넌트 기본 동작을 따른다. **[Phase 2 개정]** 서버 `page(1부터)/size`, `totalElements` 표시(DIFF-012·023).
 - **알람 탭의 노드 그룹 외 대상**: 알람 탭은 노드 그룹(10:46097·10:46335)에만 정의되어 있다. 개별 노드의 알람 탭은 FR-024(빈 상태) 대상이다. **[Phase 2 개정]** API 스코프(`resourceType=node&resourceId`)가 있어 개별 노드 알람 탭도 010 재사용으로 활성(DIFF-017).
 - **기존 시스템 재사용**: AppLayout·MainContent·menuTree 리프(`/observability/resource-explorer`) 기존재. 공통 Header·Navigation은 수정하지 않는다.
+
+## 2026-09-16 재검증 (Swagger 전수 재대조)
+
+"API 없음/미지원"으로 처리한 항목을 OpenAPI 문서 전수(284 path)와 다시 대조했다. 결과:
+
+- **오판정 3건 → 재연동 대상**: VM CPU 카테고리 개요(DIFF-039·DESIGN-015), 노드/VM 분리 상태 도넛(DIFF-040·DESIGN-016), 개별 VM 알람 탭(DIFF-041·DESIGN-017).
+- **범위 결정(미판정 아님) 1건**: 로그/트레이스 서브탭·상세 12종 — API·Figma 모두 존재, Clarify Q-6 사용자 결정으로 제외 중(DIFF-043, 재확인 Q-7).
+- **보류 1건**: GPU 장치 알람 탭 — `resourceType=gpu`는 있으나 `resourceId` 규칙 미정(DIFF-042·DESIGN-018·A-10).
+- **기존 판단 유지(정확)**: VM Disk·Process·Swap·System·HW_*, 노드 Memory/Network 요약, 그룹 루트 전용 API, Infra·NodeGroup 알람 스코프, 수집 서비스 상세 단건(DIFF-045·046).
+- **전제 불변**: 트리 응답에 `nsId`·`infraId`·`nodeGroupId` 여전히 없음 → DESIGN-001 "식별자 미제공" 안내와 백엔드 요청 B-1 유효. DIFF-039·041은 이 필드 제공에 종속.
+- **실행 검증 미수행**: 무인증 GET은 전부 403이고 세션에 자격이 없다(A-9). 검증용 생성·수정·삭제 호출은 하지 않았다.
+
+## 2026-09-16 Phase 5 범위 (트리 `id` 파싱)
+
+가상머신 계열 화면의 차단 사유였던 "조회 식별자 미제공"을 트리 `id` 파싱으로 해제한다(사용자 결정 D-57).
+필드 우선·파싱 대체 구조라 백엔드가 식별자 필드를 제공하면 자동으로 계약 기반으로 되돌아간다.
+파싱 대상은 가상머신 계열뿐이며, 물리 노드 계열과 `resourceId`는 종전대로 파싱하지 않는다.
+설계·위험 인수는 [ui-design-decisions.md](./ui-design-decisions.md) DESIGN-019, `id` 문법은 [contracts/api-contract.md](./contracts/api-contract.md) §12 참조.

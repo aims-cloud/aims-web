@@ -192,3 +192,73 @@ npm run dev   # http://localhost:5173
 | C19 | 통과 | 정적 | `npx tsc -b`·`npm run lint`·`npm run build` 0 오류. `grep fixtures|FixtureSeriesChart|FixtureBanner` 0건, DESIGN 14종·DIFF-031~038 주석 존재. 실서버 010 알람 페이지 회귀 §B 기록 |
 
 **추가 관찰**: 실서버 `namespace/summary?nsId=openstack` 직접 호출은 응답이 오지 않고 pending 상태로 남았다(Tumblebug 조회 지연 추정). 이런 pending 요청이 브라우저의 호스트당 연결 한도를 차지해 dev 서버 모듈 로딩까지 멈추는 현상이 있었다 — 운영 화면은 트리 필드 부재로 해당 요청을 보내지 않으므로 영향 없음(api-contract §5 기록).
+
+## §D. Phase 27 검증 예정 (2026-09-16 재검증 후속 — 미수행)
+
+| ID | 대상 | 확인 항목 | 근거 |
+|---|---|---|---|
+| D1 | VM CPU 개요 탭 | 진입 요청 2건(`vm/cpu/summary`·`vm/cpu/devices`), 카드 4·목록 6컬럼, 정렬·페이지 서버 요청, vendor/model null → "-" | DESIGN-015 |
+| D2 | 상태 도넛 2장 | 전체 자원·역할 진입 시 status 요청 2건 추가, 범례 합 = 중앙 총계, 총계 캡션(하이퍼바이저/물리 호스트/1세부+Tumblebug) 표기 | DESIGN-016 |
+| D3 | VM 알람 탭 | `resourceType=vm&resourceId={트리 resourceId}` 요청, 200·필터 동작 확인 후에만 탭 노출 | DESIGN-017 |
+| D4 | 실측(A-9) | 로그인 세션 GET — `vm/gpu/*` 8종 상태코드(501 vs 403), 신규 6 endpoint 200 여부. **변경 호출 금지** | api-contract §8-4 |
+
+무인증 상태에서는 보호 API가 전부 403이므로 §D는 로그인 세션에서만 수행할 수 있다.
+
+### §D 실행 기록 (2026-09-16, 대체 응답 검증)
+
+**환경**: dev 서버 + 로그인 세션. 저장된 액세스 토큰이 만료되어 실서버 보호 API가 전부 403이었다 →
+`window.fetch` 대체 응답으로 검증(Phase 3 선례). **서버 데이터 생성·수정·삭제 없음, 실서버 GET 성공 응답도 확보하지 못함.**
+
+| ID | 결과 | 확인 내용 |
+|---|---|---|
+| D1 | **통과(대체)** | VM > CPU 선택 → 탭 [개요·모니터링], 기본 탭 `overview`(URL `tab=overview`). 진입 요청 2건 `vm/cpu/summary`·`vm/cpu/devices`, 파라미터 `roleName=ADMIN nsId=openstack infraId=openstack-infra-01 nodeId=TB:openstack/openstack-infra-01/vm-01 page=1 size=10`(트리 `resourceId` 그대로 — 선택 문맥 일치). 카드 4(12.5% / 0.4% / null→"-" / 0%), 목록 6컬럼, `vendor`·`model` null → "-", `collectStatus` null → "-". "코어 수" 정렬 클릭 → `sort=coreCount,asc` 서버 재요청 1건 |
+| D2 | **통과(대체)** | 루트: 요청 4건(`root/summary`·`root/roles`·`root/node-status`·`root/vm-status`), 도넛 2장. 노드 도넛 총계 7 = 범례 합(Running 5 + Error 2) — **서버가 주지 않은 PENDING·STOP 버킷은 범례에 없음**. 역할: 요청 4건, 노드 도넛 `totalCount=0` → "집계된 자원이 없습니다", VM 도넛 Running 4. 캡션 "총계 = 하이퍼바이저 수 / 물리 호스트 수 / 1세부 가상자원 + Tumblebug VM(서버 집계)" 표시 |
+| D3 | **부분 통과(대체)** | VM 선택 → 탭 3종 [개요·모니터링·알람], `tab=alarm` 복원. 010 `AlarmHistoryPanel` 요청이 `resourceType=vm&resourceId=TB:openstack/openstack-infra-01/vm-01&roleName=ADMIN`로 발신, 0건 → 010 기본 빈 문구. **실서버 200·필터 동작은 미확인(A-9·T220)** |
+| D4 | **미수행** | 자격 없음 — `vm/gpu/*` 501/403 구분, 신규 6 endpoint 200 여부 확정 불가 |
+
+**회귀 확인**: VM Memory 카테고리는 모니터링 탭만 유지(요청 `vm/memory/metrics/trend` 9종, 개요 탭 없음), VM Disk는 "조회 API 없음 / 트리 type: DISK" 유지, 노드 CPU 개요 경로 변경 없음.
+
+**미검증**: 식별자 미제공(트리에 `nsId`·`infraId` 없음) 경로는 트리 쿼리 캐시(staleTime 5분) 때문에 같은 세션에서 재현하지 못했다 — 해당 코드 경로(`resolveSelection`)는 이번 변경 대상이 아니며 Phase 3 C6에서 검증된 상태다.
+
+### §D 실측 기록 (2026-09-16, 로그인 세션 ADMIN · GET만 · 서버 변경 0)
+
+| ID | 결과 | 내용 |
+|---|---|---|
+| D1 | **부분 통과(실서버)** | `vm/cpu/summary`·`vm/cpu/devices` 실호출 **200**(usedPercent 2.6 / socket 0·vendor·model null·collectStatus COLLECTING). 다만 실서버 트리에 `nsId`·`infraId`가 없어 **화면은 요청 0건 + "식별자 미제공"** 으로 동작 — UI 렌더는 대체 응답에서만 확인(B-1 대기) |
+| D2 | **통과(실서버)** | 루트 진입 요청 `tree·root/summary·root/roles·root/node-status·root/vm-status`. 노드 도넛 `totalCount=0` → "집계된 자원이 없습니다", 가상머신 도넛 총계 1 = Running 1(+0 버킷 3). 캡션 표시. 서버가 4 버킷을 항상 내려주므로 범례 생략 분기는 이 데이터에서 발동하지 않음 |
+| D3 | **통과(실서버)** | `alarms/histories?resourceType=vm&resourceId={트리 resourceId}` → 실알람 1건(alarmId 2, resourceId 일치), 존재하지 않는 id → 0건. 정책도 1건. 필터 동작 확인 |
+| D4 | **완료** | `vm/gpu/*` 8 operation 전부 **403(빈 본문)** — 문서의 "구현 전(501)"과 불일치. 화면 문구를 403 사실 기준으로 정정 |
+| 회귀 | **통과(실서버)** | VM 하위 CPU 선택 → **요청 0건 + "식별자 미제공"**(DESIGN-001 유지). 이전 세션에서 재현하지 못한 항목을 실데이터로 확인 |
+
+## §E. Phase 5 검증 — 트리 `id` 파싱 (미수행)
+
+| ID | 대상 | 확인 항목 | 근거 |
+|---|---|---|---|
+| E0 | **선행 실측(T300)** | 파싱한 `nodeGroupId=openstack-nodegroup-01`로 `node-group/summary`·`top`·`vms` **200** 여부. `@openstack-nodegroup-01` 형태와 비교. **GET만, 변경 호출 금지** | C-2 |
+| E1 | Namespace | 트리에서 선택 → `namespace/summary`·`infras` 요청 발신(`nsId=openstack`), 카드·목록 렌더. 종전 "식별자 미제공" 사라짐 | DESIGN-002 |
+| E2 | Infra | `infra/summary`·`node-groups` 요청, 카드·NodeGroup 목록 | DESIGN-003 |
+| E3 | NodeGroup | `node-group/summary`·`top`·`vms` 3건, 지표 탭 전환 재요청 | DESIGN-004 |
+| E4 | VM 개요·모니터링 | `vm/summary`·`info`·`metrics/trend`, interval 변경 재요청 | DESIGN-005 |
+| E5 | VM CPU 개요 | `vm/cpu/summary`·`devices` 2건, 정렬·페이지 서버 요청 | DESIGN-015 |
+| E6 | VM 알람 탭 | 010 패널이 `resourceType=vm&resourceId=…`로 요청, 실알람 표시 | DESIGN-017 |
+| E7 | **안전 실패** | 트리 `id` 형식이 기대와 다른 경우(대체 응답으로 `ns:ADMIN` 처럼 세그먼트 부족 주입) → **요청 0건 + "식별자 미제공"**, 잘못된 값으로 요청하지 않음 | D-59 |
+| E8 | 회귀 | 물리 노드 계열·전체 자원·역할 화면 요청 수와 표시 불변 | — |
+
+E1~E6은 실서버에서 처음으로 가상머신 계열 데이터가 화면에 표시되는지를 보는 것이므로, **응답 필드가 계약과 다르면 그 자리에서 기록하고 성공으로 처리하지 않는다**.
+
+### §E 실행 기록 (2026-09-16, 로그인 세션 ADMIN · GET만 · 서버 변경 0)
+
+| ID | 결과 | 내용 |
+|---|---|---|
+| E0 | **통과 — C-2 해소** | `nodeGroupId=openstack-nodegroup-01`(파싱값) → `node-group/summary` **200·VM 1건**, `vms`·`top`도 200. `@openstack-nodegroup-01` → 200이지만 **0건**(조용한 빈 결과라 더 위험) → 파싱값 채택 |
+| E1 | **통과** | Namespace: 요청 2건(`namespace/summary`·`infras`), 카드 6(Infra 1·VM 1·Running 1), Infra 목록 1행 + Tumblebug 상태 원문 `Running:1 (R:1/1)` |
+| E2 | **통과** | Infra: 요청 2건(`infra/summary`·`node-groups`), 카드 7 + 헤더 Badge 원문, NodeGroup 목록 1행 |
+| E3 | **통과** | NodeGroup: 요청 3건(`summary`·`top`·`vms`), Top 5에 실 VM(CPU 1.6%·보조 지표 Memory 21.6%/FS 8.4%), 5건 미만은 "-" 행 |
+| E4 | **통과(수정 1건)** | VM: 요청 3건(`vm/summary`·`metrics/trend`·`info`). **최초 404 발생** → `nodeId`에 `resourceId` 원형이 실려 나갔음. 수정 후 `nodeId=openstack-nodegroup-01-1`로 정상(api-contract §13) |
+| E5 | **통과** | VM CPU: 요청 2건, 카드 4(Used 2.3%·I/O Wait 0%·System 0.7%·Steal 0%), 목록 6컬럼 1행(vendor·model null → "-", `COLLECTING`) |
+| E6 | **통과** | VM 알람: `resourceType=vm&resourceId=TB:openstack/…`(원형) 전송. 패널 기본 기간이 "오늘"이라 0건 표시 — **기간 무관 조회 시 2건 존재**(010 패널 기본 동작이며 스코프는 정상) |
+| E7 | **통과 13/13** | `explorerIdentity.parseTreeId` 직접 호출: 정상 5종 파싱, 세그먼트 부족·초과·빈 세그먼트·값에 `:` 포함(`ns:ADMIN:open:stack`)·미지 접두사·미지 카테고리 접미사·빈 문자열·null → 전부 `null`. **틀린 값을 만들지 않음** |
+| E8 | **통과** | 회귀: 루트 요청 4건 + 도넛 2장 유지, VM Disk → 요청 0건 + "조회 API 없음", VM Memory → 모니터링만(trend 9종), 물리 노드 계열 무변화 |
+
+**발견·수정 사항**: E4에서 "필드 우선" 규칙을 VM id에 그대로 적용한 것이 잘못임을 실서버가 드러냈다.
+`resourceId`는 조회 식별자 필드가 아니라 Tumblebug 경로 문자열이며 API가 거부한다(404). 용도별로 값을 분리해 해결(§13).

@@ -10,7 +10,7 @@
 |---|---|
 | **이번에 연동** | 트리(A1) · 전체 자원/역할 화면(B) · 노드 그룹=MDC 화면(C1~C3) · 개별 노드 개요(D1~D3) · CPU/FS/GPU 개요 5화면(E1·E2·E6·E7·E9·E10·E12~E14·E16~E18) · CPU 모니터링(E3) · 수집 서비스 목록(F `GET services`) · 기간·새로고침·자동 갱신 60초 · URL 복원(`?node&tab`) |
 | **기존 feature 재사용** | 알람 탭(발생 이력·정책·대상 자원 모달·확인) → **010 alarm**(스코프 파라미터 추가 필요) · vm 그룹/개별 vm/vm GPU 화면·GPU 사이드패널 → **009**(트리 진입만 008) · 공통 `PageResponse`·`apiClient`·`mutationToast` |
-| **API 미지원·구현 전** | vm GPU 6종(501) · 트리 노드 status/monitoringStatus 표현(Figma 없음) · GPU 상태 카드 "중지" 상태 |
+| **API 미지원·구현 전** | vm GPU 8종(501, DIFF-044) · 트리 노드 status/monitoringStatus 표현(Figma 없음) · GPU 상태 카드 "중지" 상태 |
 | **~~화면 정의 없어 빈 상태·미표시 기본값~~ → Phase 3 설계·연동(2026-09-15 사용자 지시)** | Namespace/Infra/NodeGroup·VM 계열(C4~C10·G) · 노드 가상머신·자원 사용 현황 탭(D4·D5) · Memory/Network 카테고리·FS/GPU 모니터링(E4·E5·E8·E11·E15·E19) · 상태 도넛 · 트리 monitoringStatus · PHYSICAL_ROOT/VM_ROOT · 수집 서비스 추가/편집/삭제(F 5종) — 결정은 [ui-design-decisions.md](./ui-design-decisions.md) DESIGN-001~014 |
 
 ## A. 데이터 소스 · 트리
@@ -61,7 +61,7 @@
 | RESOURCE-EXPLORER-API-UI-DIFF-027 | 트리 노드 Namespace/Infra/PHYSICAL_ROOT/VM_ROOT/UNCLASSIFIED 화면 없음 | C4~C8 요약·목록 API 존재 | **헤더 + 준비 중 빈 상태(기본값)** — Figma 미정의. 확인 필요 Q-9(카드+목록 레이아웃 재사용 제안) | 화면 정의 없음 | — |
 | RESOURCE-EXPLORER-API-UI-DIFF-028 | NodeStatus `running\|stop\|error` | `RUNNING\|PENDING\|STOP\|ERROR` | 유니언에 `pending` 추가, 칩 색 pending=**purple**(Figma 역할 카드 Pending 보라) | 계약 enum | NodeStatusBadge·types |
 | RESOURCE-EXPLORER-API-UI-DIFF-029 | 표시 문자열 fixture("2026. 03. 10 12:43:10", "12.09") | ISO date-time / Unix 초 / `uptimeDays` number / GB·%·W·℃ number | 표시 변환 공통 계층(`model/explorerFormat.ts`): 날짜 `YYYY-MM-DD HH:mm:ss`, 시계열 축 HH:mm·MM.DD, 소수 1자리, null→"-", 0→"0" | 003 선례 | 전 화면 |
-| RESOURCE-EXPLORER-API-UI-DIFF-030 | 009 vm GPU 화면(10:46787·10:46948) | H 6종 **501 구현 전** | 008 트리에서 진입만. 009 연동 시 501을 "구현 전" 오류 상태로 표시(가짜 데이터 금지) | 계약 서술 | 009 |
+| RESOURCE-EXPLORER-API-UI-DIFF-030 | 009 vm GPU 화면(10:46787·10:46948) | H **8종**(6종→8 정정, DIFF-044) **501 구현 전** | 008 트리에서 진입만. 009 연동 시 501을 "구현 전" 오류 상태로 표시(가짜 데이터 금지) | 계약 서술 | 009 |
 
 ## E. Phase 3 확장 (2026-09-15)
 
@@ -73,7 +73,7 @@
 | RESOURCE-EXPLORER-API-UI-DIFF-034 | 서비스 추가 위저드 "생성" 완료 | F POST/PUT 응답 = 설정 저장(`status`/`logStatus`는 별도 수집 상태) | 성공 토스트 "수집 서비스 설정을 저장했습니다" — 수집 시작·수집기 반영으로 표현 금지, 상태 컬럼은 서버 원값 | 사용자 지시 | useCollectServiceMutations (DESIGN-013) |
 | RESOURCE-EXPLORER-API-UI-DIFF-035 | 노드 가상머신 탭 컬럼 | D4 응답 `diskUtilization`(FS 아님) | 컬럼 라벨 "Disk"(필드명 준수), 다른 화면의 "File system"과 혼용하지 않음 | 응답 필드 | NodeVmListTab (DESIGN-006) |
 | RESOURCE-EXPLORER-API-UI-DIFF-036 | Infra·NodeGroup 알람 탭 | 알람 스코프 파라미터 `areaId`(Namespace 실측)·`resourceType/resourceId`만. Infra/NodeGroup 단위 값 미정의 | Infra·NodeGroup 화면은 알람 탭 없음. Namespace는 `areaId` 사용 | 계약·A-1 실측 | InfraOverview·NodeGroupVmOverview (DESIGN-003·004) |
-| RESOURCE-EXPLORER-API-UI-DIFF-037 | VM CPU 카테고리 개요 카드·목록(Figma 009) | `vm/cpu/summary`·`vm/cpu/devices` 응답 스키마 `VmCpuSummaryResponse {}`(필드 없음) | 사용하지 않음 — VM CPU 카테고리는 모니터링 탭만 | 빈 스키마 | VmOverview 카테고리 (DESIGN-005) |
+| ~~RESOURCE-EXPLORER-API-UI-DIFF-037~~ **(2026-09-16 정정 — DIFF-039)** | VM CPU 카테고리 개요 카드·목록(Figma 009) | `vm/cpu/summary`·`vm/cpu/devices` 응답 스키마 `VmCpuSummaryResponse {}`(필드 없음) | ~~사용하지 않음~~ → **연동 대상**(스키마 존재 확인, DIFF-039·DESIGN-015) | ~~빈 스키마~~ 재확인 결과 필드 있음 | VmOverview 카테고리 (DESIGN-005) |
 | RESOURCE-EXPLORER-API-UI-DIFF-038 | 전체 자원·역할 "노드 상태"·"가상머신 상태" 도넛 2장 | `root/summary`·`role/summary` 상태 카운트 = 노드+가상머신 **합산 4종**만 | 도넛 1장 "자원 상태 (노드+가상머신)" — 목록 페이지로 분리 계산 금지(DIFF-009) | 계약 설명 | StatusDonutCard (DESIGN-010) |
 
 ## Phase 3 구현 반영 (2026-09-15)
@@ -114,3 +114,60 @@ api-contract §5 참조. 물리 노드 0건 → 노드 그룹·노드·CPU/FS/GP
 - 실측 부수 관찰: `vm/gpu/summary` 403 빈 body(501 아님) → DIFF-030의 "501 구현 전" 표시는 009 연동 시 403 권한 문구와 구분해 재확인 필요.
 - 구현 중 수정 2건(검증에서 발견): (1) MDC 요청에 선택 객체 `kind`가 query param으로 전송 → `toMdcScope`로 계약 필드만 전송, (2) 미존재 `?node` 안내가 URL 교체 직후 사라짐 → 상태로 고정.
 - 검증 결과·미검증 항목은 quickstart §B "실행 기록" 표 참조.
+
+---
+
+## J. 2026-09-16 "API 없음" 판단 재검증 (Swagger 전수 재대조)
+
+**방법**: `http://101.79.72.52:8080/v3/api-docs` 직접 수신(284 path / 354 operation) → 태그·operationId·summary·description·파라미터·참조 schema 전수 덤프 후, 008 코드가 실제로 호출하는 endpoint 집합과 차집합 비교. 자원 탐색기 태그 외 `리소스 모니터링`·`컴퓨팅`·`VM 관리`·`스토리지`·`로그`·`이벤트`·`모니터링 에이전트`·`물리 자산 모니터링`·`대시보드`·`관측 > 알람` 태그도 대체 가능성 기준으로 검토했다.
+
+**실행 검증 한계**: 무인증 GET은 보호 API 전부 `403`(빈 body)이며 이 세션에 로그인 자격이 없다. 따라서 아래 판정은 **문서 계약 기준**이고, 200/501/403 구분은 로그인 세션에서 재확인해야 한다(§확인 필요 A-9). 검증 목적의 생성·수정·삭제 호출은 하지 않았다.
+
+| ID | 대상 | 기존 판단 | 재검증 결과 | 판정 |
+|---|---|---|---|---|
+| RESOURCE-EXPLORER-API-UI-DIFF-039 | VM CPU 카테고리 개요(카드·CPU 목록) | DIFF-037 "`VmCpuSummaryResponse {}` 빈 스키마 → 미사용" | **오판정**. `GET /vm/cpu/summary` → `CpuSummaryResponse{usedPercent, ioWaitPercent, systemPercent, stealPercent}`, `GET /vm/cpu/devices` → `PageResponse<VmCpuListItemResponse{socket, vendor, model, coreCount, threadCount, collectStatus}>`(page 1-based, sort `socket\|vendor\|model\|coreCount\|threadCount`). 파라미터 `roleName? nsId* infraId* nodeId*` — 노드 CPU 개요(E1·E2)와 동형 | **연동 가능** (트리 식별자 필드 제공 전제, DIFF-031) → DESIGN-015 |
+| RESOURCE-EXPLORER-API-UI-DIFF-040 | 전체 자원·역할 화면 "노드 상태"·"가상머신 상태" 분리 도넛 | DIFF-009·038 / DESIGN-010 "분리 카운트 API 없음 → 합산 도넛 1장" | **오판정**. `GET /root/node-status`·`/root/vm-status`·`/role/{roleName}/node-status`·`/role/{roleName}/vm-status` 4종 존재. 응답 `ResourceStatusDistributionResponse{resourceKind, totalCount, statusCounts[{status∈RUNNING\|ERROR\|PENDING\|STOP, count}]}`, description 명시 "노드 상태 도넛 / 가상머신 상태 도넛". 루트 totalCount = 하이퍼바이저 수, 역할 노드 = 물리 호스트 수, 역할 VM = 1세부 가상자원 + Tumblebug VM | **연동 가능** → DESIGN-016(합산 도넛 → 2도넛 복원) |
+| RESOURCE-EXPLORER-API-UI-DIFF-041 | 개별 가상머신(VM) 알람 탭 | VM 탭 = [개요·모니터링] (알람 탭 없음, 명시 근거 없이 누락) | 알람 API 스코프 `resourceType ∈ node\|vm\|gpu` + `resourceId`("자원 탐색기 알람 탭에서 사용"). VM은 `resourceType=vm`으로 스코프 표현 가능하며, `resourceId` 값 = 트리 `resourceId`(A-1 실측 규칙) | **연동 가능**(값 형식은 VM 실데이터로 재확인) → DESIGN-017 |
+| RESOURCE-EXPLORER-API-UI-DIFF-042 | GPU 장치 알람 탭 | GPU 장치 탭 = [개요·모니터링] | `resourceType=gpu` 지원. 다만 `resourceId`에 넣을 값이 트리 GPU_DEVICE의 `resourceId`(=gpuId)인지 `{nodeId}:{gpuId}` 형태인지 계약·실측 근거 없음 | **일부 지원 / 확인 필요(A-10)** — 값 규칙 확인 전 탭 추가 금지 |
+| RESOURCE-EXPLORER-API-UI-DIFF-043 | 로그/트레이스 서브탭·로그 상세·트레이스 상세 패널 | DESIGN-014 "Clarify Q-6 사용자 결정 B — 별도 feature" | API **12종 전부 존재·설명 상세**(`logs`·`logs/files`·`logs/summary`·`logs/trend`·`traces`·`traces/{traceId}`·`traces/{traceId}/logs`·`traces/summary`·`traces/trend`·`traces/methods`·`traces/endpoints`·`traces/ports`), Figma `10:47347`도 정의됨. 즉 **"API 없음"도 "화면 미정의"도 아니며, 순수 범위(사용자) 결정** | **연동 가능하나 범위 밖 — 확인 필요(Q-7)**. 사용자 결정 사항이므로 AI가 번복하지 않는다 |
+| RESOURCE-EXPLORER-API-UI-DIFF-044 | 가상머신 GPU 화면 | DIFF-030 "vm GPU **6종** 501 구현 전" | endpoint는 **8종**(`summary`·`metrics/trend`·`instances`·`instances/{id}/summary`·`/allocation`·`/info`·`/metrics/trend` = 7 path + 그룹 trend 포함 8 operation). 8종 **전부 description 말미에 "(구현 전 — 501)" 유지**(2026-09-16 문서 기준). 실측(2026-09-15)은 401/403 인증 계층에서 끊겨 **403 빈 body** | **명시적 미구현 유지** — 개수만 6→8 정정. 501/403 구분은 로그인 세션 재확인(A-9) |
+| RESOURCE-EXPLORER-API-UI-DIFF-045 | VM 하위 Disk·Disk I/O·Process·Process status·Swap·System 및 `HW_*`(HARDWARE·HW_TEMPERATURE·HW_FAN·HW_POWER·HW_VOLTAGE·HW_HEALTH·HW_EVENTS) | "조회 API 없음" | 284 path 전수 검색 결과 자원 탐색기 계열에 대응 endpoint **없음**. 타 태그 후보도 부적합: `리소스 모니터링`·`컴퓨팅`(`/resources/nodes/{nodeId}`·`/compute/nodes/{nodeId}/performance`)은 물리 노드 식별자 기반이고 VM 하위 지표가 아니며, `VM 관리`(`/vms/{vmName}`)는 `vmName` 키로 탐색기의 `nsId/infraId/nodeId` 스코프와 일치하지 않는다. `물리 자산 모니터링`(`/monitoring/physical/{serverId}`·`power/trend`·`temperature/trend`)은 020 물리 자산 도메인 식별자(`serverId`)로, 트리 `HW_*` 노드와의 대응 규칙이 계약에 없다 | **대응 API 미발견 — 기존 판단 유지**. 단 `HW_*`는 "미발견" 사유를 물리 자산 식별자 대응 미정의로 구체화(B-4) |
+| RESOURCE-EXPLORER-API-UI-DIFF-046 | 노드 Memory·Network 카테고리 개요 탭 / PHYSICAL_ROOT·VM_ROOT 전용 화면 / Infra·NodeGroup 알람 스코프 / 수집 서비스 상세 단건 | 각각 "요약 API 없음"(DESIGN-008) · "전용 API 없음"(DESIGN-012) · "스코프 미정의"(DIFF-036) · "상세 단건 없음"(목록 프리필) | 재검색 결과 **전부 사실 확인**. 노드 Memory·Network는 `metrics/trend` 1종씩만, `role/{roleName}/areas`에 `kind` 필터 없음, 알람 스코프는 `areaId`(MDC=mdcId / Namespace=TB:{nsId})까지만이라 Infra·NodeGroup 단위가 없음, `services/{serviceId}` 는 PUT·DELETE만(GET 없음) | **기존 판단 유지(정확)** |
+
+### 재검증으로 확정된 전제 (변경 없음)
+
+- `ResourceTreeNodeResponse` 필드는 여전히 `id, parentId, name, type, resourceId, roleName, mdcId, provider, status, monitoringStatus, leaf, childCount, children` — **`nsId`·`infraId`·`nodeGroupId` 없음**. 따라서 DIFF-031·DESIGN-001·백엔드 요청 B-1은 **유효**하며, DIFF-039·041(가상머신 계열 신규 연동)은 이 필드 제공에 종속된다.
+- 트리 lazy/검색 endpoint(`tree/roots`·`tree/{id}/children`·`tree/search`)는 존재하나 DIFF-003의 "전체 1회 + 내장 검색" 결정이 유효하다 — "API 없음"이 아니라 **의도적 미사용**.
+
+### 확인 필요 (추가)
+
+| ID | 질문 | 대상 |
+|---|---|---|
+| Q-7 | 로그/트레이스 서브탭·상세(API 12종·Figma 10:47347)를 008로 편입할 것인가, 종전 결정대로 별도 feature로 둘 것인가 | 사용자(범위) |
+| A-9 | 로그인 세션에서 `vm/gpu/*` 8종이 실제 **501**을 반환하는가(문서는 "구현 전 — 501", 무인증·이전 실측은 403) / DIFF-039·040 신규 endpoint의 실제 200 여부 | 백엔드·실측 |
+| A-10 | 알람 `resourceType=gpu` 의 `resourceId` 값 규칙(gpuId 단독 vs 노드 결합 키) | 백엔드 |
+
+### §J 판정 확정 (2026-09-16 로그인 세션 실측 — api-contract §10)
+
+| ID | 확정 |
+|---|---|
+| DIFF-039 | **확정(200)** — `vm/cpu/summary`·`devices` 실응답이 계약과 일치. 구현 완료(DESIGN-015). 실서버 노출은 B-1(트리 식별자) 대기 |
+| DIFF-040 | **확정(200)** — 4 endpoint 실응답 확인. 구현 완료(DESIGN-016). 서버는 4 상태 버킷을 항상(0 포함) 내려준다 |
+| DIFF-041 | **확정(200 + 필터 동작)** — `resourceType=vm` + 트리 `resourceId`로 실알람이 걸러짐. 구현 완료(DESIGN-017). 실서버 노출은 B-1 대기 |
+| DIFF-044 | **재정정(최종)** — 403은 권한 거부가 아니라 **이 서버의 미매핑 라우트 응답**이다(존재하지 않는 경로도 403 빈 본문, 구현된 라우트의 잘못된 값은 404+message — api-contract §11). 문서의 "구현 전(501)"과 모순 없음 → 화면 문구 "구현 전 API"로 **원복**. B-5는 "미구현·검증 실패·권한 거부가 모두 403이라 구분 불가"로 축소 |
+| DIFF-042 (A-10) | 미해소 — GPU 장치 알람 탭 보류 유지 |
+| DIFF-043 (Q-7) | 미해소 — 사용자 범위 결정 대기 |
+| DIFF-045 (B-4) | 미해소 — `HW_*` ↔ 020 `serverId` 대응 확인 대기 |
+
+### TO-BE 구조(cb-tumblebug) 반영 확인 (2026-09-16)
+
+백엔드가 공유한 계층 변경(AS-IS 탭클라우드잇 → TO-BE cb-tumblebug)을 기준으로 재확인했다.
+
+- **트리 계층은 이미 TO-BE**: 실측 트리가 `ROLE > VM_ROOT > NAMESPACE > INFRA > NODE_GROUP/UNCLASSIFIED > VIRTUAL_MACHINE > 모니터링 항목`으로,
+  DIFF-002(“API 계층을 접지 않고 그대로 렌더”) 결정 덕분에 화면 계층과 어긋나지 않는다. **UI 변경 불필요.**
+- **DIFF-044(vm GPU 403)는 구조 변경과 무관**: 동일한 TO-BE 스코프 파라미터로 `vm/cpu/summary` 200, `vm/gpu/summary` 403.
+  파라미터 의미·계층 해석 문제라면 CPU도 함께 실패해야 한다.
+- **DIFF-031/B-1은 구조 변경의 직접 결과**: 계층이 2단계에서 4단계로 깊어지며 레벨별 식별자가 조상 체인으로 분산됐는데,
+  트리는 이를 합성 `resourceId` 문자열로만 노출한다. 서버는 순수 id만 받으므로(§11) 필드 추가가 필요하다.
+- **B-4(HW_*)는 판단 표본 없음**: `mdc/nodes` 0건 · 트리에 `PHYSICAL_ROOT`/`MDC`/`PHYSICAL_HOST` 미출현.
+  TO-BE 설명의 "모니터링 항목은 수집 지원 여부에 따라 구성"을 감안하면 물리 노드 유입 후 재확인해야 한다.

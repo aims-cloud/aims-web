@@ -287,3 +287,204 @@ src/app/router.tsx                      [수정] 위저드 라우트 2건
 - **변경 작업**: 확인 절차(삭제 다이얼로그·위저드 요약 단계) → `isPending` 중복 차단 → 서버 성공 후 `meta.toast` 1회 + 목록 invalidate. `validate` 성공은 단계 진행만. 저장 문구는 "설정 저장", 수집 시작 표현 금지.
 - **목록**: 서버 page/sort만. 배열 응답(`infra/node-groups`)은 정렬·페이지 UI 없음. 클라이언트 kind 필터 금지.
 - **009 잔재**: fixtures.vm·FixtureSeriesChart·VmGroupOverview·FixtureBanner 삭제. VM GPU는 골격 + 501 안내.
+
+---
+
+# Phase 4 Implementation Plan: 재검증 후속 — 실측 확정 후 재연동
+
+**Branch**: `008-resource-explorer` | **Date**: 2026-09-16 | **Spec**: [spec.md](./spec.md)
+**Input**: 2026-09-16 Swagger 전수 재대조 결과 — [api-ui-differences.md §J](./api-ui-differences.md) DIFF-039~046, [ui-design-decisions.md](./ui-design-decisions.md) DESIGN-015~018, [contracts/api-contract.md §8](./contracts/api-contract.md)
+**사용자 입력(이번 계획의 범위 정의)**: ① 무인증 403으로 실행 검증 미수행 — `vm/gpu/*`의 501 vs 403, 신규 6 endpoint의 200 여부 확인 필요, 검증 목적 생성·수정·삭제 금지 ② A-10 알람 `resourceType=gpu`의 `resourceId` 규칙 미정 → GPU 장치 알람 탭 보류 ③ B-4 트리 `HW_*` ↔ 020 물리 자산 `serverId` 대응 규칙 유무
+
+## Summary
+
+Phase 4는 **"확정 → 연동" 순서의 게이트 방식**이다. 문서(OpenAPI)에 endpoint가 있다는 사실만으로는 화면을 붙이지 않는다. 먼저 로그인 세션에서 **읽기 전용 GET 실측**으로 상태코드·응답을 확정하고(G1), 백엔드에 식별자 규칙 2건을 확인한 뒤(G2·G3), 통과한 항목만 DESIGN-015~017로 연동한다. 실측이 되지 않은 항목은 **현재의 미지원 안내를 그대로 유지**한다 — 이것이 이번 계획의 기본값이며, 미확인 상태로 화면을 노출하는 것이 더 나쁜 결과이기 때문이다(잘못된 키의 0건이 "이상 없음"으로 읽힘).
+
+## Technical Context (Phase 4 변경분)
+
+- **Language/Stack**: 변경 없음 — React 19 + TypeScript + Vite + TanStack Query + Tailwind + innogrid-ui
+- **신규 의존성**: 없음
+- **신규 컴포넌트**: 없음(전부 기존 컴포넌트 일반화 — `CpuOverview`·`StatusDonutCard`·`AlarmHistoryPanel`)
+- **신규 endpoint(연동 후보 6)**: `vm/cpu/summary` · `vm/cpu/devices` · `root/node-status` · `root/vm-status` · `role/{roleName}/node-status` · `role/{roleName}/vm-status`
+- **선행 종속**: 트리 응답 `nsId`·`infraId`(백엔드 요청 B-1) — 미제공 시 DESIGN-015·017은 대체 응답으로만 검증 가능
+- **NEEDS CLARIFICATION (Phase 4 시작 시점 미해소)**:
+  - **A-9** `vm/gpu/*` 8종의 실제 상태코드(문서 "구현 전 — 501" vs 무인증/이전 실측 403), 신규 6 endpoint의 200 여부 — **자격 증명 필요, 이 세션에서 해소 불가**
+  - **A-10** 알람 `resourceType=gpu`의 `resourceId` 값 규칙 — 백엔드 답변 필요
+  - **B-4** 트리 `HW_*` ↔ 020 물리 자산 `serverId` 대응 규칙 — 백엔드 답변 필요
+  - **Q-7** 로그/트레이스 서브탭·상세(API 12종·Figma 10:47347)의 008 편입 여부 — 사용자 결정 필요
+
+## Constitution Check (Phase 4)
+
+| 원칙 | 판정 | 근거 |
+|---|---|---|
+| I. Design System First | **통과** | 신규 UI 없음. 기존 `CpuOverview`(카드·Table)·`StatusDonutCard`(innogrid DonutChart, Phase 3 MCP 확인)·010 `AlarmHistoryPanel` 재사용. 직접 구현 없음 |
+| II. Spec-Driven | **통과(강화)** | 이번 계획 자체가 추측 계약을 실측으로 대체하는 절차다. A-9/A-10/B-4/Q-7을 해소 전까지 미해소로 명시하고 임의 결정하지 않는다 |
+| III. Reuse Before Creation | **통과** | 새 컴포넌트·패키지·패턴 0. 스코프 prop 추가에 의한 일반화만 |
+| IV. Type Safety / Error | **통과** | 신규 DTO 2종은 [data-model.md](./data-model.md) 2026-09-16 절에 명시. `statusCounts`의 미제공 버킷을 0으로 만들지 않고 생략 |
+| V. Minimal Change Scope | **통과** | DIFF-039·040·041 3건 + 실측 태스크에 한정. Q-7(로그/트레이스)은 사용자 결정 전 착수 금지 |
+
+**게이트 위반 없음.** 단, Phase 4는 미해소 항목이 있는 상태에서 **구현 착수가 차단**된다(아래 G1~G3). 이는 위반이 아니라 설계된 정지 조건이다.
+
+## Phase 4 게이트 (구현 선행 조건)
+
+| 게이트 | 내용 | 방법 | 통과 기준 | 실패 시 |
+|---|---|---|---|---|
+| **G1** | 신규 6 endpoint + `vm/gpu/*` 8종 상태코드 실측 | 로그인 세션에서 **GET만**. Vite dev 프록시(`/api`) 경유, 브라우저 세션 토큰 사용. **POST·PUT·DELETE 금지**, 서버 데이터 생성·수정·삭제 금지 | 6종 200 + 응답 필드가 §8-1 계약과 일치 / `vm/gpu/*` 상태코드 확정(501·403 구분) | 200 미확인 endpoint는 연동 보류, 해당 화면은 현행 유지. `vm/gpu/*`가 403이면 "구현 전" 문구 대신 권한 문구로 정정(DIFF-030 비고) |
+| **G2** | A-10 — 알람 `resourceType=gpu`의 `resourceId` 규칙 | 백엔드 확인(질의). 추정 호출로 대체하지 않는다 | 값 규칙 문서화 | **DESIGN-018 보류 유지** — GPU 장치 알람 탭 미구현 |
+| **G3** | B-4 — 트리 `HW_*` ↔ 020 `serverId` 대응 | 백엔드 확인 | 대응 규칙 존재 여부 | 규칙 없음이면 `HW_*`를 "대응 API 미발견"으로 **확정**하고 현행 안내 유지 |
+| **G4** | Q-7 — 로그/트레이스 편입 여부 | 사용자 결정 | 편입/유지 확정 | 결정 전 착수 금지. 편입 시 별도 설계(DESIGN-019~) 후 태스크 생성 |
+
+**G1의 한계 기록**: 이 세션은 자격 증명이 없어 G1을 수행할 수 없다. 무인증 GET은 `root/summary`·`root/node-status`·`vm/cpu/summary`·`vm/gpu/summary` 전부 403(빈 body)으로, 인증 계층에서 끊겨 **501 여부를 판별할 수 없다**. G1은 사용자 세션에서 수행해야 한다.
+
+## 구현 순서 (tasks Phase 27 입력)
+
+1. **G1 실측** (T126) → 결과를 api-contract §5·§8에 기록
+2. G1 통과분만 연동:
+   - **T123** 상태 도넛 2장 (`root|role`×`node|vm-status`) — DESIGN-016. 종전 합산 도넛(T108)을 교체하고 총계 캡션에 집계 대상을 명시
+   - **T122** VM CPU 개요 탭 — DESIGN-015. `CpuOverview`를 노드/VM 스코프 공용으로 일반화, `tabsFor(vmCategory:cpu)` → `['overview','monitoring']`
+   - **T124** VM 알람 탭 — DESIGN-017. **VM `resourceId` 실값으로 200·필터 동작 확인 후에만 탭 노출**
+3. **T125** 회귀 — 요청 수·서버 정렬/페이지·URL 복원, 식별자 미제공 서버에서 요청 0건 + "식별자 미제공" 유지(DESIGN-001)
+4. **T127·T128** G2·G3 답변 반영 → DESIGN-018 해제 또는 미발견 확정
+5. **T129** G4 결정 반영
+
+T122·T123은 병렬(다른 파일). T124는 T126 선행.
+
+## 핵심 구현 규칙 (Phase 4 추가)
+
+- **실측 전 노출 금지**: 신규 탭·카드는 해당 endpoint의 200과 응답 필드를 확인한 뒤에만 렌더한다. 미확인 상태의 빈 응답을 "데이터 없음"으로 표시하지 않는다.
+- **서버 집계 재계산 금지**: 도넛 총계·상태 버킷은 응답 값을 그대로 쓴다. `role/summary`의 합산 4상태와 도넛 값이 달라 보일 수 있으므로 도넛 캡션에 집계 대상(하이퍼바이저 수 / 물리 호스트 수 / 1세부+Tumblebug VM)을 서버 설명 그대로 표기한다.
+- **응답에 없는 컬럼 생성 금지**: VM CPU 목록에는 `baseClockGhz`·`lastCollectedAt`이 없으므로 노드 CPU 목록에서 컬럼을 복사하지 않는다.
+- **미지원 3종 문구 유지**: 식별자 미제공 / 구현 전(501) / 조회 API 없음. G1 결과로 `vm/gpu/*`가 403이면 "구현 전"이 아닌 권한 문구로 바꾼다 — 원인을 잘못 표기하지 않는다.
+- **읽기 전용 검증**: Phase 4의 모든 검증은 GET만. 변경 API 회귀가 필요하면 Phase 3과 동일하게 `window.fetch` 대체 응답으로 한다.
+
+## Complexity Tracking (Phase 4)
+
+| 항목 | 판단 |
+|---|---|
+| 신규 추상화 | 없음 — 기존 컴포넌트에 스코프 prop 추가 |
+| 신규 의존성 | 없음 |
+| 되돌림 비용 | 낮음 — 도넛 교체는 Phase 3 구현물(`StatusDonutCard`) 재사용, 탭 추가는 `tabsFor` 한 곳 |
+
+## Phase 4 산출물 상태
+
+| 산출물 | 상태 |
+|---|---|
+| research.md | 갱신 완료 — D-52~D-56(2026-09-16 재검증 결정) |
+| data-model.md | 갱신 완료 — `ResourceStatusDistribution`·`VmCpuListItem` |
+| contracts/api-contract.md | 갱신 완료 — §8 정정·로그/트레이스 12종 계약·미발견 재확인·A-9/A-10/B-4 |
+| quickstart.md | 갱신 완료 — §D Phase 27 검증 예정(D1~D4), 무인증 403 한계 명시 |
+| tasks.md | 갱신 완료 — Phase 27(T122~T129), T108·T101/T104 재작업 표시 |
+| 소스 구현 | **미착수 — G1~G4 게이트 통과 후** |
+
+---
+
+# Phase 5 Implementation Plan: 트리 `id` 파싱으로 가상머신 계열 식별자 확보
+
+**Branch**: `008-resource-explorer` | **Date**: 2026-09-16 | **Spec**: [spec.md](./spec.md)
+**사용자 결정**: 트리 `id`를 `:`로 분절해 파싱하여 `nsId`·`infraId`·`nodeGroupId`·`vmId`를 얻는다 — 백엔드 필드 추가(B-1)를 기다리지 않는다.
+
+## Summary
+
+Phase 4까지 가상머신 계열 화면(Namespace·Infra·NodeGroup·VM·VM CPU·VM 알람)은 전부 구현됐으나, 트리 응답에 조회 식별자 필드가 없어 **요청 0건 + "식별자 미제공" 안내**로 대기 중이다(DESIGN-001). 이번 Phase는 그 차단을 트리 `id` 파싱으로 해제한다.
+
+핵심 설계는 **필드 우선 · 파싱 대체(field-first, parse-fallback)** 다. 서버가 `nsId` 등을 내려주면 그 값을 쓰고, 없을 때만 `id`에서 파싱한다. 백엔드가 B-1을 반영하는 순간 파싱 경로는 자동으로 죽고, 코드 한 줄 바꾸지 않아도 계약 기반 동작으로 되돌아간다.
+
+**기록해 둘 우려(사용자 결정으로 진행)**: 트리 `id`는 OpenAPI에 문법이 정의돼 있지 않은 서버 내부 표현이다. 접두사(`ns:`·`infra:`·`tbvm:`)나 구분자가 바뀌면 컴파일·린트·타입 검사 어디에도 걸리지 않고 런타임에서만 깨진다. 그래서 아래 세 가지를 설계로 못 박는다 — ① 파싱은 단일 모듈에만 존재 ② 형식이 어긋나면 **추측하지 않고 기존 "식별자 미제공" 경로로 되돌아간다** ③ 파싱으로 얻은 값과 서버 필드를 구분해 추적할 수 있게 한다. B-1 요청은 철회하지 않고 유지한다.
+
+## Technical Context (Phase 5 변경분)
+
+- **Stack**: 변경 없음. 신규 의존성·신규 컴포넌트 0 (순수 model 계층 추가)
+- **신규 파일**: `src/features/resource-explorer/model/explorerIdentity.ts` 1개
+- **수정 대상**: `explorerSelection.ts`(식별자 해석부), `types/explorer.ts`(출처 표기), `UnsupportedNotice.tsx`(문구 조건)
+- **파싱 대상 = 가상머신 계열 전용**. 물리 노드 계열(`PHYSICAL_HOST`·마운트·GPU 장치)은 기존대로 `resourceId` 필드를 쓴다 — 파싱하지 않는다.
+- **실측 확보 문법** (2026-09-16, ADMIN 세션):
+
+  | 트리 type | `id` 형태 | 세그먼트 |
+  |---|---|---|
+  | `ROLE` | `role:{roleName}` | 2 |
+  | `VM_ROOT` | `vmroot:{roleName}` | 2 |
+  | `NAMESPACE` | `ns:{roleName}:{nsId}` | 3 |
+  | `INFRA` | `infra:{roleName}:{nsId}:{infraId}` | 4 |
+  | `NODE_GROUP` | `ng:{roleName}:{nsId}:{infraId}:{nodeGroupId}` | 5 |
+  | `VIRTUAL_MACHINE` | `tbvm:{roleName}:{nsId}:{infraId}:{vmId}` | 5 |
+  | 카테고리 | `cat:{부모 id}:{TYPE}` | 부모 + 1 |
+
+- **NEEDS CLARIFICATION (Phase 5)**:
+  - **C-1** `UNCLASSIFIED`(미분류 NodeGroup)의 `id` 형태 — 실서버에 표본 없음. `@unclassified` 규약과의 관계 미확인
+  - **C-2** 파싱한 `nodeGroupId`가 `node-group/*` API에 그대로 수용되는지 — `id`는 `openstack-nodegroup-01`, `resourceId`는 `@openstack-nodegroup-01`로 `@` 유무가 다르다. **T300 실측으로 확정**
+  - **C-3** 물리 노드 계열 `id` 문법(`MDC`·`PHYSICAL_HOST`) — 표본 0건. 이번 범위 밖(파싱하지 않음)
+
+## Constitution Check (Phase 5)
+
+| 원칙 | 판정 | 근거 |
+|---|---|---|
+| I. Design System First | **통과** | UI 변경 없음(안내 문구 조건만 조정). 신규 컴포넌트 0 |
+| II. Spec-Driven | **조건부 통과 — 편차 기록** | 계약에 없는 `id` 문법에 의존한다. 원칙상 "API 구조 추측 금지"에 걸리나, **사용자 명시 결정**이며 ① 실측으로 확인한 형태만 사용 ② 어긋나면 안전 경로로 복귀 ③ B-1 요청 유지로 완화한다. 편차 사유를 [ui-design-decisions.md](./ui-design-decisions.md) DESIGN-019에 기록 |
+| III. Reuse Before Creation | **통과** | 기존 `resolveSelection` 흐름에 해석 함수 1개를 끼운다. 화면·쿼리·컴포넌트 재작성 없음 |
+| IV. Type Safety / Error | **통과** | 파싱 결과는 판별 유니언 + `null`. 타입 단언·`any` 없음. 실패를 조용히 삼키지 않고 기존 `unsupported('missing-identifier')`로 표면화 |
+| V. Minimal Change Scope | **통과** | 신규 1파일 + 수정 3파일. 물리 노드 계열·목록·차트는 건드리지 않음 |
+
+**게이트 통과.** 원칙 II의 편차는 사용자 결정에 따른 것으로, 무단 이탈이 아니라 기록된 예외다.
+
+## 설계
+
+### 1. `model/explorerIdentity.ts` (신규) — 파싱을 가두는 단일 지점
+
+```text
+parseTreeId(id) → VmIdentity | null
+  VmIdentity = { roleName, nsId, infraId?, nodeGroupId?, vmId? }
+```
+
+- **접두사 + 세그먼트 수를 함께 검증**한다. 예: `ns:`인데 세그먼트가 3이 아니면 `null`.
+  값 자체에 `:`가 섞여 들어오면 세그먼트 수가 어긋나 **자동으로 거부**된다 — 잘못된 값을 만들어내는 대신 안전하게 실패한다.
+- 카테고리(`cat:…:{TYPE}`)는 **알려진 트리 `type` enum으로 끝나는 접미사만** 떼어 부모 id를 복원한다.
+- 빈 세그먼트(`ns:ADMIN:`)는 `null`.
+- 이 파일 밖에서 `id.split(':')`를 쓰지 않는다 — 린트 대상 규칙으로 문서화.
+
+### 2. `model/explorerSelection.ts` (수정) — 필드 우선, 파싱 대체
+
+각 식별자 해석부를 다음 순서로 바꾼다.
+
+```text
+nsId   = nsNode.nsId      ?? parseTreeId(nsNode.id)?.nsId      ?? 미지원
+infraId= infraNode.infraId?? parseTreeId(infraNode.id)?.infraId?? 미지원
+…
+```
+
+- 서버 필드가 있으면 **항상 그쪽이 이긴다**(B-1 반영 시 자동 전환).
+- 둘 다 없으면 지금과 동일하게 `unsupported('missing-identifier')` — 요청을 보내지 않는다.
+- 물리 노드 계열 분기는 **손대지 않는다**.
+
+### 3. 식별자 출처 추적
+
+`ExplorerSelection`에 `identitySource: 'field' | 'parsed'`를 싣는다. 쿼리 파라미터에는 넣지 않는다(조회에 영향 없음).
+용도는 두 가지 — ① 파싱 경로로 동작 중임을 개발자가 확인 ② B-1 반영 후 `'parsed'`가 사라지는지로 전환 완료를 판정.
+
+### 4. 안내 문구
+
+`missing-identifier` 안내는 유지하되, 이제 "파싱도 실패한 경우"에만 도달한다. 문구에 **트리 `id` 형식이 예상과 다르다**는 사실을 덧붙여, 백엔드 형식 변경 시 원인을 바로 알 수 있게 한다.
+
+## 구현 순서 (tasks 단계 입력)
+
+1. **T300 (선행·차단)** — C-2 실측: 파싱한 `nodeGroupId`(`openstack-nodegroup-01`)로 `node-group/summary`·`top`·`vms` 호출해 200 확인. `@` 접두 형태도 함께 비교. **GET만**
+2. T301 `explorerIdentity.ts` 신규 + 파싱 규칙
+3. T302 `explorerSelection.ts` 필드 우선·파싱 대체 적용 + `identitySource`
+4. T303 안내 문구 조정
+5. T304 단위 테스트(T047 승인 시) — 정상 6종, 세그먼트 수 불일치, 빈 세그먼트, `:` 포함 값, 카테고리 중첩
+6. T305 브라우저 검증 — 실서버에서 Namespace·Infra·NodeGroup·VM·VM CPU·VM 알람 6화면이 실제로 데이터를 그리는지
+7. T306 문서 갱신 — DESIGN-001 개정, DESIGN-019 신설, api-contract §12(`id` 문법), quickstart §E
+
+## 핵심 구현 규칙
+
+- **파싱 실패 = 미지원**. 부분적으로만 파싱된 값으로 요청을 보내지 않는다.
+- **물리 노드 계열은 파싱 금지**. 표본이 없어 문법을 모른다(C-3).
+- **`resourceId`는 여전히 파싱하지 않는다**. `TB:` 접두·`/` 경로·`@` 표식이 섞인 합성 문자열이라 `id`보다 불안정하다.
+- **B-1 철회 금지**. 백엔드 요청서의 B-1 항목은 "필드가 오면 파싱을 제거한다"는 주석과 함께 유지한다.
+
+## Complexity Tracking
+
+| 항목 | 판단 |
+|---|---|
+| 신규 추상화 | 파싱 모듈 1개 — 계약 외 의존을 한 곳에 격리하기 위한 것으로, 분산시키는 쪽이 훨씬 위험하다 |
+| 되돌림 비용 | 낮음 — B-1 반영 시 `?? parseTreeId(...)` 구문과 파일 1개를 지우면 끝 |
+| 잔존 리스크 | 백엔드가 `id` 문법을 바꾸면 런타임에서만 드러난다. 완화책은 안전 실패 + `identitySource` 추적이며, 제거책은 B-1뿐이다 |

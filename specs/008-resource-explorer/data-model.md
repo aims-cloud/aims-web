@@ -173,3 +173,54 @@ interface ServiceItemVM { serviceId: string; serviceName: string|null; status: s
 | `DailyUsageViewModel{date,maxCpu,maxMemory,maxFs,maxVmCount}` | `NodeDailyUsageResponse` | null 유지 |
 | `DiscoveredServiceViewModel` · `CollectServiceDraft{serviceName,description,log{enabled,syslogEnabled,paths[]},trace{enabled,ports[]}}` · `ValidationIssue{field,message}` | `DiscoveredServiceResponse` · `CollectServiceRequest` · `CollectServiceValidationResponse` | draft는 위저드 지역 상태 |
 | `ExplorerTreeItem` + optional `nsId·infraId·nodeGroupId·monitoringStatus` | `ResourceTreeNodeResponse` | 필드 제공 전제(DIFF-031) |
+
+## 2026-09-16 재검증 추가 모델 (미구현 — Phase 27)
+
+```ts
+// DIFF-040 · DESIGN-016 — root/role 노드·가상머신 상태 분포
+interface ResourceStatusDistribution {
+  resourceKind: string                 // 서버 원값(노드/가상머신 구분)
+  totalCount: number
+  statusCounts: { status: 'RUNNING' | 'ERROR' | 'PENDING' | 'STOP'; count: number }[]
+}
+
+// DIFF-039 · DESIGN-015 — VM CPU 카테고리 개요
+// summary 는 노드 CPU 와 동일한 CpuSummary(usedPercent·ioWaitPercent·systemPercent·stealPercent) 재사용
+interface VmCpuListItem {
+  socket: number
+  vendor: string | null                // node_cpu_info 미수집 시 null
+  model: string | null
+  coreCount: number
+  threadCount: number
+  collectStatus: string                // 원값 표시(A-3)
+}
+```
+
+노드 CPU 목록과 달리 `baseClockGhz`·`lastCollectedAt`이 없으므로 해당 컬럼은 만들지 않는다.
+
+## Phase 5 — 트리 `id` 파싱 결과 모델 (D-57~D-59)
+
+```ts
+/** 트리 id에서 파싱한 가상머신 계열 식별자. 파싱 실패는 null — 부분 값을 만들지 않는다. */
+export interface VmTreeIdentity {
+  roleName: string
+  nsId: string
+  /** INFRA 이하에서만 존재 */
+  infraId: string | null
+  /** NODE_GROUP·UNCLASSIFIED에서만 존재 */
+  nodeGroupId: string | null
+  /** VIRTUAL_MACHINE에서만 존재 */
+  vmId: string | null
+}
+
+/** 식별자를 어디서 얻었는지 — 조회 파라미터에는 포함하지 않는다(진단·전환 판정용) */
+export type IdentitySource = 'field' | 'parsed'
+```
+
+`ExplorerSelection`의 가상머신 계열 variant(`namespace`·`infra`·`nodeGroup`·`vm`·`vmCategory`)에 `identitySource: IdentitySource`를 추가한다.
+`'field'` = 서버가 `nsId` 등을 내려준 경우(B-1 반영 후 기대값), `'parsed'` = 트리 `id`에서 파싱한 경우(현재).
+
+**불변 조건**
+- 파싱 결과의 각 필드는 비어 있지 않은 문자열이거나 `null`이다. 빈 문자열은 `null`로 정규화하지 않고 **파싱 전체를 실패시킨다**.
+- 세그먼트 수가 접두사에 대해 기대치와 다르면 `null`을 반환한다 — 값에 `:`가 섞인 경우가 여기서 걸린다.
+- 물리 노드 계열(`PHYSICAL_HOST`·마운트·GPU 장치)은 이 모델을 쓰지 않는다. 기존 `resourceId` 필드 경로 유지.

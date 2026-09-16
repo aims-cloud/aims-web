@@ -175,3 +175,172 @@
 | 트리 표식(011) | A1 `tree` | `monitoringStatus∈NOT_CONFIGURED|COLLECTING|UNAVAILABLE|NO_DATA` | 실서버 응답에서 필드 누락 관찰 |
 | 그룹 루트(012) | B `role/{roleName}/areas` | kind 필터 없음(B-2) | 전체 kind 표시 |
 | 수집 서비스 변경(013) | F `GET services/discovered` · `POST services/validate` · `POST services` · `PUT services/{serviceId}` · `DELETE services/{serviceId}` | body `CollectServiceRequest{serviceName,description,logCollection{enabled,syslogEnabled,logPaths[]},traceCollection{enabled,ports[]}}`; validate → `{valid,issues[{field,message}]}`; discovered → `[{serviceName,description,pid,port,capabilities[]}]`; 응답 `CollectServiceResponse{…,logStatus∈RECENT_LOGS|NO_RECENT_LOGS|UNKNOWN|UNCONFIGURED,logCollection,traceCollection}` | 검증 시 실서버 호출 금지 |
+
+## §8. 2026-09-16 재검증 — 계약 정정·신규 매핑
+
+**출처**: `http://101.79.72.52:8080/v3/api-docs` 직접 수신(284 path / 354 operation). 무인증 GET은 보호 API 전부 403이라 **응답 실측은 미수행**(A-9).
+
+### 8-1. 정정
+
+| 항목 | 종전 기재 | 정정 |
+|---|---|---|
+| G `vm/cpu/summary` | "빈 스키마 `VmCpuSummaryResponse {}`" | `ApiResponseCpuSummaryResponse` → `{usedPercent, ioWaitPercent, systemPercent, stealPercent}`(%, 최근 5분 rate, 미수집 null). 파라미터 `roleName? nsId* infraId* nodeId*` |
+| G `vm/cpu/devices` | "빈 스키마 → 미사용" | `ApiResponsePageResponseVmCpuListItemResponse` → `{socket, vendor, model, coreCount, threadCount, collectStatus}`. `page`(1-based)·`size`·`sort` (정렬 `socket\|vendor\|model\|coreCount\|threadCount`) |
+| H 가상머신 GPU | "6종" | **8 operation / 7 path**: `vm/gpu/summary`·`vm/gpu/metrics/trend`·`vm/gpu/instances`·`instances/{instanceId}/summary`·`/allocation`·`/info`·`/metrics/trend`. 전부 description 말미 "(구현 전 — 501)". trend `metric ∈ GPU_UTILIZATION\|VRAM_UTILIZATION\|VRAM_USED\|GPU_POWER\|GPU_TEMPERATURE\|FAN_SPEED`, `interval` 6종 |
+| B 전체·역할 | "노드/VM 분리 상태 카운트 없음" | `GET /root/node-status`·`/root/vm-status`(파라미터 없음) · `GET /role/{roleName}/node-status`·`/vm-status` → `ApiResponseResourceStatusDistributionResponse{resourceKind, totalCount, statusCounts[{status ∈ RUNNING\|ERROR\|PENDING\|STOP, count}]}`. 총계 정의: 루트 노드=하이퍼바이저 수, 역할 노드=물리 호스트 수, 역할 VM=1세부 가상자원+Tumblebug VM |
+
+### 8-2. 로그/트레이스 상세 계약 (F 중 미연동 12종 — 범위 확정 시 사용)
+
+공통 path prefix `…/node/{nodeId}/services/{serviceId}`. `from`/`to` 미지정 시 **오늘 00시~현재**(서버 기본).
+
+| Endpoint | 파라미터 | 응답 |
+|---|---|---|
+| `GET /logs` | `files[] levels[] keyword from to limit` | `ServiceLogListResponse` — "최근 에러" 위젯은 `levels=ERROR&limit` 동일 응답 |
+| `GET /logs/files` | `from to` | `ServiceLogFileResponse[]`(파일명·건수) — 상세 페이지 좌측 체크박스 |
+| `GET /logs/summary` | `file from to` | `{collectStatus ∈ RECENT_LOGS\|NO_RECENT_LOGS\|UNKNOWN\|UNCONFIGURED, totalCount, warningCount, errorCount, unknownCount}` |
+| `GET /logs/trend` | `files[] from to interval` | 레벨별 스택 버킷 시계열(분할=파일별 호출, 병합=files 복수) |
+| `GET /traces` | `ports[] statusClasses[](2XX\|4XX\|5XX) keyword minDurationMs from to limit` | `TraceListResponse` — 최근 트레이스 위젯·상세 목록 공용 |
+| `GET /traces/{traceId}` | — | `TraceDetailResponse` — 요약 카드 + 스팬 워터폴(시작 오프셋·소요·전체 대비 %·부모 스팬) |
+| `GET /traces/{traceId}/logs` | `files[]` | `ServiceLogListResponse`(로그 목록과 동일 구조) |
+| `GET /traces/summary` | `from to` | `{collectStatus, totalRequestCount, requestRatePerSec, avgResponseMs}` |
+| `GET /traces/trend` | `from to interval` | 버킷별 요청 수(구간 합산은 프론트 계산) |
+| `GET /traces/methods` | `from to` | `TraceMethodDistributionResponse` — 총 요청 수 + GET/HEAD/POST/PUT/DELETE 건수(도넛) |
+| `GET /traces/endpoints` | `from to limit` | `TraceEndpointStat[]` — 메서드별 상위 엔드포인트·요청 수 |
+| `GET /traces/ports` | — | `Integer[]` — 관측 포트 목록(좌측 체크박스) |
+
+### 8-3. 미발견 재확인 (전 태그 검색)
+
+`VM Disk/Disk I/O/Process/Process status/Swap/System`, `HARDWARE·HW_*`, 노드 Memory/Network **요약**, `PHYSICAL_ROOT/VM_ROOT` 전용, Infra·NodeGroup **알람 스코프**, 수집 서비스 **상세 단건 GET** — 대응 endpoint 없음(DIFF-045·046).
+
+### 8-4. §6 확인 필요 추가
+
+| ID | 항목 | 영향 |
+|---|---|---|
+| A-9 | 로그인 세션에서 `vm/gpu/*` 8종의 실제 상태코드(문서=501, 무인증·이전 실측=403) 및 `root|role status`·`vm/cpu/*` 200 여부 | DIFF-044·039·040 판정 확정 |
+| A-10 | 알람 `resourceType=gpu` 의 `resourceId` 값 규칙 | DESIGN-018 보류 해제 |
+| B-4 | 트리 `HW_*` 노드 ↔ 020 물리 자산 `serverId`(`/monitoring/physical/{serverId}`) 대응 규칙이 있는가 | HW 계열 화면 가능 여부 |
+
+## §9. 2026-09-16 구현·검증 기록
+
+`vm/cpu/summary`·`vm/cpu/devices`(DIFF-039), `root|role`×`node|vm-status`(DIFF-040), 알람 `resourceType=vm`(DIFF-041)을 연동했다.
+검증은 **대체 응답(window.fetch)** 으로만 수행 — 저장된 액세스 토큰 만료로 실서버 보호 API가 전부 403이었다. 서버 데이터 변경 호출은 없다.
+
+- 요청 파라미터 실측(대체 응답 경유): `vm/cpu/devices` → `roleName, nsId, infraId, nodeId(page 1-based, size)`, 정렬 `sort=coreCount,asc`.
+  `nodeId` 값은 트리 `VIRTUAL_MACHINE.resourceId` 그대로 — 선택 문맥과 조회 식별자가 일치함을 확인.
+- **미확정(A-9)**: 위 6 endpoint의 실제 200 응답, `vm/gpu/*` 8종의 501 vs 403. 화면은 문서 계약 기준으로 만들어져 있으며,
+  실측에서 응답 형태가 다르면 mapper·컬럼을 정정해야 한다(성공으로 간주하지 않는다).
+
+## §10. G1 실측 (2026-09-16, 로그인 세션 ADMIN · GET만 · 서버 변경 0)
+
+| 대상 | 결과 |
+|---|---|
+| `root/node-status` | **200** `{resourceKind:"NODE", totalCount:0, statusCounts:[RUNNING 0, ERROR 0, PENDING 0, STOP 0]}` — **4 버킷을 항상 내려준다**(0 포함) |
+| `root/vm-status` | **200** `{resourceKind:"VM", totalCount:1, statusCounts:[RUNNING 1, ERROR 0, PENDING 0, STOP 0]}` |
+| `role/ADMIN/node-status` · `role/ADMIN/vm-status` | **200** — 위와 동일 형태 |
+| `vm/cpu/summary` | **200** `{usedPercent:2.6, ioWaitPercent:0.0, systemPercent:0.8, stealPercent:0.0}` |
+| `vm/cpu/devices` | **200** `{items:[{socket:0, vendor:null, model:null, coreCount:1, threadCount:1, collectStatus:"COLLECTING"}], page:1, size:10, totalElements:1, totalPages:1}` — 설명대로 `node_cpu_info` 미수집 시 vendor·model null |
+| `vm/gpu/*` **8 operation** | **전부 403(빈 본문)** — 같은 토큰으로 다른 탐색기 API는 전부 200. **문서의 "(구현 전 — 501)"과 실제 응답이 다르다** |
+| `alarms/histories?roleName=ADMIN&resourceType=vm&resourceId={트리 resourceId}` | **200**, 실제 알람 1건(`alarmId:2`, `resourceId` 일치). 존재하지 않는 id → 0건 → **필터가 실제로 동작함(T220 해소)** |
+| `alarms/policies?…&resourceType=vm&resourceId=…` | **200**, 정책 1건(`openstack-nodegroup-01-1 Memory 80% 경고2`) |
+| `tree` | **200** — `nsId`·`infraId`·`nodeGroupId` **여전히 없음**(B-1 미해소). 가상머신 계열은 실서버에서 "식별자 미제공" 경로로 동작 |
+
+### 판정 갱신
+
+- **A-9 해소**: DIFF-039·040은 **실응답 200으로 확정**. `vm/gpu/*`는 501이 아니라 **403** — DIFF-030·044의 "501 구현 전" 서술은 문서 기준이며, 런타임은 403이다. 화면 문구를 "구현 전 API"에서 "서버가 조회를 허용하지 않습니다(403)"로 정정했다. **원인(미구현 vs 권한)은 응답만으로 판별할 수 없어 단정하지 않는다 — 백엔드 확인 필요(B-5).**
+- **A-1 확장 확인**: 알람 스코프 `resourceType=vm` + 트리 `resourceId`가 실제로 필터링된다(DESIGN-017 근거 확보).
+- **B-1 유지**: 트리 식별자 필드 부재 → DIFF-039·041 화면은 구현됐으나 실서버에서는 요청 0건 + "식별자 미제공"으로 대기 상태다.
+- **신규 B-5**: `vm/gpu/*` 403의 원인(미구현 라우트 차단 vs 권한 정책) 확인 요청.
+
+## §11. 오류 응답 규칙 실측 (2026-09-16 · TO-BE 구조 재확인 중 발견)
+
+**이 서버는 `403 + 빈 본문`을 권한 거부 전용으로 쓰지 않는다.** 대조 실험(같은 ADMIN 세션, GET만):
+
+| 요청 | 응답 | 해석 |
+|---|---|---|
+| `GET /resource-explorer/this-route-does-not-exist` | **403 (빈 본문)** | **매핑되지 않은 라우트** |
+| `GET /vm/cpu/summary` (필수 파라미터 누락) | **403 (빈 본문)** | 핸들러 진입 전 요청 검증 실패 |
+| `GET /vm/cpu/summary?nsId=nope&infraId=nope&nodeId=nope` | **404** `{"success":false,"message":"Namespace 를 찾을 수 없습니다: nope"}` | 라우트 존재 + 값 없음 |
+| `GET /node/none/summary` | **404** `{"message":"노드를 찾을 수 없습니다."}` | 라우트 존재 + 값 없음 |
+| `GET /vm/gpu/*` (8 operation, 파라미터 유무 무관) | **403 (빈 본문)** | 위 1행과 동일 패턴 |
+
+### A-9 재판정 (이전 기록 정정)
+
+§10에서 "문서는 501, 실제는 403 → 문서와 런타임 불일치(B-5)"로 적었으나, **위 대조 실험으로 뒤집힌다**:
+`vm/gpu/*`의 403은 **미구현 라우트의 응답 형태**이며 문서의 "(구현 전 — 501)"과 모순되지 않는다.
+→ 화면 문구를 "서버가 조회를 허용하지 않습니다(403)"에서 **"구현 전 API입니다"로 되돌렸다**(DIFF-030 원안 유지).
+
+### 남는 문제 (B-5 재정의)
+
+미구현·요청 검증 실패·실제 권한 거부가 **모두 403 빈 본문**이라 프론트가 원인을 구분할 수 없다.
+`classifyExplorerError`의 403 → "권한 없음" 분기는 검증 실패를 권한 문제로 오표시할 수 있다(현 구현은 403에 재시도를 걸지 않아 루프는 없음).
+
+### B-1 보강 실측 — 트리 값을 그대로 넘길 수 있는가
+
+| 파라미터 형태 | 응답 |
+|---|---|
+| `nsId=openstack&infraId=openstack-infra-01&nodeId=openstack-nodegroup-01-1` | **200** |
+| 트리 `resourceId` 원형(`nsId=TB:openstack&infraId=TB:openstack/openstack-infra-01&…`) | **404** |
+| `nsId`만 `TB:` 접두 | **404** |
+
+→ 서버는 **접두사·경로가 제거된 순수 id만** 받는다. 트리가 주는 `resourceId`를 그대로 전달할 수 없으므로,
+**파싱하거나 필드를 받는 것 외에 방법이 없다**(B-1 유효). lazy 트리(`/tree/roots`·`/tree/{id}/children`)도 같은 필드만 반환해 대안이 되지 않는다.
+
+**참고 — 트리 `id`의 규칙성(문서화되지 않음)**: `role:{roleName}` / `ns:{roleName}:{nsId}` /
+`infra:{roleName}:{nsId}:{infraId}` / `ng:{roleName}:{nsId}:{infraId}:{nodeGroupId}` / `tbvm:{roleName}:{nsId}:{infraId}:{vmId}`.
+TO-BE 계층의 각 레벨 식별자가 `:`로 분절돼 들어 있으나 계약에 없는 내부 표현이라 파싱 대상으로 삼지 않았다.
+
+## §12. 트리 `id` 문법 (실측 · OpenAPI 미정의)
+
+**주의**: 아래는 OpenAPI 계약이 아니라 2026-09-16 실서버 응답에서 관찰한 형태다. 서버 내부 표현이므로 변경될 수 있다.
+Phase 5는 사용자 결정(D-57)에 따라 이 형태에 의존하며, 어긋나면 값을 만들지 않고 "식별자 미제공"으로 되돌린다.
+
+| 트리 type | `id` 형태 | 세그먼트 수 | 실측 예 |
+|---|---|---|---|
+| `ROOT` | `root` | 1 | `root` |
+| `ROLE` | `role:{roleName}` | 2 | `role:ADMIN` |
+| `VM_ROOT` | `vmroot:{roleName}` | 2 | `vmroot:ADMIN` |
+| `NAMESPACE` | `ns:{roleName}:{nsId}` | 3 | `ns:ADMIN:openstack` |
+| `INFRA` | `infra:{roleName}:{nsId}:{infraId}` | 4 | `infra:ADMIN:openstack:openstack-infra-01` |
+| `NODE_GROUP` | `ng:{roleName}:{nsId}:{infraId}:{nodeGroupId}` | 5 | `ng:ADMIN:openstack:openstack-infra-01:openstack-nodegroup-01` |
+| `VIRTUAL_MACHINE` | `tbvm:{roleName}:{nsId}:{infraId}:{vmId}` | 5 | `tbvm:ADMIN:openstack:openstack-infra-01:openstack-nodegroup-01-1` |
+| 카테고리(CPU·MEMORY·…) | `cat:{부모 id}:{TYPE}` | 부모+1 | `cat:tbvm:ADMIN:openstack:openstack-infra-01:openstack-nodegroup-01-1:CPU` |
+
+### `id` ↔ API 파라미터 대응 (실측 확인분)
+
+`nsId=openstack` · `infraId=openstack-infra-01` · `nodeId=openstack-nodegroup-01-1` 로 `vm/cpu/summary` **200**(§10).
+→ `id`의 해당 세그먼트를 그대로 파라미터에 넣으면 된다.
+
+### 미확인
+
+| ID | 항목 | 처리 |
+|---|---|---|
+| C-1 | `UNCLASSIFIED`의 `id` 형태 (실서버 표본 없음) | 파싱 실패 → "식별자 미제공". 기존 `@unclassified` 규약은 그대로 유지 |
+| C-2 | 파싱한 `nodeGroupId`(`openstack-nodegroup-01`)가 `node-group/*`에 수용되는가 — `resourceId`에는 `@openstack-nodegroup-01`로 `@`가 붙어 있어 차이가 있다 | **T300에서 GET 실측으로 확정** |
+| C-3 | 물리 노드 계열(`MDC`·`PHYSICAL_HOST`) `id` 문법 | 표본 0건 → **파싱 대상 아님**. 기존 `resourceId` 필드 사용 유지 |
+
+**B-1은 철회하지 않는다.** 서버가 `nsId`·`infraId`·`nodeGroupId` 필드를 제공하면 파싱 경로는 즉시 무력화되고(§D-58 필드 우선), 이 절과 `explorerIdentity.ts`는 삭제 대상이 된다.
+
+## §13. VM 식별자는 두 종류다 (2026-09-16 Phase 5 구현 중 발견)
+
+같은 VM을 가리키는 값이 **용도에 따라 다르다.** 섞어 쓰면 오류 없이 조용히 어긋난다.
+
+| 용도 | 넣어야 하는 값 | 실측 |
+|---|---|---|
+| `vm/*` API의 `nodeId` 파라미터 | **순수 id** `openstack-nodegroup-01-1` (트리 `id`의 마지막 세그먼트) | **200** |
+| 〃 | 트리 `resourceId` 원형 `TB:openstack/openstack-infra-01/openstack-nodegroup-01-1` | **404** `"가상머신을 찾을 수 없습니다: TB:…"` |
+| 알람 스코프 `resourceType=vm&resourceId=` | **트리 `resourceId` 원형** | **200**, 실알람 2건 매칭 |
+| 〃 | 순수 id | 미검증(권장하지 않음 — 위 200 경로가 확인됨) |
+
+→ `ExplorerSelection`의 VM variant는 `vmId`(순수 id)와 `vmResourceId`(원형)를 **둘 다** 싣는다.
+DESIGN-019의 "필드 우선" 규칙은 `nsId`·`infraId`·`nodeGroupId`에만 적용되고, **VM id는 파싱값이 1순위**다
+(서버가 순수 id를 필드로 주지 않고, `resourceId`는 API가 거부하기 때문).
+
+### C-2 해소 — NodeGroup 식별자 형태 (2026-09-16 T300 실측)
+
+| `nodeGroupId` | `node-group/summary` |
+|---|---|
+| `openstack-nodegroup-01` (트리 `id` 파싱값) | **200 · VM 1건** ← 정답 |
+| `@openstack-nodegroup-01` (`resourceId` 형태) | **200 · 0건** ⚠️ 오류가 아니라 조용한 빈 결과 |
+
+`@` 형태는 실패로 드러나지 않고 "데이터 없음"처럼 보이므로 더 위험하다. 파싱값을 쓴다.
+`node-group/vms`·`top`도 파싱값으로 200(각각 VM 1건, Top 1행) 확인.
