@@ -1,0 +1,88 @@
+# API ↔ UI 차이: 랙실장도 (019-rack-layout)
+
+**Date**: 2026-09-17 | **Spec**: [spec.md](./spec.md) | **API 계약**: [contracts/api-contract.md](./contracts/api-contract.md)
+
+Figma 13:128593(전체 화면)·13:148416(개별 랙)과 백엔드 OpenAPI(`http://101.79.72.52:8080/v3/api-docs`, 태그 `랙실장도`) 실측(2026-09-17, ADMIN 토큰) 사이의 차이를 기록한다.
+
+**규칙**
+
+- ID는 `RACK-LAYOUT-API-UI-DIFF-0NN` 형식이며 한 번 부여한 ID·결정은 재사용하지 않는다.
+- 구현 시 해당 결정이 반영된 코드(컴포넌트·mapper·api 모듈)에 **동일 ID를 주석으로 남긴다**.
+- "API 계약" 열의 **실측**은 이 세션에서 직접 호출해 확인한 응답, **문서**는 Swagger 기재만 확인한 항목이다.
+
+---
+
+## 1. 데이터 원천·식별자
+
+| ID | 화면 요구 | API 계약 | 결정 | 근거 | 영향 범위 |
+|----|-----------|----------|------|------|-----------|
+| RACK-LAYOUT-API-UI-DIFF-001 | 랙 목록(Figma 7개 가로 배치) | **실측** `GET /api/v1/racks` → `{success, data: Rack[]}`. 현재 서버 데이터는 랙 **1개**(`2F-27-04`) | fixture(`fixtureRackLayoutRepository`)를 API 조회로 교체한다. `RackLayoutRepository`는 제거하고 `features/rack-layout/api/*` + TanStack Query 훅으로 전환(프로젝트 표준 — 024/008 선례) | FR-021의 fixture 전제는 "API 미연동" 단계 제약이었고 이번 단계에서 해소된다 | `repository/*` 삭제, `api/rackLayoutApi.ts`·`rackLayoutMapper.ts`·`rackLayoutQueries.ts` 신설, `RackLayoutPage` 주입 1줄 제거 |
+| RACK-LAYOUT-API-UI-DIFF-002 | 랙 헤더 이름 `"[DCOJ]2F-Z1-01-01"` 형식(FR-009) | **실측** `Rack.name = "2F-27-04"` (대괄호 장소 코드 없음) | 서버 `name`을 **그대로** 표시한다. 이름 조합·파싱·접두사 생성 로직을 만들지 않는다 | 이름은 서버 권위값. Figma 문자열은 더미(research R-1c와 동일 판정) | `RackFrame` 헤더, quickstart S4, FR-009 |
+| RACK-LAYOUT-API-UI-DIFF-003 | 랙 식별자 `id: string`(fixture 리터럴) | **실측** `Rack.id: number(int64)`, layout·hardware 경로 파라미터도 `int64` | 도메인 타입의 `RackLayout.id`를 `number`로 바꾼다. React `key`는 `String(id)` | 경로 파라미터 타입을 추측하지 않는다 | `types/rackLayout.ts`, query key, 컴포넌트 key |
+| RACK-LAYOUT-API-UI-DIFF-004 | `totalUnits` 기본 42 고정(FR-010) | **실측** `Rack.totalUnits: 42`, layout 응답도 `totalUnits`·`units[]` 길이 42 | **서버 값**을 사용한다. 42 하드코딩을 제거하고 `units[]` 길이와 불일치하면 `units[]` 길이를 권위값으로 삼고 계약 오류로 기록 | 랙마다 U 수가 다를 수 있다 | `RackFrame`·`RackUnitGrid`·mapper |
+
+## 2. 필터·검색
+
+| ID | 화면 요구 | API 계약 | 결정 | 근거 | 영향 범위 |
+|----|-----------|----------|------|------|-----------|
+| RACK-LAYOUT-API-UI-DIFF-005 | 필터 6종(분류·장소·층·구역·열·위치) | **실측** `GET /api/v1/racks` 쿼리 `category`·`location`·`floorNo`·`zoneName`·`rowNo`·`positionNo` — 6종이 UI와 1:1 대응. 전부 **정확 일치**(`zoneName=27` → 0건, `zoneName=27구역` → 1건), 부분 일치·대소문자 무시 없음 | UI 필터 키를 API 파라미터명에 1:1 매핑한다: 분류=`category`, 장소=`location`, 층=`floorNo`, 구역=`zoneName`, 열=`rowNo`, 위치=`positionNo` | 실측 대응 | `model/rackLayoutFilters.ts` 필드명, mapper |
+| RACK-LAYOUT-API-UI-DIFF-006 | 필터 옵션 목록(Select) | **문서·실측** 분류/장소/층/구역/열/위치 **옵션 조회 endpoint 없음**(태그 `랙실장도`는 GET 3종뿐). 계층(장소>층>구역>열>위치) 관계를 주는 API도 없음 | **무필터 `GET /api/v1/racks` 1회** 결과에서 옵션과 종속 계층을 파생한다(기존 `classificationOptions`·`locationOptionsFor` 재사용). 목록 표시와 필터링도 같은 응답에 대해 **클라이언트에서** 수행하고, 서버 필터 파라미터는 **이번 단계에서 사용하지 않는다** | ① 옵션을 만들려면 어차피 무필터 전체 목록이 필요하다 ② 장비명 검색(DIFF-008)이 클라이언트 처리라 필터만 서버로 보내면 두 경로가 갈린다 ③ 옵션 없는 값을 임의 생성하지 않는다. **전환 조건**: 랙 수가 한 화면 조회로 감당되지 않거나 서버가 옵션·keyword API를 제공하면 서버 필터로 전환한다 | `RackLayoutPage` 상태 조합, `rackLayoutQueries` (쿼리 키에 필터 미포함) |
+| RACK-LAYOUT-API-UI-DIFF-007 | (해당 화면 요소 없음) | **문서** `GET /api/v1/racks`의 `mdcId` 파라미터, 응답 `Rack.mdcId`(실측 `"sample-mdc"`) | 필터·표시 어디에도 사용하지 않는다. MDC 선택 UI를 새로 만들지 않는다 | Figma에 MDC 요소가 없고 이 태그에 MDC 목록 API도 없다 | 없음(미사용 기록) |
+| RACK-LAYOUT-API-UI-DIFF-008 | 검색어로 **랙 이름·장비명** 검색(FR-006) | **문서·실측** `/api/v1/racks`에 `keyword`·`name` 검색 파라미터 **없음**. 장비명은 layout 응답(`units[].assetName`)에만 존재 | 검색은 **클라이언트**에서 수행한다. 랙 이름은 목록 응답으로 즉시 매칭하고, 장비명은 조회된 layout 의 `assetName` 으로 매칭한다. **layout 로딩이 남아 있는 동안 장비명 검색 결과를 확정하지 않고** "장비 정보를 불러오는 중 — 결과가 더 늘어날 수 있습니다" 안내를 함께 표시한다(Clarification 2026-09-17) | 서버에 없는 검색 파라미터를 지어내지 않는다. 일부 랙만 검색한 결과를 전체 검색처럼 보이게 하지 않는다(사용자 지시) | `matchesRackFilter` 시그니처(devices → 로드된 layout), `RackViewport` 안내 줄 |
+
+## 3. 랙 레이아웃(슬롯·장비)
+
+| ID | 화면 요구 | API 계약 | 결정 | 근거 | 영향 범위 |
+|----|-----------|----------|------|------|-----------|
+| RACK-LAYOUT-API-UI-DIFF-009 | 랙별 슬롯·장비 배치 | Swagger 응답이 `ApiResponseMapStringObject`(**무형식**)라 문서만으로 계약 확정 불가. **실측** `GET /api/v1/racks/1/layout` → `{rackId, name, mdcId, totalUnits, usedUnits, freeUnits, powerCapacityKw, placement{category,location,floorNo,zoneName,rowNo,positionNo}, units[{unit, occupied, unitId?, assetName?, assetType?, bmcEndpointId?}]}` | **실측 형태를 계약으로 채택**하고 mapper에 런타임 검증을 둔다(필수: `units[]` 배열, 각 원소 `unit:number`·`occupied:boolean`). 불일치는 빈 데이터로 위장하지 않고 `MappingError`로 오류 상태를 표시한다(024 선례) | Swagger 무형식 + 실측 1건이라 형태가 바뀔 수 있다 | `api/rackLayoutApi.ts` DTO, `rackLayoutMapper.ts` |
+| RACK-LAYOUT-API-UI-DIFF-010 | 장비는 `startUnit`+`unitSize`로 배치, 다중 U 블록 존재(FR-011/014) | **실측** layout은 **U 단위 점유만** 제공한다. `unitSize`·`startUnit` 필드 없음. 실측 데이터의 점유 U 9개는 모두 서로 떨어진 단일 U(`unitId` 1~9 각각 1U) — 즉 **병합 규칙은 미검증 가설**이다(Clarification 2026-09-17: 규칙 유지 + "미확정(백엔드 확인)" 표기). `Asset.unitSize`는 자산 API에 있으나 layout `unitId`와 자산 `id`를 잇는 키가 없고 **실측 `GET /api/v1/assets` = 빈 배열** | 연속된 U가 **같은 `unitId`** 를 가지면 하나의 장비 블록으로 병합하고(`startUnit` = 병합 구간 최소 U, `unitSize` = 구간 길이), 그렇지 않으면 1U 블록으로 렌더한다. **자산 API로 `unitSize`를 보완하지 않는다** | 병합 규칙은 응답만으로 판정 가능하고, 서버가 다중 U 장비를 같은 `unitId`로 표현하면 자동으로 다중 U 블록이 된다. 연결 키 없는 자산 조인은 추측 | `rackLayoutMapper.ts`(병합), `geometry.buildRackSegments`·`deviceBlockHeight`는 그대로 재사용 |
+| RACK-LAYOUT-API-UI-DIFF-011 | 장비 색 3종(green/blue/purple), 색은 `colorKey` 매핑 1곳(FR-013) | **실측** 색·`colorKey` 필드 없음. `assetType` 문자열 제공 — 실측값 `SERVER`·`GPU_SERVER`·`STORAGE`·`NAS`·`FIREWALL`. `Asset.type` enum은 `SERVER·GPU_SERVER·SWITCH·SAN_SWITCH·STORAGE·UPS·PDU·OTHER`로 **layout의 값과 집합이 다르다**(`NAS`·`FIREWALL`은 enum 밖) | `assetType → colorKey`를 `rackPresentation`의 **매핑 1곳**에서 해석한다: green = `SERVER`·`GPU_SERVER`, blue = `SWITCH`·`SAN_SWITCH`·`FIREWALL`, purple = `STORAGE`·`NAS`. 그 외·누락·미지 문자열은 **gray fallback**(`colorKey: 'gray'` 추가). 색만으로 의미를 전달하지 않도록 장비 유형을 상세(DIFF-013)에 표기한다 | `assetType`은 enum이 아닌 자유 문자열로 취급해야 한다(실측이 enum을 벗어남). Figma 3색 밖 값을 초록으로 뭉뚱그리면 오해를 만든다 | `types/rackLayout.ts`(`RackDeviceColorKey`에 `'gray'` 추가), `rackPresentation.ts`, `RackDeviceBlock` |
+| RACK-LAYOUT-API-UI-DIFF-012 | (해당 화면 요소 없음) | **실측** `usedUnits`·`freeUnits`·`powerCapacityKw`(0.0)·`createdAt`·`placement` | 화면에 렌더하지 않는다. `placement`는 목록 응답의 위치 필드와 중복이라 사용하지 않는다 | Figma에 대응 영역이 없고, 임의 KPI 영역을 만들지 않는다 | 없음(미사용 기록) |
+| RACK-LAYOUT-API-UI-DIFF-013 | 장비 hover tooltip·선택·상세 **없음**(FR-015) | **실측** `GET /api/v1/racks/{rackId}/units/{unitId}/hardware` 존재 — BMC 연동 장비의 모델·시리얼·CPU·메모리·전원 상태 제공 | **FR-015를 개정하고 장비 상세를 포함한다.** 점유 슬롯 클릭 → `unitId`로 하드웨어 상세 **Modal** 조회. 미점유 슬롯·`unitId` 없는 슬롯은 클릭 대상이 아니다 | 사용자 지시("API가 지원하면 기존 유사 상세 디자인을 참고해 구성"). 조회 endpoint가 있는데 진입점을 만들지 않으면 기능이 사장된다 | 신규 `RackUnitHardwareModal`, `RackUnitGrid`/`RackDeviceBlock` 클릭 핸들러, FR-015 개정 |
+
+**RACK-LAYOUT-API-UI-DIFF-013 — 새 화면 근거·수락 조건**
+
+- **참고한 기존 디자인**: `src/features/alarm/components/MessageDetailModal.tsx`(innogrid `Modal` + 로컬 `KeyValueTable`, 읽기 전용 상세) — 같은 구조를 랙실장도 feature 안에 재구성한다. `KeyValueTable`은 alarm 전용 컴포넌트라 **cross-feature import 대신 feature 내부에 동일 패턴으로 구성**한다(008 PolicyTargetModal·009 InfoGrid 선례와 동일한 판단).
+- **수락 조건**
+  1. 점유 슬롯(`unitId` 있음) 클릭 시 Modal이 열리고, 헤더에 랙 이름과 `U{unit} · {assetName}` 을 표시한다.
+  2. 본문은 Key-Value 표 1개 — 장비명·유형(`assetType` 원문)·BMC 엔드포인트·모델·제조사·시리얼·호스트명·전원 상태·상태(health)·CPU 모델·소켓 수·코어 수·스레드 수·메모리(GiB).
+  3. 조회 중에는 로딩 문구, 실패 시 `role="alert"` 오류 문구 + 재시도(024/010 오류 문구 패턴 재사용).
+  4. `success:true`인데 `data`가 없으면 오류가 아니라 **"BMC 미연동 장비로 하드웨어 정보를 제공하지 않습니다."** 안내(DIFF-014).
+  5. `live=false`면 값 위에 **"마지막 수집: {collectedAt}"** 을 표기한다(DIFF-015).
+  6. 닫기: X 버튼·Esc. 수정·전원 제어 등 **쓰기 동작 없음**(해당 API 없음).
+  7. 미점유 슬롯·레일·헤더는 클릭해도 아무 일도 일어나지 않는다(포커스 가능한 요소로도 만들지 않는다).
+
+## 4. 장비 하드웨어 상세 응답
+
+| ID | 화면 요구 | API 계약 | 결정 | 근거 | 영향 범위 |
+|----|-----------|----------|------|------|-----------|
+| RACK-LAYOUT-API-UI-DIFF-014 | 상세 조회 성공/실패 2분기 | **실측** BMC 미연동 슬롯(`bmcEndpointId: null`, unitId 1·3) → **HTTP 200 + `{"success":true}`(data 키 없음)**. 없는 unitId(999) → **404 `{"success":false,"message":"실장 장비를 찾을 수 없습니다: 999"}`**. 없는 rackId → 404 `{"success":false,"message":"랙을 찾을 수 없습니다: 999"}` | 200 + data 없음 = **정상 상태(미연동 안내)**, 404 = 오류 상태로 분기한다. `apiClient.get`이 `undefined`를 돌려주므로 `undefined` 판정으로 처리하고, 빈 표를 렌더하지 않는다 | 실측. 200을 오류로 다루면 미연동 장비가 전부 오류로 보인다 | `rackLayoutQueries`(오류 분류), `RackUnitHardwareModal` |
+| RACK-LAYOUT-API-UI-DIFF-015 | (화면 정의 없음) | **실측** `UnitHardware{ live: boolean, collectedAt: date-time, hardware: RedfishSystem }` — unit 9는 `live:false`, `collectedAt:"2026-09-10T23:55:00.983878Z"` | `live=true`면 실시간 값, `live=false`면 **"마지막 수집: {collectedAt}"** 을 Modal 상단에 표기한다. 값 자체는 동일하게 표시한다 | Swagger 설명("미도달 시 마지막 저장 스냅샷")과 실측 일치. 스냅샷을 실시간으로 오인시키지 않는다 | `RackUnitHardwareModal`, 날짜 포맷은 기존 공통 포맷 유틸 사용 |
+| RACK-LAYOUT-API-UI-DIFF-016 | (화면 정의 없음) | **실측** `RedfishSystem`의 수치 필드는 null 가능 — unit 9에서 `coreCount: null`(`cpuCount:2`, `threadCount:64`, `memoryGiB:192`는 값 있음). Swagger에 required 표기 없음 | 모든 필드를 optional로 타입 정의하고, 값이 없으면 `'-'` 로 표시한다(0으로 대체하지 않는다) | 실측 null. 미수집과 0을 구분해야 한다 | DTO 타입, Modal 표시 |
+
+## 5. 액션·상태·제외 범위
+
+| ID | 화면 요구 | API 계약 | 결정 | 근거 | 영향 범위 |
+|----|-----------|----------|------|------|-----------|
+| RACK-LAYOUT-API-UI-DIFF-017 | 편집 아이콘(FR-016/017 — no-op seam) | **문서** 태그 `랙실장도`에 **쓰기 endpoint 없음**(GET 3종뿐). 랙 실장 위치는 `POST /api/v1/assets/ingest`(1세부 자산 수신, `rackLocation` 동기화)로만 변경된다 — 화면 편집용 API가 아니다 | **이번 연동에 포함하지 않는다.** 편집 버튼은 `disabled` + `aria-disabled` + tooltip "편집은 아직 지원하지 않습니다."로 바꾼다(클릭해도 아무 일 없는 활성 버튼보다 상태가 명확) | 배치 편집 API 부재. `assets/ingest`는 외부 수집용 upsert라 UI 편집에 전용하면 데이터 손상 위험 | `RackLayoutToolbar`, FR-017, Out of Scope 유지 |
+| RACK-LAYOUT-API-UI-DIFF-018 | PDF 아이콘(FR-016/017 — no-op seam) | **문서** PDF 생성·내보내기 endpoint 없음(랙실장도·자산 관리 태그 모두) | **이번 연동에 포함하지 않는다.** PDF 버튼도 `disabled` 처리한다. PDF 라이브러리 추가 금지 유지 | API·라이브러리 모두 없음. 대규모 편집기·클라이언트 렌더러를 임의로 만들지 않는다 | `RackLayoutToolbar`, FR-017, Out of Scope 유지 |
+| RACK-LAYOUT-API-UI-DIFF-019 | 새로고침 = 필터·검색·스크롤 초기화(FR-018 원안) | 서버 데이터가 원천이 되면 재조회가 필요 | 새로고침은 **필터·검색어·가로 스크롤을 유지한 채 랙 목록/레이아웃 쿼리를 무효화(재조회)** 한다. 재마운트 기반 초기화 로직은 제거한다 | 사용자 결정(Clarification 2026-09-17): API 연동 후 이 버튼의 목적이 "보고 있는 화면의 최신 데이터 확인"이며, 조건 해제 수단은 Select 선택 해제로 이미 있다 | `RackLayoutPage`, FR-018·SC-005, quickstart S7·S12 |
+| RACK-LAYOUT-API-UI-DIFF-020 | 랙 목록 1회 조회 | layout은 **랙 1개당 1요청**(`/racks/{rackId}/layout`) — 일괄 조회 endpoint 없음 | 목록 조회 성공 후 `useQueries`로 랙별 layout을 병렬 조회한다(랙 목록 쿼리에 `enabled` 종속). 랙별로 로딩·오류를 독립 표시하고, 한 랙의 실패가 다른 랙을 가리지 않게 한다 | 일괄 endpoint 부재. 현재 랙 1개지만 N+1 구조임을 명시해 둔다 | `hooks/useRackLayoutQueries.ts`, `RackFrame` 랙별 상태 |
+| RACK-LAYOUT-API-UI-DIFF-021 | 3D 탭 비활성(FR-002) | **실측** layout의 3D 관련 정보는 `placement`(분류·장소·층·구역·열·위치 문자열)뿐 — 좌표·치수·방향 없음. Swagger summary의 "3D 배치용 위치 정보"는 이 문자열 묶음이다 | **3D 제외 범위를 그대로 유지**한다. `placement`로 3D 화면을 만들지 않는다 | 3D 렌더에 필요한 기하 정보가 없다 | 변경 없음(제외 유지 근거 기록) |
+| RACK-LAYOUT-API-UI-DIFF-022 | 결과 0건 empty state(FR-007) | 서버 데이터 0건(`data: []`)과 필터 결과 0건이 구분된다. 권한 부족은 **403 빈 body**(023 실측 계약) | 상태를 4분기한다: 로딩 / 조회 실패(오류 문구 + 재시도) / 서버 랙 0건("등록된 랙이 없습니다.") / 필터·검색 결과 0건(기존 "조건에 맞는 랙이 없습니다."). 오류를 빈 목록으로 위장하지 않는다 | 010/024 오류 표시 선례, 공통 apiClient 403 계약 | `RackViewport`·`RackLayoutEmptyState`, FR-007 |
+
+---
+
+| RACK-LAYOUT-API-UI-DIFF-023 | 이상 슬롯 데이터(중첩·범위 초과) 처리 — 원안은 조용한 제외(FR-012 fixture 전제) | API 는 항상 `unit` 1~totalUnits 전체 슬롯을 주므로 "위치 누락" 개념이 없다. 중첩·범위 초과는 계약 위반 시에만 발생 | 렌더에서 제외하되 해당 랙에 **"표시할 수 없는 슬롯 N개"** 경고(`role="status"`)를 표시한다. 랙 전체를 오류로 막지 않는다 | 사용자 결정(Clarification 2026-09-17): 조용한 제외는 장비 부재로 오인되고, 랙 전체 오류는 정상 슬롯까지 잃는다 | `rackLayoutMapper`(제외 수 반환), `RackFrame` 경고 줄, FR-012 |
+| RACK-LAYOUT-API-UI-DIFF-024 | U 번호 방향(화면 위아래) | **실측** layout 은 `unit: 1~42` 오름차순만 제공하고 **방향·면(front/rear) 필드가 없다** | **U1 = 랙 최하단, 화면 상단 = totalUnits** 로 고정한다(기존 좌표계 유지). 면 구분은 데이터가 없으므로 단일 면으로만 렌더하고 앞/뒤 모델을 만들지 않는다 | 사용자 결정(Clarification 2026-09-17). 데이터에 없는 위치 의미를 추측하지 않는다 | `geometry` 주석, `RackUnitGrid`, FR-011 |
+
+| RACK-LAYOUT-API-UI-DIFF-025 | 랙별 layout 조회(일괄 endpoint 없음 — DIFF-020) | 랙 1개당 1요청. 랙 수 증가 시 동시 요청이 랙 수만큼 늘어난다 | **가시 영역 기반 지연 조회 + 동시 4건 제한**(입장 큐). 장비명 검색 중에는 필터 통과 랙 전체를 같은 제한으로 보강 조회하고, 완료 전까지 "결과 미확정" 안내를 유지한다 | 사용자 지시(무제한 병렬 금지) ↔ Clarification(검색 완전성) 충돌을 조회 모드 2종으로 해소. 새 동시성 라이브러리 없이 브라우저 `IntersectionObserver` + 상태 큐로 구현 | `hooks/useRackLayoutQueries.ts`, `RackViewport`(관찰 대상 등록), `RackLayoutPage` |
+
+## 미확정 / 백엔드 확인 필요
+
+1. **layout 응답 형태**(DIFF-009) — Swagger 무형식 + 실측 1건. 서버가 형태를 바꾸면 mapper 런타임 검증이 오류로 드러낸다.
+2. **다중 U 장비 표현**(DIFF-010) — 다중 U 자산이 같은 `unitId` 로 연속 슬롯에 반복되는지 확인 필요. 실측 데이터에 다중 U 장비가 없어 병합 규칙은 **미검증**이며, 코드 주석에도 "미확정(백엔드 확인)" 으로 남긴다.
+6. **U 방향·배치 면**(DIFF-024) — API 가 방향·front/rear 를 제공하지 않는다. 서버가 면 정보를 추가하면 좌표계·렌더를 재검토한다.
+3. **`assetType` 값 집합**(DIFF-011) — layout의 `assetType`이 `Asset.type` enum을 벗어난다. 확정 목록을 받으면 매핑 표를 갱신한다.
+4. **랙 편집 API**(DIFF-017) — 제공 계획 확인 시 별도 단계로 다룬다.
+5. **랙 수 증가 시 필터·검색**(DIFF-006/008/020) — 서버 `keyword`·옵션·일괄 layout API가 생기면 서버 처리로 전환한다.

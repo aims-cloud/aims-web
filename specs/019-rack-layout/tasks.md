@@ -104,3 +104,62 @@ Polish: T019~T023
 - Polish에서 접근성·Figma 대조·grep·build·lint.
 
 
+
+---
+
+# API 연동 Tasks (2026-09-17)
+
+**Input 추가**: `contracts/api-contract.md`(실측 계약), `api-ui-differences.md`(RACK-LAYOUT-API-UI-DIFF-001~022), `data-model.md` §9~§15, `contracts/ui-contract.md` §10, `plan.md` "API 연동 계획".
+
+**Tests**: 자동화 테스트 없음 — quickstart S8~S12(실 백엔드 브라우저 검증) + tsc/lint/build.
+
+**공통 규칙**: 계약에 근거해 화면을 바꾼 지점에는 **해당 DIFF ID 를 코드 주석으로** 남긴다(FR-028). T001~T023 은 완료 상태를 보존한다.
+
+## Phase 8: API 계층 (모든 후속 차단)
+
+- [X] T024 API DTO·fetch 3종 작성 in src/features/rack-layout/api/rackLayoutApi.ts — `RackResponse`·`RackLayoutResponse`(units[])·`UnitHardwareResponse`·`RedfishSystemResponse`(전부 optional), `fetchRacks`/`fetchRackLayout(rackId)`/`fetchUnitHardware(rackId, unitId)` — 공통 `apiClient` 만 사용, 쿼리 문자열 직접 조립 금지. 주석: DIFF-007(mdcId 미사용)·DIFF-009(무형식 → 실측 계약)·DIFF-012(미렌더 필드) (data-model §9). 검증: feature 에 fetch/axios/Authorization 문자열 없음
+- [X] T025 도메인 타입 개정 in src/features/rack-layout/types/rackLayout.ts — `RackSummary`(id:number·서버 name·API 필드명)·`RackDevice`(unitId·bmcEndpointId·colorKey 에 'gray')·`RackLayout`·`RackUnitHardware`. 주석: DIFF-002/003/011 (data-model §10) (의존: T024)
+- [X] T026 mapper 작성 in src/features/rack-layout/api/rackLayoutMapper.ts — `MappingError`(024 선례), 랙 목록 검증(id·name·totalUnits), layout 검증(`units[]` 배열 + `unit:number`·`occupied:boolean`), **연속 U + 동일 unitId 병합**으로 startUnit·unitSize 파생, colorKey 부여, `sanitizeRackDevices` 통과 **+ 제외된 슬롯 수 반환**(DIFF-023), 하드웨어 필드 `?? null`. 병합 규칙에 "미확정(백엔드 확인)" 주석. 주석: DIFF-004/009/010/016/023/024 (data-model §11) (의존: T025). 검증: 실측 응답 고정 샘플로 42U·장비 9개·빈 슬롯 33개 파생
+- [X] T027 [P] query key·재시도·오류 분류 작성 in src/features/rack-layout/api/rackLayoutQueries.ts — `rackLayoutKeys`(필터·검색어 미포함), `shouldRetry`(401/403/404·MappingError 제외, 그 외 1회), `classifyRackLayoutError`/`rackLayoutErrorMessage`(024 선례) (api-contract §5) (의존: T024)
+- [X] T028 조회 훅 작성 in src/features/rack-layout/hooks/useRackLayoutQueries.ts — `useRacksQuery()`(무필터 1회), `useRackLayoutsQueries(rackIds, { visibleRackIds, loadAll })`(`useQueries` + **입장 큐: 동시 enabled 최대 4건**, 목록 성공 후 enabled, `retry(rackId)`·`allLoaded` 반환), `useUnitHardwareQuery(rackId, unitId)`(Modal 열릴 때만 enabled). polling·windowFocus·reconnect 재조회 off. 주석: DIFF-006/008/020/025 (plan F-1~F-4, data-model §14) (의존: T026, T027). 검증: 랙 N개에서 동시 진행 요청 4건 이하
+- [X] T042 [P] 가시 영역 판정 훅 작성 in src/features/rack-layout/hooks/useVisibleRackIds.ts — `IntersectionObserver`(브라우저 API — 신규 패키지 없음)로 가로 뷰포트에 걸친 랙 id 집합 + 좌우 여유 2개 산출, 언마운트 시 observer 해제. 주석: DIFF-025 (plan F-2)
+- [X] T029 fixture·repository 제거 — src/features/rack-layout/repository/ 삭제(rackLayoutRepository.ts·fixtureRackLayoutRepository.ts) 및 참조 정리. 근거: FR-021/022 폐기, DIFF-001 (의존: T034 — 페이지 전환 후)
+
+**Checkpoint**: `npx tsc --noEmit -p tsconfig.app.json` (T034 완료 후 일괄)
+
+## Phase 9: 모델 개정
+
+- [X] T030 [P] 필터 모델 개정 in src/features/rack-layout/model/rackLayoutFilters.ts — 키를 API 필드명으로(`category`·`location`·`floorNo`·`zoneName`·`rowNo`·`positionNo`), `LOCATION_FILTER_ORDER` 갱신, `matchesRackFilter(rack, filter, keyword, deviceNames)` 로 장비명 인자화. 종속 초기화 로직은 그대로. 주석: DIFF-005/008 (data-model §13) (의존: T025)
+- [X] T031 [P] 색 매핑 개정 in src/features/rack-layout/model/rackPresentation.ts — `ASSET_TYPE_COLOR_KEYS` + `colorKeyForAssetType(assetType?)`(매핑 밖·누락 → 'gray'), `DEVICE_COLOR_CLASSES` 에 gray 추가. 매핑은 이 파일에만. 주석: DIFF-011 (data-model §12) (의존: T025)
+
+## Phase 10: US8 — 장비 하드웨어 상세 (P2, 신규 화면)
+
+- [X] T032 [P] [US8] Key-Value 표 작성 in src/features/rack-layout/components/RackKeyValueTable.tsx — alarm `KeyValueTable` 패턴을 feature 안에 재구성(labelWidth 120, 2열, 행 42px, 상하 보더). cross-feature import 금지 근거 주석(plan Complexity)
+- [X] T033 [US8] 하드웨어 상세 Modal 작성 in src/features/rack-layout/components/RackUnitHardwareModal.tsx — innogrid `Modal`(720px, X·Esc), 헤더 보조 줄 `{랙 이름} · U{unit} · {assetName}`, **상태 4종 구분(실시간 `live=true` / 저장 스냅샷 `live=false` + "마지막 수집: …"(collectedAt 없으면 "수집 시각 미상") / BMC 미연동(200+data 없음) / 조회 오류 + 재시도)**, 값 14종 표(없으면 '-'), `rackId`·`unitId` 는 layout 원본 값 전달. 쓰기 동작·토스트 없음. 주석: DIFF-013/014/015/016 (ui-contract §10.5) (의존: T028, T032). 검증: US8 수락 조건 1~6
+
+## Phase 11: 컴포넌트 연동
+
+- [X] T034 페이지 전환 in src/pages/asset/RackLayoutPage.tsx — repository 주입 제거, `useRacksQuery`+`useRackLayoutsQueries` 소비, 옵션·필터·검색 파생(로드된 layout 장비명 포함), `selectedUnit` 상태, **새로고침 = 필터·검색·스크롤 유지 + `queryClient.invalidateQueries({ queryKey: rackLayoutKeys.all })`**(재마운트 key 제거 — FR-018 개정), 장비명 검색 시 layout 로딩 진행 상태 전달, `RackUnitHardwareModal` 조건부 렌더. 주석: DIFF-001/006/008/019 (의존: T028, T030, T031, T033)
+- [X] T035 뷰포트 상태 4분기 + 검색 완전성 안내 in src/features/rack-layout/components/RackViewport.tsx·RackLayoutEmptyState.tsx — 로딩 / 오류(role="alert" + 재시도) / 서버 0건("등록된 랙이 없습니다.") / 필터 0건(기존 문구), **장비명 검색어가 있고 layout 로딩이 남아 있으면 "장비 정보를 불러오는 중 — 결과가 더 늘어날 수 있습니다" 안내 줄**(결과를 최종 결과로 표기하지 않음). 주석: DIFF-008/022 (ui-contract §10.3·10.7) (의존: T034)
+- [X] T043 뷰포트 관찰 연결 in src/features/rack-layout/components/RackViewport.tsx — 각 랙 프레임을 `useVisibleRackIds` 에 등록, 화면 밖 랙은 프레임·헤더 유지 + 슬롯 "조회 대기" 표시(빈 랙으로 보이지 않게). 주석: DIFF-025 (ui-contract §10.8) (의존: T042, T035)
+- [X] T036 랙 프레임 개정 in src/features/rack-layout/components/RackFrame.tsx — 서버 `name`·`totalUnits` 사용(42 하드코딩 제거), 랙별 layout 로딩·오류를 슬롯 영역에서 독립 표시, **제외된 이상 슬롯이 있으면 "표시할 수 없는 슬롯 N개" 경고(`role="status"`)**, **랙별 오류 시 재시도 버튼**(해당 쿼리만 refetch). 주석: DIFF-002/004/020/023/025 (ui-contract §10.8) (의존: T034)
+- [X] T037 슬롯·장비 클릭 연동 in src/features/rack-layout/components/RackUnitGrid.tsx·RackDeviceBlock.tsx — 점유 장비 블록만 `button`(aria-label, 키보드 조작, focus 강조), 미점유 슬롯·레일은 비대화형 유지, gray colorKey 렌더. 주석: DIFF-011/013 (ui-contract §10.4) (의존: T031, T036)
+- [X] T038 툴바 개정 in src/features/rack-layout/components/RackLayoutToolbar.tsx — 편집·PDF `disabled`+`aria-disabled`+tooltip 문구 교체, 새로고침은 부모 콜백 유지(**입력값 초기화 없음** — 재마운트 key 제거), 필터 옵션 로딩·실패 처리. 주석: DIFF-017/018/019 (의존: T034)
+
+## Phase 12: 검증
+
+- [X] T039 quickstart S8~S12 브라우저 검증(실 백엔드, Vite proxy) — 목록·슬롯 실데이터, 상태 5종, 상세 Modal 3분기, 새로고침 재요청, 필터·검색
+- [~] T044 조회 정책 검증(부분) — 랙별 실패·재시도·stale 경고는 검증 완료. **동시 4건 제한·가시 영역 지연 조회는 서버 랙이 1건이라 미검증**(실데이터 확보 후 재검증 필요) — 랙 다수 상황(개발용 다중 랙 응답 재현)에서 ① 동시 진행 layout 요청 4건 이하 ② 화면 밖 랙은 스크롤 전 요청 없음 ③ 장비명 검색 시 전체 보강 + 안내 줄 ④ 랙 1개 실패가 다른 랙·목록을 막지 않고 재시도로 복구 (plan F, quickstart S13)
+- [X] T040 금지 사항 grep — src/features/rack-layout·src/pages/asset/RackLayoutPage.tsx 에 fetch/axios/Authorization/Math.random/fixture 잔존 없음, `apiClient` 경유만, DIFF ID 주석 존재(FR-028·SC-011)
+- [X] T041 `npx tsc --noEmit -p tsconfig.app.json` · `npm run lint` · `npm run build` 통과
+
+## Dependencies
+
+```text
+T024 → T025 → T026 → T028 ; T027[P] → T028
+T025 → T030[P]·T031[P]
+T032[P] ; T028+T032 → T033
+T028+T030+T031+T033 → T034 → T035·T036·T038 ; T031+T036 → T037
+T042[P] ; T035 → T043(T042 후)
+T034 → T029(fixture 삭제) → T039 → T044 → T040 → T041
+```
