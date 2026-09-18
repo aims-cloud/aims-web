@@ -749,7 +749,7 @@ MVP = **Phase 27(게이트) + Phase 28**(도넛 2장). Phase 28은 트리 식별
 - [X] T358 **[SC-012]** 주석 ID 전수 확인 — `grep -rn "RESOURCE-EXPLORER-API-UI-DIFF-0\(4[7-9]\|5[0-9]\|60\)" src` · `grep -rn "RESOURCE-EXPLORER-UI-DESIGN-0\(2[0-9]\|3[01]\)" src`. api-query-contract §11-7의 지정 위치와 대조해 누락 파일이 없는지 확인 (depends on T318~T352)
 - [X] T359 **[실측]** 로그인 세션 GET만(서버 변경 0) — quickstart F0 + api-contract §14-7 순서: **A-12**(트리 `vmId`·`nsId`·`infraId`·`nodeGroupId` 값 형식) → **A-11**(신규 25 endpoint 실응답 200) → **B-6**(노드 CPU 구 metric·구 기간 파라미터 과도기 호환) → **DIFF-059/Q-12**(그룹 404) → **A-13**(vm GPU 501 여부). **T326보다 먼저 수행 권고** — 결과가 전환 방향을 바꾼다
 - [X] T360 T359 결과를 문서에 기록 — [contracts/api-contract.md](./contracts/api-contract.md) §14 "실측" 열, [api-ui-differences.md](./api-ui-differences.md) §K-6(A-11~13·B-6·Q-12), [quickstart.md](./quickstart.md) §F 실행 기록 절 추가 (depends on T359)
-- [ ] T361 T359가 A-12를 해소하면(트리 `vmId` = 순수 id 확인) `explorerIdentity.ts`와 `identitySource`를 **삭제**하고 DESIGN-030 상태를 "해소"로 갱신. 해소되지 않으면 **삭제하지 않고** 사유를 기록 in `src/features/resource-explorer/model/explorerIdentity.ts`·`model/explorerSelection.ts`·[ui-design-decisions.md](./ui-design-decisions.md) (depends on T359·T360; DESIGN-030)
+- [X] T361 → **Phase 41로 이관·세분화**. T359 실측으로 A-12가 해소돼(트리 `vmId` = 순수 id) 조건이 충족됐고, 삭제 작업을 T361~T365로 분해했다 — 아래 Phase 41 참조
 
 ---
 
@@ -823,32 +823,131 @@ Phase 35만으로도 "노드 CPU 모니터링이 계약에 없는 코드로 요�
 
 ---
 
-# Phase 41 태스크 (2026-09-18 실측 후속 — 잔여만)
+# Phase 41~44 태스크 (2026-09-18 실측 후속)
 
 **입력**: [plan.md Phase 7](./plan.md) · [quickstart.md §F 실측 기록](./quickstart.md) · [api-ui-differences.md §K-8](./api-ui-differences.md)
 
-Phase 6 게이트 G1~G3가 실측으로 해소됐고 **되돌릴 구현은 없다**(중단 조건 미발생).
-아래는 잠금 해제된 작업 1건과 외부 조건 대기 3건이다. 서로를 막지 않는다.
+**ID 보존**: T001~T360은 완료분이며 변경하지 않는다. `T361`은 plan·quickstart에서 "파싱 모듈 제거"로 참조되므로 **그 의미를 유지**한다.
 
-- [ ] T361 [재작업] A-12 해소로 `explorerIdentity.parseTreeId` fallback이 실서버에서 도달하지 않는다 —
-      `model/explorerIdentity.ts` 삭제 + `explorerSelection.ts`의 `pick`·`sources`·`identitySource` 제거 +
-      `types/explorer.ts`의 `IdentitySource` 제거 + DESIGN-019·030 상태를 "해소"로 갱신.
-      **`vmResourceId`(알람 스코프용 원형)는 유지한다** — 이원화는 폐지 대상이 아니다(DIFF-041).
-      **안전망 제거이므로 사용자 승인 후 착수** in `src/features/resource-explorer/model/explorerIdentity.ts`·`model/explorerSelection.ts`·`types/explorer.ts`·[ui-design-decisions.md](./ui-design-decisions.md) (depends on T359 완료·사용자 승인; DESIGN-030)
-- [ ] T362 [검증] **물리 노드 표본 유입 후** quickstart F4-1~F4-5(노드 CPU 9차트·`interval`·GPU만 `from/to/step`+DateField) ·
-      F2-1~F2-4(물리 노드 그룹 KPI·MDC 목록) · A-2(노드 식별자 = 트리 `resourceId`) 수행.
-      현재 트리에 `PHYSICAL_ROOT`·`MDC`·`PHYSICAL_HOST` 0건이라 미수행. 라우트 매핑은 404로 확인됨 (외부 조건 대기)
-- [ ] T363 [검증] **단일 역할 계정**으로 Q-12 잔여 확인 — "토큰 역할이 아닌 역할"의 그룹 루트 404.
-      이번 토큰은 `ADMIN,USER` 둘 다 보유해 재현 불가. 미존재 역할 404 + 서버 message는 확인 완료 (외부 조건 대기)
-- [ ] T364 [검증] VM `FILE_SYSTEM` 하위 마운트 자식이 있는 표본에서 `vmFsMount` 선택 경로 확인 —
-      이번 표본의 `FILE_SYSTEM`에 자식이 없어 미검증(DESIGN-026) (외부 조건 대기)
-- [ ] T365 [인계] **003 GPU 대시보드 신규 endpoint 3종** 인계 — `dashboards/gpu/filter-options` ·
-      `dashboards/gpu/thresholds`(GET·PUT). 2026-09-17→18 사이 Swagger에 추가됐으며 **008 범위 밖**이라 연동하지 않았다.
-      PUT이 있어 변경 작업 토스트 계약(`meta.toast`) 검토가 필요하다 — 003 담당 확인 (범위 밖)
-- [ ] T366 [검토] Q-13 — 신규 13화면(카테고리 11 + 그룹 루트 2) 레이아웃 사후 승인 (사용자 검토 대기)
+**전제**: Phase 6 게이트 G1~G3가 실측으로 해소됐고 **되돌릴 구현은 없다**(중단 조건 미발생).
+남은 것은 ① 잠금 해제된 정리 작업 1묶음 ② 외부 조건 대기 검증 ③ 범위 밖 인계다.
 
-## Phase 41 Dependencies
+**검증 방식**: 2026-09-18 사용자 결정대로 테스트 러너를 추가하지 않고 **quickstart 시나리오 + Chrome MCP**로 수행한다.
+순수 함수는 브라우저 콘솔 직접 호출(Phase 5 E7 선례).
 
-- **T361만 지금 가능**하고 나머지는 외부 조건(표본·계정·사용자) 대기다.
-- T362~T364는 서로 독립이며 어느 것도 T361을 막지 않는다.
-- T365는 008 범위 밖 인계 항목이라 이 feature의 완료 조건에 포함되지 않는다.
+---
+
+## Phase 41: User Story 1 — 트리 식별자 파싱 제거 (Priority: P1) 🎯 지금 가능
+
+**목표**: A-12 해소로 존재 이유를 잃은 `parseTreeId` fallback과 `identitySource` 추적을 제거해, 계약에 없는 트리 `id` 문법 의존을 끊는다.
+
+**독립 검증**: VM 계열 6화면(Namespace·Infra·NodeGroup·VM·VM CPU·VM 알람)이 `identitySource` 없이 실데이터로 동작한다.
+
+**⚠️ 안전망 제거이므로 사용자 승인 후 착수한다.** 근거: 실측 트리에서 `NAMESPACE.nsId`·`INFRA.infraId`·`NODE_GROUP.nodeGroupId`·`VIRTUAL_MACHINE.vmId`가 전부 순수 id로 제공됨(quickstart §F A-12).
+
+- [ ] T361 [US1] 식별자 취득을 **필드 단독**으로 전환 — `resolveSelection`의 `pick()`·`sources`·`identityOf()`·`source()` 제거하고 `nsNode.nsId`·`infraNode.infraId`·`item.nodeGroupId`·`vmNode.vmId`를 직접 읽는다. 필드 부재 시 종전대로 `unsupported('missing-identifier')`(방어 유지). **`vmResourceId`(알람 스코프용 `resourceId` 원형)는 그대로 둔다** — 이원화는 폐지 대상이 아니다(DIFF-041) in `src/features/resource-explorer/model/explorerSelection.ts` (depends on 사용자 승인; DESIGN-030, quickstart §F A-12; 검증 T365)
+- [ ] T362 [US1] `parseTreeId` 파싱 모듈 삭제 — 파일 제거 후 참조 0건 확인(`grep -rn "parseTreeId\|explorerIdentity" src`) in `src/features/resource-explorer/model/explorerIdentity.ts`(삭제) (depends on T361; 검증 T365)
+- [ ] T363 [P] [US1] `IdentitySource` 타입과 `ExplorerSelection` 5 kind(`namespace`·`infra`·`nodeGroup`·`vm`·`vmCategory`)의 `identitySource` 필드 제거 in `src/features/resource-explorer/types/explorer.ts`·`src/features/resource-explorer/model/explorerSelection.ts` (depends on T361; 검증 T365)
+- [ ] T364 [P] [US1] 문서 갱신 — [ui-design-decisions.md](./ui-design-decisions.md) DESIGN-019·030 상태를 "해소(모듈 삭제)"로, [contracts/api-contract.md](./contracts/api-contract.md) §12(트리 `id` 문법)에 "구현 의존 없음 — 참고용 기록" 명시, [api-ui-differences.md](./api-ui-differences.md) §K-2의 DIFF-031·DESIGN-019 행을 "해소"로 갱신 (depends on T361)
+- [ ] T365 [US1] 검증 — 콘솔에서 `resolveSelection`이 VM 계열 6 kind를 필드만으로 해석하는지 확인(`identitySource` 키 부재) + 브라우저에서 Namespace·Infra·NodeGroup·VM·VM CPU·VM 알람 6화면 실데이터 렌더 + `grep -rn "identitySource" src` 0건. TypeScript·ESLint·build 통과 per [quickstart.md](./quickstart.md) §F (depends on T361~T364)
+
+**체크포인트**: 계약에 없는 트리 `id` 문법에 대한 코드 의존이 0이 된다.
+
+---
+
+## Phase 42: 물리 노드 계열 검증 (표본 대기) ⏸
+
+**목표**: 구현은 끝났으나 **트리에 물리 노드가 0건**이어서 실데이터로 확인하지 못한 화면을 검증한다.
+
+**대기 조건**: 트리에 `PHYSICAL_ROOT`·`MDC`·`PHYSICAL_HOST`가 1건 이상 나타날 것. 현재 `physical-root/summary`가 `mdcCount:0, nodeCount:0`이다.
+
+**현재 확보한 근거**: 노드 5종 신규 카테고리 라우트는 404(`"노드를 찾을 수 없습니다"`)로 **매핑 확인됨** — 구현이 틀렸을 가능성은 낮다.
+
+- [ ] T366 [US3] 노드 하위 카테고리 10종 개요·목록 실데이터 — CPU·Memory·Network·File system·GPU + 신규 Disk I/O·Process·Service Status·Swap·System. 카드 수·목록 컬럼이 계약과 일치하는지, 미수집(`-`)·값 0·콜렉터 미탑재 배지가 구분되는지 per [quickstart.md](./quickstart.md) §F F3-1~F3-11 (표본 대기)
+- [ ] T367 [US5] 노드 CPU 모니터링 9차트 + 기간 `interval` — 요청에 `from`/`to`/`step`이 없고 DateField가 렌더되지 않는지. 구 metric(`CPU_USAGE`)이 403임은 확인됨 per [quickstart.md](./quickstart.md) §F F4-1·F4-3 (표본 대기)
+- [ ] T368 [US5] 노드 GPU 모니터링 — `from/to/step` 전송 + **DateField 렌더**(유일한 `range` 모드). 파라미터는 확인됐고 화면은 미확인 per [quickstart.md](./quickstart.md) §F F4-2·F4-4 (GPU 장착 노드 대기)
+- [ ] T369 [US2] MDC 화면 실데이터 — KPI 5·Top 5 지표 탭 전환 재조회·노드 목록 서버 필터/검색/정렬 per [quickstart.md](./quickstart.md) §B (표본 대기)
+- [ ] T370 [US8] 물리 노드 그룹 화면 실데이터 — KPI 3(**"가상자원" 라벨**)·상태 카드 4·노드 도넛·MDC 목록 스택바·이름 클릭 → 트리 `MDC` 이동 per [quickstart.md](./quickstart.md) §F F2-1~F2-4 (표본 대기)
+- [ ] T371 [US3] **A-2 확정** — 노드 조회 식별자가 트리 `PHYSICAL_HOST.resourceId`인지 실측. 마운트 `resourceId`=mountPath, GPU `resourceId`=gpuId 가정도 함께 확인하고 결과를 [contracts/api-contract.md](./contracts/api-contract.md) §6에 기록 (표본 대기)
+
+**체크포인트**: Phase 6 구현의 물리 노드 측 공백이 닫힌다. 표본이 없으면 "표본 없음 — 미수행"으로 기록하고 미지원으로 적지 않는다.
+
+---
+
+## Phase 43: 잔여 확인 (외부 조건 대기) ⏸
+
+- [ ] T372 [US8] **Q-12 잔여** — 단일 역할 계정으로 "토큰 역할이 아닌 역할"의 그룹 루트 404 재현. 2026-09-18 토큰은 `ADMIN,USER`를 모두 보유해 재현 불가였고, 미존재 역할 404 + 서버 message(`역할을 찾을 수 없습니다: NOPE`)는 확인 완료. 결과를 [api-ui-differences.md](./api-ui-differences.md) §K-8에 기록 (단일 역할 계정 대기)
+- [ ] T373 [US4] **`vmFsMount` 경로 검증** — VM `FILE_SYSTEM`에 마운트 자식이 있는 표본에서 마운트 선택 → 노드 FS 화면 재사용 동작 + 표본 없는 마운트의 404가 "표본 없음" 빈 상태로 처리되는지. 2026-09-18 표본의 `FILE_SYSTEM`은 자식이 없었다 per [quickstart.md](./quickstart.md) §F F3-10 (표본 대기)
+- [ ] T374 **Q-13 레이아웃 사후 승인** — 신규 13화면(카테고리 11 + 그룹 루트 2)의 카드 구성·라벨·빈 상태를 사용자가 검토하고, 변경 요청이 있으면 [ui-design-decisions.md](./ui-design-decisions.md) DESIGN-021~028에 반영 (사용자 검토 대기)
+
+---
+
+## Phase 44: 범위 밖 인계
+
+- [ ] T375 **003 GPU 대시보드 신규 endpoint 3종 인계** — `GET /api/v1/dashboards/gpu/filter-options` · `GET|PUT /api/v1/dashboards/gpu/thresholds`. 2026-09-17→18 사이 Swagger에 추가됐고 **008 범위가 아니라 연동하지 않았다**. `PUT`이 있어 변경 작업 토스트 계약(`meta.toast`, specs/025) 검토가 필요하다 — 003 담당에게 전달하고 [api-ui-differences.md](./api-ui-differences.md) §K-8 하단에 인계 기록 (008 완료 조건 아님)
+
+---
+
+## Phase 41~44 Dependencies
+
+### Phase 의존
+
+- **Phase 41만 지금 착수 가능**하다(사용자 승인 필요). Phase 42~43은 전부 외부 조건(표본·계정·사용자) 대기다.
+- Phase 41 내부: T361 → T362 (파일 삭제는 참조 제거 후) · T363·T364는 T361 이후 `[P]` · T365는 전부 완료 후.
+- **Phase 42~44는 Phase 41과 독립**이다. 물리 노드 표본이 먼저 들어오면 Phase 41 없이 Phase 42를 먼저 해도 된다.
+- T366~T371은 서로 **독립 병렬**(표본만 확보되면 동시 수행 가능).
+
+### User Story 의존
+
+- **US1(Phase 41, P1)**: 다른 스토리에 의존하지 않는다. VM 계열 식별자 경로만 건드린다.
+- **US2·US3·US5·US8(Phase 42)**: 서로 독립. 같은 표본을 공유할 뿐이다.
+- **US4(T373)**: US1과 독립(마운트 경로는 카테고리 해석과 별개).
+
+### 병렬 기회
+
+- Phase 41: T363·T364가 `[P]`(서로 다른 파일·문서).
+- Phase 42: T366~T371 **6개 전부 병렬** — 표본 확보 시 가장 큰 병렬 구간.
+
+---
+
+## 구현 전략
+
+### 지금 할 수 있는 것 = Phase 41 뿐
+
+승인만 있으면 T361~T365를 한 번에 끝낼 수 있다(파일 3개 수정 + 1개 삭제 + 문서 3개 + 검증).
+**되돌림 비용이 낮다** — A-12가 실측으로 확정돼 fallback이 도달하지 않음을 알고 있고, 문제가 생기면 커밋 하나를 되돌리면 된다.
+
+### 대기 중인 것
+
+| 대기 조건 | 풀리면 수행 |
+|---|---|
+| 물리 노드 표본 1건 | T366·T367·T369·T370·T371 (5개 병렬) |
+| GPU 장착 노드 | T368 |
+| 단일 역할 계정 | T372 |
+| 마운트 자식 있는 트리 | T373 |
+| 사용자 검토 | T374 |
+| 003 담당 전달 | T375 |
+
+### 중단 조건
+
+- T361 착수 후 VM 계열 화면에서 `missing-identifier`가 나타나면 **즉시 되돌린다.** 실측에서 모든 필드가 확인됐으므로 이 경우는 트리 응답 변경을 뜻하며, 파싱 복원이 아니라 **백엔드 확인**이 먼저다.
+- T366~T371에서 표본이 여전히 없으면 **"표본 없음 — 미수행"**으로 기록하고 미지원으로 적지 않는다(§11 판정 규칙).
+
+---
+
+## Phase 6 이전 미완료 태스크 (이월 — 이번 분해 범위 밖)
+
+아래는 Phase 4~5에서 넘어온 항목으로, 이번 실측과 무관하게 남아 있다.
+
+| 태스크 | 내용 | 상태 |
+|---|---|---|
+| T054 · T058 · T085 · T237 | 단위 테스트(T047 승인 시) | **2026-09-18 사용자 결정으로 브라우저 검증 채택** — 테스트 러너 미도입. T047 재승인 없이는 착수하지 않는다 |
+| T132 · T232 | A-10 — GPU 장치 알람 `resourceType=gpu`의 `resourceId` 값 규칙 | 미해소(백엔드 확인) |
+| T133 · T231 | B-4 — 트리 `HW_*` ↔ 020 물리 자산 `serverId` 대응 | 미해소(백엔드 확인). 물리 노드 표본 없어 판단 불가도 겹친다 |
+| T134 | Q-7 — 로그/트레이스 서브탭·상세(API 12종·Figma 정의됨) | 사용자 범위 결정 대기 |
+
+## 주의
+
+- `[P]` = 서로 다른 파일, 의존 없음. `[USn]` = spec.md User Story 대응.
+- **T001~T360은 완료분이므로 수정하지 않는다.** Phase 41의 `[재작업]`은 T361·T363(기존 코드 정리)뿐이다.
+- 신규 패키지·신규 innogrid 컴포넌트 도입 없음. 이번 범위는 **삭제와 검증**이다.

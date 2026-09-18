@@ -731,7 +731,7 @@ type TrendPeriod =
 `shared/api` `apiClient`를 그대로 쓴다 — 인증 헤더 주입·401 refresh 후 재시도·`PageResponse` 언래핑이 이미 들어 있어
 신규 25 endpoint에 인증/에러 처리 코드를 추가로 쓰지 않는다. 재시도 제외 상태(401·403·404·501)도 기존 `NO_RETRY` 규약을 따른다.
 
-## 구현 순서 (tasks Phase 35~40 — [tasks.md](./tasks.md) T318~T361)
+## 구현 순서 (tasks Phase 35~40 — [tasks.md](./tasks.md) T318~T361, **완료**)
 
 | Phase | 내용 | 태스크 | 의존 |
 |---|---|---|---|
@@ -741,6 +741,8 @@ type TrendPeriod =
 | **38** | [US4·US5] 신규 카테고리 화면 5 + VM FS 재사용 | T338~T345 | Phase 37 |
 | **39** | [US8] 그룹 루트 2화면 | T346~T352 | **독립 — 36~38과 병렬 가능** |
 | **40** | 검증·회귀·실측 | T353~T361 | 전부 |
+
+> Phase 35~40 전부 완료. T361(파싱 모듈 삭제)은 조건 충족으로 **Phase 41에서 T361~T365로 세분화**됐다.
 
 **MVP = Phase 35 + Phase 39**. 계약 드리프트 수정(기존 화면 복구)과 그룹 루트 2화면이 가장 작고 서로 독립적인 가치 단위다.
 
@@ -782,7 +784,7 @@ type TrendPeriod =
 | [contracts/api-query-contract.md](./contracts/api-query-contract.md) §11 | 갱신 — 선택 kind · 탭 · query key · 기간 유니언 · 스코프 어댑터 · 주석 위치 |
 | [ui-design-decisions.md](./ui-design-decisions.md) Phase 6 | 갱신 — DESIGN-020~031 |
 | [api-ui-differences.md](./api-ui-differences.md) §K | 갱신 — DIFF-047~060 · A-11~13 · B-6~7 · Q-12~13 |
-| [tasks.md](./tasks.md) Phase 35~40 | 갱신 — T318~T361 (**미착수**) |
+| [tasks.md](./tasks.md) Phase 35~40 | **완료** — T318~T361 |
 | [quickstart.md](./quickstart.md) Phase 6 | 갱신 — 검증 시나리오 SC-007~012 |
 | 소스 | **미구현** (사용자 지시) |
 ---
@@ -871,7 +873,7 @@ VIRTUAL_MACHINE
 
 ## 잔여 작업 (Phase 41)
 
-### 41-1. 즉시 가능 — T361 파싱 모듈 삭제
+### 41-1. 즉시 가능 — 파싱 모듈 삭제 (tasks T361~T365)
 
 **잠금 해제 조건 충족**: A-12 해소로 `explorerIdentity.parseTreeId` fallback이 실서버에서 도달하지 않는다.
 실측 트리에서 `NAMESPACE.nsId` · `INFRA.infraId` · `NODE_GROUP.nodeGroupId` · `VIRTUAL_MACHINE.vmId`가 전부 순수 id로 제공된다.
@@ -922,10 +924,10 @@ PUT /api/v1/dashboards/gpu/thresholds
 
 | 순서 | 작업 | 선행 |
 |---|---|---|
-| 1 | **T361** 파싱 모듈 삭제 | 사용자 승인 |
-| 2 | 물리 노드 표본 유입 후 F4-1~F4-5 · F2-1~F2-4 수행 | 표본 |
-| 3 | 단일 역할 계정으로 Q-12 잔여 확인 | 계정 |
-| 4 | Q-13 레이아웃 검토 반영 | 사용자 |
+| 1 | **T361~T365** 파싱 모듈 삭제(필드 단독 전환 → 파일 삭제 → 타입 정리 → 문서 → 검증) | 사용자 승인 |
+| 2 | **T366~T371** 물리 노드 표본 유입 후 검증(6개 병렬) | 표본 |
+| 3 | **T372** 단일 역할 계정으로 Q-12 잔여 확인 | 계정 |
+| 4 | **T373** vmFsMount 경로 · **T374** Q-13 레이아웃 검토 · **T375** 003 GPU 대시보드 인계 | 표본·사용자·003 담당 |
 
 **어느 것도 서로를 막지 않는다.** 1번만 지금 가능하고 나머지는 외부 조건 대기다.
 
@@ -945,6 +947,6 @@ PUT /api/v1/dashboards/gpu/thresholds
 |---|---|
 | [quickstart.md](./quickstart.md) §F 실측 기록 | 갱신 — 2026-09-18 실측 전문(대조 실험·A-11~13·B-6·Q-12) |
 | [api-ui-differences.md](./api-ui-differences.md) §K-8 | 갱신 — 판정 확정 표 |
-| [tasks.md](./tasks.md) | T359·T360 완료. **T361만 미착수**(승인 대기) |
+| [tasks.md](./tasks.md) | Phase 35~40 완료. **Phase 41~44(T361~T375) 미착수** — 41만 지금 가능(승인 대기), 42~44는 외부 조건 대기 |
 | [plan.md](./plan.md) Phase 7 | 본 절 |
 | 소스 | `groupRootErrorMessage` 1곳 수정(커밋 `167f038`) |
