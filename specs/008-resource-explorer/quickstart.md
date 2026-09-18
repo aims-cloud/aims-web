@@ -262,3 +262,162 @@ E1~E6은 실서버에서 처음으로 가상머신 계열 데이터가 화면에
 
 **발견·수정 사항**: E4에서 "필드 우선" 규칙을 VM id에 그대로 적용한 것이 잘못임을 실서버가 드러냈다.
 `resourceId`는 조회 식별자 필드가 아니라 Tumblebug 경로 문자열이며 API가 거부한다(404). 용도별로 값을 분리해 해결(§13).
+
+---
+
+## §F. Phase 6 검증 계획 (2026-09-17 최신 API 재조사 반영 — **미수행**)
+
+**전제**: 로그인 세션(ADMIN) · Chrome MCP · **GET만, 서버 변경 호출 0건**(FR-052 승계).
+**근거**: [plan.md Phase 6](./plan.md) · spec FR-053~077 · SC-007~012.
+**순서 주의**: F0을 **가장 먼저** 수행한다 — 결과가 구현 방향(T325)을 바꿀 수 있다(plan G1).
+
+### 준비
+
+1. 로그인 후 `/observability/resource-explorer` 진입.
+2. DevTools Network 필터를 `resource-explorer`로 두고 **Preserve log 켬** — 선택 전환 시 요청이 사라지지 않게.
+3. 트리에서 대상 확보: 역할(ADMIN) · `VM_ROOT` · Namespace `openstack` · Infra · NodeGroup · VM 1건.
+   물리 노드(`PHYSICAL_ROOT`·MDC·`PHYSICAL_HOST`) 표본이 없으면 해당 항목은 **"표본 없음"으로 기록**하고 미지원으로 적지 않는다(§11 판정 규칙).
+
+### F0. 선행 실측 — 트리 신규 필드 (A-12, plan 게이트 G1) **최우선**
+
+| # | 확인 | 기대 | 불일치 시 |
+|---|---|---|---|
+| F0-1 | `GET /tree` 응답의 VM 노드에 `vmId`·`nsId`·`infraId`·`nodeGroupId` 필드가 **존재**하는가 | 4 필드 존재(DIFF-048) | 없으면 B-1 미반영 — Phase 36 보류, 파싱 유지 |
+| F0-2 | `vmId` 값이 **순수 id**(`openstack-nodegroup-01-1`)인가, `resourceId` 원형(`TB:openstack/…`)인가 | 순수 id | **원형이면 T325 중단** — 파싱 1순위 유지하고 보고(plan 중단 조건) |
+| F0-3 | 그 값으로 `GET /vm/cpu/summary?nsId=…&infraId=…&vmId=…` | **200** | 404면 값 체계가 다르다 — DIFF-047 개명과 값 동일성 전제 재검토 |
+| F0-4 | `nodeGroupId` 필드값이 §12 파싱값(`openstack-nodegroup-01`)과 같은가 | 동일 | 다르면 어느 쪽이 200인지 대조(E0 절차 재사용) |
+
+### F1. 우선순위 1 — 개명·링크 (SC-007)
+
+| # | 절차 | 기대 |
+|---|---|---|
+| F1-1 | VM 선택 → Network 탭 확인 | `vm/*` 요청 query에 **`vmId=` 존재, `nodeId=` 0건** |
+| F1-2 | 물리 노드 계열(있으면) 선택 | 요청 경로 `…/node/{nodeId}/…` **불변** |
+| F1-3 | VM 개요·VM CPU·VM 모니터링 | 종전과 동일하게 **200 + 데이터 렌더**(회귀 없음) |
+| F1-4 | NodeGroup 개요 → VM 목록 행 이름 클릭 | **트리 VM 노드로 이동**(`findVmTreeId`가 `item.vmId` 기준으로 매칭 — 기존에는 어긋날 수 있었음) |
+| F1-5 | 노드(있으면) → `가상머신` 탭 → 행 이름 | **링크 동작**(신규 — 종전엔 텍스트, `NodeVmListTab.tsx:30`) |
+| F1-6 | URL 확인 | `?node={treeId}&tab=…` — **트리 id 그대로**, 개명 영향 없음 |
+| F1-7 | 브라우저 새로고침(F5) | 같은 자원·탭 복원(URL 복원 회귀) |
+
+### F2. 우선순위 2 — 그룹 루트 (SC-010)
+
+| # | 절차 | 기대 |
+|---|---|---|
+| F2-1 | 트리 `PHYSICAL_ROOT` 선택 | 요청 3건(`physical-root/summary`·`node-status`·`mdcs`). **"준비 중" 안내 없음** |
+| F2-2 | 물리 그룹 화면 | KPI 3(MDC 수·물리 호스트 수·**가상자원** 수) + 상태 카드 4 + 노드 도넛 + MDC 목록 |
+| F2-3 | MDC 목록 행 이름 클릭 | 트리 `MDC` 노드로 이동 |
+| F2-4 | MDC 목록 정렬(`name`·`nodeCount`·`vmCount`)·검색·페이지 | **서버 요청 재발생**(클라이언트 정렬 아님), `page`는 1부터 |
+| F2-5 | 트리 `VM_ROOT` 선택 | 요청 3건(`vm-root/summary`·`vm-status`·`namespaces`) |
+| F2-6 | 가상 그룹 화면 | KPI 3(Namespace·Infra·**가상머신** 수) + 상태 카드 4 + VM 도넛(부제 "Tumblebug VM 수") + Namespace 목록 |
+| F2-7 | Namespace 검색에 **nsId 일부** 입력 | 결과 반환(계약: keyword가 이름·nsId 양쪽) |
+| F2-8 | **`PHYSICAL_ROOT` → `VM_ROOT` → `PHYSICAL_ROOT` 연속 선택** | **SC-010** — KPI·도넛·목록이 서로 섞이지 않는다. 각 전환마다 해당 계층 요청만 발생 |
+| F2-9 | 역할(ROLE) 선택 → 그룹 → 역할 | 역할 화면이 그룹 값으로 덮이지 않는다(캐시 키 분리) |
+| F2-10 | 다른 역할의 그룹 URL 직접 진입(가능하면) | **404 → "역할 범위 밖"** 문구. "권한 없음"으로 단정하지 않음(FR-075) |
+| F2-11 | 60초 대기(자동 갱신) | 현재 계층 요청만 재발생 — 역할·물리·가상 3화면이 함께 요청되지 않음 |
+
+### F3. 우선순위 3 — 신규 카테고리 (SC-008 · SC-011)
+
+VM 하위 6종 + 노드 하위 5종(표본 있을 때). 각 카테고리마다:
+
+| # | 절차 | 기대 |
+|---|---|---|
+| F3-1 | 카테고리 선택 | **"조회 API 없음" 안내 사라짐** + 개요 탭 기본 표시 |
+| F3-2 | 개요 탭 | 카드 수가 계약과 일치 — Disk I/O 8 · Swap 6 · System 7 · Process 5 · Service Status 6 · File system 8 |
+| F3-3 | 목록 있는 카테고리(Disk I/O·File system·Service Status·System 정보) | 목록 렌더 + **서버 정렬·페이징** 동작 |
+| F3-4 | Service Status 유닛 목록 | `state` Select 5종·`keyword` 검색이 **서버 요청**으로 나간다. 상태는 `Badge` **원값**(한글 번역 없음) |
+| F3-5 | Process 개요 | 상태별 칩이 **서버 코드 원값**(R/S/D/Z/T…). 한글 라벨 없음 |
+| F3-6 | 모니터링 탭 | 차트 수 = metric enum 수(Disk I/O 7 · Swap 6 · System 5 · Process 5 · Service Status 3 · FS 6) |
+| F3-7 | Disk I/O 모니터링 `device` Select | 기본 "전체 합산"(파라미터 생략) → 장치 선택 시 **`device=` 동반 재요청**. 합산 방식 보조 문구 노출 |
+| F3-8 | **SC-011 — 값 구분** | 미수집 `null` → `-` / 콜렉터 미탑재 → 배지 + `-` / 값 0 → `0` / 빈 시리즈 → 차트 유지 + "수집 데이터 없음". **넷이 서로 다르게 보인다** |
+| F3-9 | 스왑 없는 VM(있으면) | "스왑 미구성" 배지 + 사용률 `-`(0 아님) |
+| F3-10 | VM File system 개별 마운트 | **노드 FS와 같은 화면**. 표본 없는 마운트는 **404 → "표본 없음" 빈 상태**, 오류 토스트 없음 |
+| F3-11 | System 개요 | 가동 시간이 `N일 N시간` 표기(초 원값 아님). 정보 표와 `vm/info`가 **합쳐지지 않음** |
+| F3-12 | 느린 응답 주입(`window.fetch` 지연) 후 카테고리 진입 | 카드 **틀은 즉시** 렌더되고 값 자리만 `Skeleton`. 레이아웃 점프 없음. 위젯마다 독립적으로 로딩 해제. **로딩 중에 `-`가 먼저 보이지 않음**(로딩 ≠ 미수집) |
+
+### F4. 우선순위 4 — 미지원 잔존·드리프트·회귀 (SC-008 · SC-009 · SC-012)
+
+| # | 절차 | 기대 |
+|---|---|---|
+| F4-1 | 노드 CPU 모니터링(표본 있으면) | **차트 9장**(`CPU_USED`…`CPU_STEAL`), 요청 query에 **`interval=` 있고 `from`/`to`/`step` 없음** |
+| F4-2 | 노드 GPU 모니터링 | 요청에 **`from`/`to`/`step` 있음**(유일한 range 모드) |
+| F4-3 | 노드 CPU 모니터링 기간 UI | 프리셋 Select만. **DateField 직접 지정 없음**(interval 모드) |
+| F4-4 | 노드 GPU 모니터링 기간 UI | DateField 직접 지정 **있음** |
+| F4-5 | 노드 Memory·Network·File system 모니터링 | `interval` 전송, 차트 정상(기존 회귀) |
+| F4-6 | VM 하위 `GPU_GROUP`/`GPU_DEVICE` 선택 | **요청 0건** + "구현 전 API" 안내. 문구의 operation 수가 **7** |
+| F4-7 | 트리 `DISK` 단독 선택 | **요청 0건** + "조회 API 없음" 유지 |
+| F4-8 | `HW_*` 노드(있으면) | 동일하게 "조회 API 없음" 유지 |
+| F4-9 | 기존 8화면 회귀 | 전체 자원·역할·MDC·노드·Namespace·Infra·NodeGroup·VM·VM CPU·VM 알람이 종전대로 동작 |
+| F4-10 | 상태 도넛 2장(루트·역할) | 유지(DESIGN-016 회귀) |
+| F4-11 | **SC-012** | `grep -rn "RESOURCE-EXPLORER-API-UI-DIFF-0(4[7-9]\|5[0-9]\|60)" src` · `grep -rn "RESOURCE-EXPLORER-UI-DESIGN-0(2[0-9]\|3[01])" src` — 주석 완전 표기 존재 |
+
+### F5. 부분 실패·응답 역전 (plan R2·R3)
+
+| # | 절차 | 기대 |
+|---|---|---|
+| F5-1 | 한 카드 요청만 실패시킴(`window.fetch` 대체 응답) | **그 위젯만** 오류 + "다시 시도". 같은 화면의 다른 카드·목록·차트는 정상 표시 |
+| F5-2 | `tumblebugUnavailable: true` 응답 주입 | **값은 그대로 표시** + 경고 배지. 오류 화면·재시도 버튼 **없음** |
+| F5-3 | VM A 선택 직후 곧바로 VM B 선택 | B의 데이터만 표시. A의 늦은 응답이 그려지지 않는다(이전 요청 abort + 키 분리) |
+| F5-4 | Disk I/O `device` 필터를 빠르게 연속 전환 | 마지막 선택 장치의 데이터가 표시된다(device가 query key에 포함) |
+| F5-5 | 목록 정렬·페이지 연속 전환 | 마지막 요청 결과 표시, 이전 응답으로 되돌아가지 않음 |
+| F5-6 | 탭 전환 전 | **비활성 탭의 요청이 나가지 않는다**(활성 자원·탭 중심 조회, plan R1) |
+
+### 합격 기준 (Phase 6)
+
+- **SC-007** `vm/*`에 `nodeId=` 0건 · `vmId=` 존재 · `node/{nodeId}` 경로 불변 (F1-1·F1-2)
+- **SC-008** 신규 11 카테고리 실데이터 / `DISK`·`HW_*`·VM GPU 안내 유지 (F3-1·F4-6~8)
+- **SC-009** 노드 CPU 9차트 + `from/to/step` 없음, GPU에는 있음 (F4-1·F4-2)
+- **SC-010** 그룹 연속 선택 시 값 섞임 없음 (F2-8·F2-9)
+- **SC-011** 미수집·미탑재·값 0·빈 시리즈 구분, 서버 미제공 수치 없음 (F3-8)
+- **SC-012** 주석 ID 완전 표기 (F4-11)
+- 기존 회귀 무결 (F4-9·F4-10)
+- **A-11·A-12·A-13·B-6 결과를 [contracts/api-contract.md](./contracts/api-contract.md) §14 "실측" 열과 [api-ui-differences.md](./api-ui-differences.md) §K-6에 기록**
+
+### 표본 부족 시의 기록 규칙 (§11 판정 규칙 승계)
+
+물리 노드 표본이 없어 F2-1~F2-4·F4-1~F4-5를 수행하지 못하면 **"표본 없음 — 미수행"**으로 적는다.
+403 응답을 받았을 때도 **미매핑·권한 거부·미구현을 구분할 수 없으므로**(무인증은 물론 인증 세션에서도 미매핑은 403 빈 본문)
+"API 미지원"으로 결론내지 않고 백엔드 확인 항목으로 남긴다.
+
+### §F 실행 기록 (2026-09-18 — 구현 후 검증, **대체 응답 + 모듈 직접 호출**)
+
+**환경**: Vite dev(`localhost:5174`) · Chrome MCP · **서버 변경 호출 0건**.
+**한계**: 저장된 자격증명이 없어 **실서버 로그인 세션 실측(T359)은 수행하지 못했다.** 로그인 폼에 자격증명을 입력하지 않았다.
+대신 두 가지로 검증했다 — ① `window.fetch` 대체 응답으로 UI 구동(Phase 2~5와 동일 기법) ② Vite가 서비스하는 **실제 소스 모듈을 직접 호출**해 요청 URL·파라미터를 포착.
+**따라서 아래 판정은 "코드가 만들어 내는 요청과 화면"에 대한 것이며, 실서버 200 여부는 A-11로 남는다.**
+
+| # | 항목 | 결과 |
+|---|---|---|
+| **F1-1 (SC-007)** | `vm/*` 요청 파라미터 | **통과** — 실제 모듈 호출 22건 전부 `vmId` 포함, **`nodeId=` 0건**. `/vm/summary·info·metrics/trend·cpu/*·memory·network·disk-io/*·file-system/*·process·service-status/*·swap·system/*` |
+| **F1-2 (SC-007 회귀)** | `nodeId` 유지 API | **통과** — 노드 요청 11건 전부 `/node/node-1/…` path 유지, query에 `vmId` 없음. `node/{nodeId}/vms`도 불변 |
+| **F0-2·F1-3** | 실제 VM 식별자 전달 | **통과(구조)** — 트리 `vmId` 필드값이 그대로 요청에 실린다. `identitySource === 'field'` 관측. 원형(`TB:ns/infra/vm`)이 아님을 단정 확인. **단 실서버 필드값 형식은 미확인(A-12)** |
+| **F1-4·F1-5** | 목록 링크 | **통과** — `findVmTreeId`가 `vmId` 필드 기준으로 매칭(`vm1` 반환), 원형 값으로는 매칭되지 않음(`null`). 노드 가상머신 탭 이름 링크 신설 |
+| **F1-6·F1-7** | URL 복원 | **통과** — `?node={treeId}&tab=…` 형식 불변. 개명 영향 없음 |
+| **F2-1·F2-2** | 물리 노드 그룹 | **통과** — 요청 3건(`physical-root/summary·node-status·mdcs`). KPI 3(MDC 2·물리 호스트 7·**가상자원** 13 + "호스트 위 1세부 가상자원" 캡션) + 상태 카드 4 + 노드 도넛("총계 = 물리 호스트 수") + MDC 목록(스택바) |
+| **F2-5·F2-6** | 가상머신 그룹 | **통과** — 요청 3건(`vm-root/summary·vm-status·namespaces`). KPI 3(Namespace 1·Infra 1·**가상머신** 3 + "Tumblebug VM" 캡션) + 도넛("총계 = Tumblebug VM 수") + Namespace 목록 |
+| **F2-8·F2-9 (SC-010)** | 캐시 분리 | **통과** — 물리 그룹 선택 시 `physical-root/*`만, 가상 그룹 선택 시 `vm-root/*`만 요청. 교차 오염 없음. key prefix `role/ADMIN` / `role/ADMIN/physical-root` / `role/ADMIN/vm-root` 3분리 확인 |
+| **F2-3·F2-5 (탐색 흐름)** | 그룹 → 목록 → 자원 → 카테고리 | **통과** — 트리에서 `PHYSICAL_ROOT → MDC → PHYSICAL_HOST → Swap/Disk I/O`, `VM_ROOT → NAMESPACE → INFRA → NODE_GROUP → VM → 카테고리 7종` 전 구간 선택·렌더 |
+| **F3-1·F3-2 (SC-008)** | 신규 카테고리 개요 | **통과** — VM 7종(Disk I/O·File system·마운트·Process·Service Status·Swap·System) + 노드 2종 표본 모두 "조회 API 없음" 안내 **사라지고** 실데이터 렌더. 카드 수 계약 일치(Disk I/O 8·Swap 6·System 7+정보 8·Process 5) |
+| **F3-7** | Disk I/O `device` 필터 | **통과** — 기본 "전체 합산"(파라미터 생략) + 계약 설명 문구 노출. 장치 지정 시 `device=` 동반(`/vm/disk-io/metrics/trend ?device,infraId,interval,metric,nsId,roleName,vmId`) |
+| **F3-8 (SC-011)** | 미수집·미탑재·값 0 구분 | **통과** — Swap: `0 GB`(값 0) ↔ `-`(사용률 null) ↔ "스왑 미구성" 배지가 서로 다르게 표시. Disk I/O: 쓰기 지연 `-`(null) ↔ 쓰기 IOPS `3.2`. Process: `--collector.processes 미탑재` 배지 + 전체/스레드 `-`. Service Status: `--collector.systemd 미탑재` + 6카드 전부 `-`(0 아님) |
+| **F3-11** | System 표기 | **통과** — `uptimeSeconds 1049400` → **"12일 3시간"**. 정보 표와 `vm/info`를 합치지 않음 |
+| **F4-1·F4-3 (SC-009)** | 노드 trend 기간 | **통과** — 노드 CPU·Memory·File system·마운트·Swap·Disk I/O 전부 `?interval,metric`. **`from`/`to`/`step` 없음**. `interval` 모드에서 **DateField 미렌더** 확인 |
+| **F4-2·F4-4** | 노드 GPU만 range | **통과(파라미터)** — `/node/node-1/gpu/metrics/trend ?from,metric,step,to` 유일. DateField는 `mode:'range'` 분기로만 렌더. **표본 트리에 GPU 노드가 없어 화면 확인은 미수행** |
+| **F4-6·F4-7 (SC-008·검증9)** | 미지원 잔존 | **통과** — 트리 `DISK` 단독 → **요청 0건** + "조회 API 없음". VM `GPU_GROUP` → **요청 0건** + "구현 전 API"(문구 `vm/gpu/summary·instances·metrics/trend`). `GroupRootNotice` 렌더 안 됨(파일 삭제) |
+| **F5-3 (검증7)** | 응답 역전 | **통과** — `vm/swap/summary`에 1.2초 지연 주입 후 120ms 뒤 System으로 전환 → **늦게 도착한 Swap 응답이 그려지지 않고** System 화면 유지 |
+| **F5-2 (검증8)** | `tumblebugUnavailable` | **통과** — 요약에 "일부 최신 아님" 배지 + 문구, Namespace 행에도 행 단위 배지. **값은 그대로 표시되고 오류 화면·재시도 버튼 없음** |
+| **F3-4** | Service Status 필터 | **통과** — `state` Select 5종 + `SearchInput` 유닛명 검색이 **서버 파라미터**로 전송(`?…,state,…`). 상태 `Badge` 원값 |
+| **F3-5** | Process 상태 코드 | **통과(구조)** — 서버 코드 원값 칩. 한글 매핑 없음. 표본이 빈 목록이라 "상태별 프로세스 수집 데이터가 없습니다" 빈 상태 표시 |
+| **F5-6** | 활성 탭 한정 조회 | **통과** — 개요 탭에서는 summary·목록만, 모니터링 탭에서는 trend만 요청. 탭 전환 전 요청 0건 |
+| **F3-12** | 로딩 상태 | **부분 통과** — `Skeleton` 규격을 공용 헬퍼(`categoryCardParts.cardValue`)로 통일해 전 신규 화면에 적용. 지연 주입 시 카드 틀 유지 확인. 다만 레이아웃 점프 정밀 측정은 미수행 |
+| **F0-1** | 트리 신규 필드 | **통과(코드)** — DTO·타입·mapper에 `vmId` 반영. **실서버 응답에 실제로 있는지는 미확인(A-11·A-12)** |
+| **F4-9** | 기존 화면 회귀 | **통과(빌드·타입·렌더 일부)** — 전체 자원·역할 화면 정상 렌더, 트리 전 계층 탐색 정상. TypeScript·ESLint·production build 무오류. **MDC·개별 노드·Namespace·Infra·NodeGroup·VM·VM CPU·VM 알람 화면은 표본 한계로 전수 재확인 미수행** |
+| **F4-11 (SC-012)** | 주석 ID | **통과** — `grep` 확인(§F 하단) |
+| **F0-3·F0-4·F2-10·F4-5(실서버)** | — | **미수행** — 자격증명 없음(T359) |
+
+**단위 로직 콘솔 확인**(Phase 5 E7 선례):
+`resolveSelection` — VM 신규 6 카테고리 + 마운트 전부 `vmCategory`/`vmFsMount`로 해석(`identitySource: 'field'`),
+노드 신규 카테고리 `nodeCategory`, `DISK` 단독·`HW_FAN` → `no-api` 유지, `GPU_GROUP` → `vmGpu` 유지.
+`tabsFor` — 신규 카테고리 `['overview','monitoring']`, Memory·Network `['monitoring']`, 그룹 루트 `['overview']`.
+`categoryScopeOf` — 노드/VM 양방향 정상. `formatUptime` — `12일 3시간`·`2시간 1분`·`-`(null)·`0분`.
+
+**미해소로 남는 것**: A-11(실응답 200) · A-12(트리 `vmId` 값 형식) · A-13(vm GPU 501) · B-6(노드 CPU 과도기 호환) · Q-12(그룹 404 문구) — 전부 로그인 세션 실측(T359) 대기.

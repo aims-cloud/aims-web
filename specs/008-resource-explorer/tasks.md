@@ -611,3 +611,212 @@ MVP = **Phase 27(게이트) + Phase 28**(도넛 2장). Phase 28은 트리 식별
 **MVP = Phase 32 + T307(Namespace·Infra)**. 파싱 모듈이 동작하는지 가장 얕은 계층(`ns:` 3세그먼트, `infra:` 4세그먼트)에서 먼저 확인한 뒤 깊은 계층으로 내려간다. T300 결과에 따라 NodeGroup(T308)만 분리 보류할 수 있으며, 그 경우에도 VM·VM CPU·VM 알람(T309~T311)은 `tbvm:` 파싱만으로 진행 가능하다.
 
 **중단 조건**: 실서버 트리 `id`가 §12 표와 다른 형태로 오면 파싱을 강행하지 말고 T316에 기록한 뒤 사용자에게 보고한다 — 틀린 식별자로 만든 화면은 "데이터 없음"과 구분되지 않는다.
+
+---
+
+# Phase 6 태스크 (2026-09-17 재조사 → 2026-09-18 분해, **미착수**)
+
+**입력**: [plan.md Phase 6](./plan.md) · [spec.md Phase 6](./spec.md) FR-053~077 · SC-007~012 ·
+[contracts/api-contract.md §14](./contracts/api-contract.md) · [contracts/api-query-contract.md §11](./contracts/api-query-contract.md) ·
+[ui-design-decisions.md Phase 6](./ui-design-decisions.md) DESIGN-020~031 · [data-model.md Phase 6](./data-model.md) · [quickstart.md §F](./quickstart.md)
+
+**ID 보존**: T001~T317(Phase 1~34)은 완료분이며 **변경하지 않는다**. Phase 6은 **T318부터** 이어 붙인다.
+기존 DIFF·DESIGN·A·B·D·Q ID도 폐기 대신 §K-7의 갱신 표에 기록된 방식으로만 개정한다.
+
+**작업 구분 표기**
+- **[재작업]** — 이미 구현된 코드가 최신 계약과 어긋나 고치는 것. 동작하던 화면이 대상이므로 **회귀 검증이 반드시 따른다**.
+- **[신규]** — 이번 재조사로 처음 생긴 API·화면·필드.
+
+**검증 방식 (2026-09-18 사용자 결정)**: 이 저장소에는 테스트 러너가 없다(`package.json` scripts = `dev`·`build`·`lint`·`preview`, devDependencies에 vitest/jest/testing-library 없음).
+**신규 패키지를 추가하지 않고**(헌법 III) Phase 2~5와 동일하게 **quickstart 시나리오 + Chrome MCP 브라우저 검증**으로 수행하며,
+순수 함수 단위 확인은 **브라우저 콘솔 직접 호출**로 한다(Phase 5 E7에서 `parseTreeId` 13케이스를 이 방식으로 검증한 선례).
+
+**각 작업의 구성**: 모든 구현 태스크는 ① 근거 문서 ② 타입 변경 ③ 호출부 ④ 담당 검증 태스크를 명시한다.
+
+## 필수 검증 항목 ↔ 태스크 대응 (사용자 지정 9종)
+
+| # | 필수 검증 항목 | 담당 태스크 | quickstart |
+|---|---|---|---|
+| 1 | 변경 대상 GET 요청이 `nodeId`가 아닌 `vmId`를 전달하는지 | **T324** | F1-1 |
+| 2 | `vmId`에 **실제 VM 식별자**가 전달되는지 | **T330** | F0-2·F0-3·F1-3 |
+| 3 | 여전히 `nodeId`를 요구하는 API의 회귀 | **T324** | F1-2 |
+| 4 | 같은 ID·이름을 가진 **물리/가상 자원의 캐시 분리** | **T352** | F2-8·F2-9·F2-11 |
+| 5 | 그룹 → 목록 → 개별 자원 → VM 카테고리 **탐색 흐름** | **T352** | F2-3·F2-5 |
+| 6 | 신규 VM 카테고리의 **개요·상세·차트** | **T344** | F3-1~F3-11 |
+| 7 | 빠른 그룹·자원·탭 전환 시 **응답 역전** | **T354** | F5-3~F5-6 |
+| 8 | 빈 그룹 · 미수집 · 권한 오류 · **부분 실패** | **T355** | F5-1·F5-2·F2-10·F3-8 |
+| 9 | 기존 **미지원 안내·요청 차단 로직의 제거** 여부 | **T353** | F4-6~F4-8 |
+
+---
+
+## Phase 35: 계약 정합 (Foundational — 블로킹) ⚠️
+
+**목적**: 현재 코드가 계약에 없는 metric 코드·기간 파라미터로 요청하고 있다. 이를 두고 신규 화면을 붙이면 같은 결함이 11벌 복제된다.
+
+**⚠️ 이 Phase 완료 전에는 어떤 화면 작업도 시작하지 않는다.**
+
+- [X] T318 [재작업] `vmParams()`를 `{roleName, nsId, infraId, vmId}`로 개명. **타입**: `VmScope.vmId` 주석을 `RESOURCE-EXPLORER-API-UI-DIFF-047`로 갱신(값은 순수 id — `resourceId` 원형 아님). **호출부**: `vm/*` 27 GET이 전부 이 함수를 경유하므로 개별 fetch 함수 수정 없음. **`nodePath()` 이하·타 feature·GET 이외는 건드리지 않는다**(FR-054) in `src/features/resource-explorer/api/resourceExplorerApi.ts` (FR-053; 검증 T324)
+- [X] T319 [P] [재작업] `CPU_TREND_METRICS`를 계약 9종(`CPU_USED·CPU_IDLE·CPU_USER·CPU_SYSTEM·CPU_IO_WAIT·CPU_NICE·CPU_IRQ·CPU_SOFT_IRQ·CPU_STEAL`)으로 교체하고 `VM_CPU_TREND_METRICS`와 **단일 상수로 통합**. **문서**: DIFF-019 주석을 `RESOURCE-EXPLORER-API-UI-DIFF-049`로 교체 in `src/features/resource-explorer/api/resourceExplorerQueries.ts` (FR-058; D-63; 검증 T324)
+- [X] T320 [재작업] **타입**: `TrendPeriod` 판별 유니언(`{mode:'interval'; interval}` / `{mode:'range'; from; to; step}`) 신설하고 기간→`step` 고정표를 **노드 GPU 전용**으로 축소 in `src/features/resource-explorer/model/period.ts` (FR-059; DIFF-050, D-64; 검증 T324)
+- [X] T321 [재작업] 노드 trend 5함수(`fetchCpuTrend`·`fetchMemoryTrend`·`fetchNetworkTrend`·`fetchFsTrend`·`fetchFsMountTrend`)를 `interval`로 전환. **`fetchGpuTrend`·`fetchGpuDeviceTrend`는 `from/to/step` 유지**(계약상 유일한 range 모드). **호출부**: `useResourceExplorerQueries`의 해당 훅 시그니처 동반 수정 in `src/features/resource-explorer/api/resourceExplorerApi.ts`·`hooks/useResourceExplorerQueries.ts` (depends on T320; FR-059; 검증 T324)
+- [X] T322 [재작업] `MonitoringTab` 기간 UI를 `TrendPeriod.mode`로 분기 — DateField 직접 지정은 `range`(노드 GPU)에서만 렌더하고 `interval`에서는 프리셋 Select만. **동작하지 않는 UI를 노출하지 않는다** in `src/features/resource-explorer/components/MonitoringTab.tsx` (depends on T320; FR-060; 검증 T324)
+- [X] T323 [재작업] Query Key에서 노드 카테고리 trend의 `from,to,step`을 `interval`로 교체(노드 GPU만 `from,to,step` 유지). **캐시 무효화**: `invalidateKeyFor`의 노드 카테고리 prefix 불변 확인 in `src/features/resource-explorer/api/resourceExplorerQueries.ts` (depends on T320; api-query-contract §11-4; 검증 T324)
+- [X] T324 **[검증 1·3]** 브라우저 — quickstart F1-1·F1-2·F4-1~F4-5. **SC-007**: `vm/*` 요청 query에 `vmId=` 존재·**`nodeId=` 0건**. **SC-009**: 노드 CPU 차트 9장 + 요청에 `from/to/step` **없음**, 노드 GPU 차트에는 **있음**. **회귀(항목 3)**: `…/node/{nodeId}/**` 요청 경로 불변, 노드 Memory·Network·FS 모니터링 정상. 기간 UI가 대상별로 다르게 렌더되는지 확인. **FR-055 확인**: `resourceExplorerMapper.ts` diff 0줄(응답 DTO·ViewModel 무변경) (depends on T318~T323)
+
+**체크포인트**: 기존 화면이 최신 계약으로 정상 동작한다. 이후 Phase는 병렬 가능.
+
+---
+
+## Phase 36: User Story 1 — 식별자 필드 반영과 트리 연결 (Priority: P1)
+
+**목표**: 트리 신규 `vmId` 필드로 VM 식별자 취득을 필드 우선으로 통일하고, 지금까지 성립하지 않던 **목록 행 → 트리 VM 노드** 이동을 연다.
+
+**독립 검증**: VM을 선택하면 실제 VM 식별자로 200이 오고, NodeGroup·노드 목록에서 VM 이름을 눌러 상세로 이동한다.
+
+- [X] T325 [P] [US1] [신규] **타입**: 트리 DTO에 `vmId: string | null` 추가(`nsId`·`infraId`·`nodeGroupId`는 기존 optional 선언 유지). **호출부**: mapper의 트리 항목 변환에 필드 매핑 추가. **문서**: `RESOURCE-EXPLORER-API-UI-DIFF-048` 주석 + 값 형식 미확인(A-12) 명시 in `src/features/resource-explorer/types/explorer.ts`·`api/resourceExplorerMapper.ts` (FR-056; 검증 T330)
+- [X] T326 [US1] [재작업] `resolveSelection`의 VM id 취득을 **필드 우선**으로 통일 — `item.vmId ?? parseTreeId(item.id)?.vmId ?? unsupported('missing-identifier')`. 현재의 "VM만 파싱 1순위" 예외(DESIGN-019 보강)를 해소한다. **`vmResourceId`(알람 스코프용 `resourceId` 원형)는 그대로 유지**(DIFF-041) in `src/features/resource-explorer/model/explorerSelection.ts` (depends on T325; FR-056; DESIGN-030; 검증 T330). **선행 권고: T359의 A-12 실측** — 필드값이 `resourceId` 원형이면 이 전환을 중단한다(plan 중단 조건)
+- [X] T327 [US1] [재작업] `explorerIdentity.ts` 주석 갱신 — "B-1 충족으로 fallback 전락, **A-12 해소 시 삭제**"와 삭제 조건을 명시. **파일·로직은 삭제하지 않는다**(FR-057) in `src/features/resource-explorer/model/explorerIdentity.ts` (depends on T326; DESIGN-030, D-62)
+- [X] T328 [US1] [재작업] `findVmTreeId`의 VM 분기를 **`item.vmId === match.vmId`**로 교체 — 현재 `item.resourceId`(트리 원형)와 목록 `vmId`(순수 id)를 비교해 대응이 어긋난다. **NodeGroup·Infra 분기와 `findTreeIdByResource`(물리 계열)는 변경하지 않는다** in `src/features/resource-explorer/model/explorerSelection.ts` (depends on T325; **선행 권고 T359의 A-12** — 필드값 형식이 다르면 매칭이 실패해 링크가 조용히 사라진다(G1); plan §1.3; DIFF-048; 검증 T330)
+- [X] T329 [US1] [신규] 노드 `가상머신` 탭 이름 링크 추가 — `resolveTreeId`를 연결하고 "`vmId` ↔ 트리 `resourceId` 대응이 계약에 없다"는 기존 주석(`NodeVmListTab.tsx:30`)을 DIFF-048 근거로 교체. 매칭 실패 시 링크 대신 텍스트(DIFF-012 규칙) in `src/features/resource-explorer/components/NodeVmListTab.tsx` (depends on T328; **선행 권고 T359의 A-12**(G1); plan §1.3; 검증 T330)
+- [X] T330 **[검증 2]** 브라우저 — quickstart F0-2·F0-3·F1-3~F1-7. **실제 VM 식별자 전달**: 트리 `vmId` 필드값이 그대로 요청에 실려 **200**이 오는지(404면 값 체계 불일치). `identitySource === 'field'` 관측. **콘솔 단위 확인**: `parseTreeId` 13케이스 회귀(E7 절차 재사용) + `findVmTreeId`가 `vmId` 기준으로 매칭되는지 직접 호출. **링크(실패 조건)**: NodeGroup VM 목록·노드 가상머신 탭에서 이름이 **링크로 렌더되고 실제로 이동**해야 한다. 텍스트로 떨어지면 **통과가 아니라 A-12 불일치**로 판정하고 T328을 되돌린다. **URL**: `?node={treeId}` 형태 불변 + F5 새로고침 복원 (depends on T325~T329)
+
+**체크포인트**: US1 독립 동작. VM 계열 전 화면이 필드 기반 식별자로 렌더된다.
+
+---
+
+## Phase 37: Foundational — 카테고리 스코프 일반화 (블로킹) ⚠️
+
+**목적**: 노드·VM 응답 스키마가 동형(DIFF-055)이므로 화면을 공유한다. 이 Phase 없이 Phase 38을 시작하면 카테고리 화면을 노드/VM 이중으로 쓰게 된다.
+
+- [X] T331 [신규] **타입**: `CategoryScope` 판별 유니언(`{kind:'node'; nodeId}` / `{kind:'vm'; roleName; nsId; infraId; vmId}`)과 `categoryRequest(scope, category, suffix)` 어댑터 신설 — 카테고리 URL·파라미터를 만드는 **유일한 지점**. **문서**: DESIGN-020 주석 in `src/features/resource-explorer/api/resourceExplorerApi.ts` (FR-063; D-65; 검증 T344)
+- [X] T332 [신규] **타입**: `NodeCategory`에 `diskIo·process·serviceStatus·swap·system` 5종, `VmCategoryKind`에 `diskIo·fileSystem·process·serviceStatus·swap·system` 6종, 신규 kind `vmFsMount` 추가. **호출부**: `CATEGORY_BY_TYPE`·`VM_CATEGORY_BY_TYPE` 매핑 확장. **VM 분기에도 마운트 탐지 추가** — 현재 `parentId.type === 'FILE_SYSTEM'` 검사(`explorerSelection.ts:195`)는 물리 분기 안에 있어 VM 경로에서 도달하지 못한다(M2). **`DISK` 단독과 `HW_*` 7종만 `no-api`로 남기고 사유 주석을 DIFF-054로 갱신**(FR-077). ⚠️ **이 태스크만 단독 머지하지 말 것** — 페이지 렌더 분기가 `if/else` + catch-all 구조라, 유니언만 넓히면 신규 카테고리가 오류 없이 **Memory·Network 차트로 조용히 오염된다**(예: Swap 화면에 `VM_NETWORK_TREND_METRICS`). **T345와 같은 커밋으로 처리한다** in `src/features/resource-explorer/model/explorerSelection.ts` (FR-061·062·077; DIFF-051·052·054; 검증 T344·T353)
+- [X] T333 [신규] `tabsFor` 확장 — 신규 카테고리 11종·`vmFsMount`는 `['overview','monitoring']`, **Memory·Network는 `['monitoring']` 유지**(요약 API 여전히 없음 — DESIGN-008). 그룹 루트는 T351에서 처리. ⚠️ **`tabsFor` 확장만으로는 화면에 반영되지 않는다** — `vmCategory`는 페이지가 `tabs={['monitoring']}`을 하드코딩해 이 함수를 우회한다(H1). T345에서 `tabs={tabsFor(selection)}`으로 바꿔야 효력이 생긴다 in `src/features/resource-explorer/model/explorerSelection.ts` (depends on T332; api-query-contract §11-3; 검증 T344)
+- [X] T334 [P] [신규] **타입**: 신규 카테고리 DTO 13종(`DiskIoSummary`·`DiskIoDeviceListItem`·`Swap*`·`System*`·`SystemInfo*`·`Process*`(+`StateCount`)·`ServiceStatusSummary*`·`ServiceUnitListItem*`) 전 필드 optional + mapper null 보존. **노드·VM 공유**(DIFF-055) in `src/features/resource-explorer/api/resourceExplorerApi.ts`·`api/resourceExplorerMapper.ts` (data-model Phase 6 §3; 검증 T344)
+- [X] T335 [P] [신규] 신규 metric 표 5종(Disk I/O 7 · Process 5 · Service Status 3 · Swap 6 · System 5)과 정렬 필드표(계약 description 열거분만) 추가. **정렬 필드를 추측하지 않는다** in `src/features/resource-explorer/api/resourceExplorerQueries.ts` (FR-064; api-contract §14-6; 검증 T344)
+- [X] T336 [P] [신규] `formatUptime(seconds)` 추가(`N일 N시간`) — 노드 정보의 `uptimeDays` 포맷과 **공유하지 않는다**(다른 필드·다른 단위) in `src/features/resource-explorer/model/explorerFormat.ts` (DESIGN-023; 검증 T344)
+- [X] T337 [신규] 신규 카테고리 API 함수 19종(VM) + 13종(노드)을 `categoryRequest` 경유로 작성. **신규 함수는 처음부터 `vmId`로 작성**(개명 대상 아님). 공통 `apiClient` 사용 — 인증 헤더·401 refresh·`NO_RETRY`(401·403·404·501)는 기존 규약 그대로 in `src/features/resource-explorer/api/resourceExplorerApi.ts` (depends on T331·T334; api-contract §14-1·§14-2; 검증 T344)
+
+**체크포인트**: 카테고리 화면을 스코프 무관하게 작성할 수 있다.
+
+---
+
+## Phase 38: User Story 4·5 — 신규 카테고리 화면 (Priority: P2)
+
+**목표**: 노드 5 + VM 6 = 11 카테고리를 신규 컴포넌트 **5개**로 덮는다(VM File system은 재사용으로 0개).
+
+**독립 검증**: 각 카테고리 선택 시 "조회 API 없음" 안내가 사라지고 개요 카드·목록·차트가 실데이터로 렌더된다.
+
+- [X] T338 [P] [US4] [신규] Disk I/O 화면 — 카드 8(B/s 자동 단위 변환은 DIFF-013 재사용, **지연 `null`→`-`**(0 아님)) + 장치 목록(서버 정렬·페이징, 사용률만 `GaugeCell`) + 모니터링 7 metric + **`device` Select**(기본 "전체 합산" = 파라미터 생략, 합산 방식 보조 문구). **타입**: `CategoryScope` prop만 받는다  **로딩**: 카드 값은 `Skeleton`(기존 `value(text, pending)` 헬퍼 재사용), 목록은 `Table` 로딩, 위젯 단위 독립(DESIGN 공통 로딩 규칙). in `src/features/resource-explorer/components/DiskIoOverview.tsx` (depends on T331·T334·T335; FR-061·062·065·066; DESIGN-021; 검증 T344)
+- [X] T339 [P] [US4] [신규] Swap 화면 — 카드 6 + 모니터링 6 metric. `totalGb===0 && usedPercent===null` → `Badge(neutral)` "스왑 미구성" + 사용률 `-`  **로딩**: 카드 값은 `Skeleton`(기존 `value(text, pending)` 헬퍼 재사용), 목록은 `Table` 로딩, 위젯 단위 독립(DESIGN 공통 로딩 규칙). in `src/features/resource-explorer/components/SwapOverview.tsx` (depends on T331·T334; FR-066; DESIGN-022; 검증 T344·T355)
+- [X] T340 [P] [US4] [신규] System 화면 — 카드 7(`formatUptime`) + 시스템 정보 표 8행(`collectStatus==='UNAVAILABLE'` → `Badge(warning)` + `-`) + 모니터링 5 metric. **VM에서 이 표와 `vm/info`를 합치지 않는다**(게스트 OS 실측 ↔ Tumblebug 메타)  **로딩**: 카드 값은 `Skeleton`(기존 `value(text, pending)` 헬퍼 재사용), 목록은 `Table` 로딩, 위젯 단위 독립(DESIGN 공통 로딩 규칙). in `src/features/resource-explorer/components/SystemOverview.tsx` (depends on T336; DESIGN-023; 검증 T344)
+- [X] T341 [P] [US4] [신규] Process 화면 — 카드 5 + 상태별 칩 목록(**서버 코드 원값** R/S/D/Z/T…, 한글 매핑 금지) + 콜렉터 미탑재 배지(`processCount`·`threadCount` `null` 시) + 모니터링 5 metric. **`StatusStackBar` 재사용 금지**(4버킷 전용, 의미가 다름)  **로딩**: 카드 값은 `Skeleton`(기존 `value(text, pending)` 헬퍼 재사용), 목록은 `Table` 로딩, 위젯 단위 독립(DESIGN 공통 로딩 규칙). in `src/features/resource-explorer/components/ProcessOverview.tsx` (depends on T331·T334; FR-066·067; DESIGN-024, D-67·D-68; 검증 T344·T355)
+- [X] T342 [P] [US4] [신규] Service Status 화면 — 카드 6(전 필드 `null` → "systemd 수집 미탑재" 배지 + `-`, `failedCount>0` → `Badge(error)`) + 유닛 목록(서버 `state` Select 5종·`keyword` 검색·정렬 3필드, 상태 `Badge` **원값**) + 모니터링 3 metric  **로딩**: 카드 값은 `Skeleton`(기존 `value(text, pending)` 헬퍼 재사용), 목록은 `Table` 로딩, 위젯 단위 독립(DESIGN 공통 로딩 규칙). in `src/features/resource-explorer/components/ServiceStatusOverview.tsx` (depends on T331·T334·T335; FR-065·067; DESIGN-025; 검증 T344·T355)
+- [X] T343 [US4] [재작업] VM File system 재사용 — `FileSystemOverview`·`FileSystemDetail`에 `CategoryScope` 주입, **새 컴포넌트를 만들지 않는다**. 마운트 `mount/summary`·`mount/info`의 **404를 "표본 없음" 빈 상태로 처리**(오류 토스트 없음). 기간이 노드도 `interval`이 되어 FS의 `from/to/step` 분기 소멸 in `src/features/resource-explorer/components/FileSystemOverview.tsx`·`FileSystemDetail.tsx` (depends on T331; FR-063·068; DESIGN-026, D-66; 검증 T344·T355)
+- [X] T345 [US4] [재작업] `ResourceExplorerPage` 렌더 분기 — 신규 `nodeCategory`·`vmCategory`·`vmFsMount` 배선. **`case 'nodeCategory'`·`case 'vmCategory'`의 if/else 체인을 `switch (selection.category)` + exhaustive check(`never`)로 교체**하고 `default`는 `UnsupportedNotice`로 떨어뜨린다 — 현재 구조는 미배선 카테고리를 Memory·Network 차트로 **조용히 오염**시킨다(C2). **탭은 `tabs={tabsFor(selection)}`로 교체** — 현재 `tabs={['monitoring']}` 하드코딩이 `tabsFor()`를 우회한다(H1). **`vmGpu` 안내 문구의 "8종"을 7 operation으로 정정**하되 안내 자체는 유지(여전히 501) in `src/pages/observability/ResourceExplorerPage.tsx` (depends on T338~T343; FR-076; DIFF-053; api-query-contract §11-2-1; 검증 T344·T353)
+- [X] T344 **[검증 6]** 브라우저 — quickstart F3-1~F3-12. 신규 11 카테고리 각각: **개요** 카드 수가 계약과 일치(Disk I/O 8·Swap 6·System 7·Process 5·Service Status 6·FS 8), **상세/목록** 서버 정렬·페이징·필터가 요청으로 나감(`page` 1-based), **차트** 수 = metric enum 수. **각 카테고리의 차트 제목이 해당 metric enum과 일치하는지 대조** — Swap 화면에 Network 지표가 뜨면 fallback 오염이다(C2). **탭 구성이 `tabsFor()` 결과와 일치**(Memory·Network만 모니터링 단독). **로딩**: 카드 틀 즉시 렌더 + 값만 `Skeleton`, 레이아웃 점프 없음(F3-12). Disk I/O `device` Select 전환 시 `device=` 동반 재요청. Process 상태 칩·systemd 상태가 **서버 원값**. System 가동 시간이 `N일 N시간` (depends on T345)
+
+**체크포인트**: US4·US5 독립 동작.
+
+---
+
+## Phase 39: User Story 8 — 물리 노드 그룹 · 가상머신 그룹 (Priority: P3)
+
+**목표**: `PHYSICAL_ROOT`·`VM_ROOT`에 전용 화면을 붙이고 DESIGN-012(안내 + 역할 목록 재표시)를 폐지한다.
+
+**독립 검증**: 두 그룹을 연속 선택해도 KPI·도넛·목록이 섞이지 않고, 그룹 → 목록 → 개별 자원으로 이동한다.
+
+**Phase 35~38과 독립** — 병렬 진행 가능(그룹 루트는 카테고리·식별자와 무관).
+
+- [X] T346 [US8] [신규] 그룹 루트 API 6종 + **타입** DTO 4종(`PhysicalRootSummary`·`PhysicalRootMdcListItem`·`VmRootSummary`·`VmRootNamespaceListItem`, `ResourceStatusSummary` 포함) — `fetchPhysicalRootSummary`·`NodeStatus`·`Mdcs` / `fetchVmRootSummary`·`VmStatus`·`Namespaces`. 공통 `apiClient`·`PageResponse` 사용 in `src/features/resource-explorer/api/resourceExplorerApi.ts`·`api/resourceExplorerMapper.ts` (DIFF-056·057; api-contract §14-3; 검증 T352)
+- [X] T347 [US8] [신규] **캐시 분리** — Query Key에 `physicalRoot`·`vmRoot` 추가하되 **`physical-root`/`vm-root` 계층 리터럴을 필수**로 넣는다. `invalidateKeyFor`에 두 kind 분기 추가 — **`['resource-explorer','role',roleName]`을 반환하면 안 된다**(역할·물리·가상 3화면이 함께 재요청). 두 그룹은 `roleName`만으로 식별되므로 리터럴이 유일한 구분자다 in `src/features/resource-explorer/api/resourceExplorerQueries.ts` (depends on T346; FR-072; DESIGN-031, D-71; 검증 T352)
+- [X] T348 [P] [US8] [신규] 물리 노드 그룹 화면 — KPI 3(MDC 수·물리 호스트 수·**"가상자원" 수**) + 상태 카드 4(Pending 보라) + `StatusDonutCard`(노드 상태, 총계=물리 호스트 수) + MDC 목록(`StatusStackBar` 스택바, 이름 → 트리 `MDC` 이동, `keyword`·정렬 3필드·페이징 서버 위임). **라벨 "가상자원"** — Tumblebug VM과 모수가 다르다  **로딩**: 카드 값은 `Skeleton`(기존 `value(text, pending)` 헬퍼 재사용), 목록은 `Table` 로딩, 위젯 단위 독립(DESIGN 공통 로딩 규칙). in `src/features/resource-explorer/components/PhysicalRootOverview.tsx` (depends on T346·T347; FR-069·071; DESIGN-027, D-72; 검증 T352)
+- [X] T349 [P] [US8] [신규] 가상머신 그룹 화면 — KPI 3(Namespace 수·Infra 수·**"가상머신" 수**) + 상태 카드 4 + `StatusDonutCard`(총계 = **Tumblebug VM 수**, 부제에 모수 명시) + Namespace 목록(이름 → 트리 `NAMESPACE` 이동, `keyword`는 **이름·nsId 양쪽**, 정렬 3필드)  **로딩**: 카드 값은 `Skeleton`(기존 `value(text, pending)` 헬퍼 재사용), 목록은 `Table` 로딩, 위젯 단위 독립(DESIGN 공통 로딩 규칙). in `src/features/resource-explorer/components/VmRootOverview.tsx` (depends on T346·T347; FR-070·071; DESIGN-028, D-72; 검증 T352)
+- [X] T350 [US8] [신규] `tumblebugUnavailable` **부분 성공 경고** — 요약은 KPI 카드 그룹 위 `Badge(warning)`, 목록은 **행 단위** 배지. **값을 숨기거나 오류 상태로 바꾸거나 재시도 버튼을 붙이지 않는다**(요청은 성공했다) in `src/features/resource-explorer/components/VmRootOverview.tsx`·`NamespaceOverview.tsx` (depends on T349; FR-073; DESIGN-029, D-69; 검증 T355)
+- [X] T351 [US8] [재작업] `tabsFor`에 `physicalRoot`·`vmRoot` = `['overview']` 반영, `ResourceExplorerPage`의 `GroupRootNotice` 분기를 신규 화면으로 교체, **`GroupRootNotice.tsx` 파일 삭제**(DESIGN-012 폐지). 그룹 루트 404(토큰 역할 불일치)는 **"역할 범위 밖"** 문구로 처리하고 재시도 버튼 없음 — **권한을 단정하지 않는다**(Q-12 미해소) in `src/features/resource-explorer/model/explorerSelection.ts`·`components/GroupRootNotice.tsx`(삭제)·`pages/observability/ResourceExplorerPage.tsx`·`api/resourceExplorerQueries.ts` (depends on T348·T349; FR-069·070·074·075; DIFF-059; 검증 T352·T353·T355)
+- [X] T352 **[검증 4·5 · SC-010]** 브라우저 — quickstart F2-1~F2-11. **캐시 분리(항목 4)**: `PHYSICAL_ROOT` → `VM_ROOT` → `PHYSICAL_ROOT` 연속 선택 시 KPI·도넛·목록 섞임 없음, 역할 화면이 그룹 값으로 덮이지 않음, 60초 자동 갱신에서 현재 계층만 재요청. **탐색 흐름(항목 5)**: 그룹 → MDC/Namespace 목록 행 클릭 → 개별 자원 → VM 카테고리까지 연속 이동. 목록 정렬·검색·페이지가 서버 요청으로 나감 (depends on T346~T351)
+
+**체크포인트**: US8 독립 동작. 기존 역할·MDC·Namespace·Infra·NodeGroup 화면은 **대체되지 않고 그대로**(FR-074).
+
+---
+
+## Phase 40: 검증 · 회귀 · 실측 (Polish & Cross-Cutting)
+
+- [X] T353 **[검증 9 · SC-008]** 브라우저 — quickstart F4-6~F4-8. **미지원 안내·요청 차단 제거 확인**: 신규 11 카테고리에서 "조회 API 없음" 안내가 **사라지고** 요청이 나간다. **잔존해야 하는 것**: 트리 `DISK` 단독·`HW_*` 7종은 요청 0건 + "조회 API 없음" 유지, VM `GPU_GROUP`/`GPU_DEVICE`는 요청 0건 + "구현 전 API"(문구의 operation 수 **7**). `GroupRootNotice`가 더는 렌더되지 않음 (depends on T345·T351)
+- [X] T354 **[검증 7]** 브라우저 — quickstart F5-3~F5-6. **응답 역전**: VM A 선택 직후 곧바로 VM B 선택 시 B 데이터만 표시(이전 요청 abort + 키 분리), Disk I/O `device` 필터 빠른 연속 전환 시 마지막 선택 장치 데이터, 목록 정렬·페이지 연속 전환 시 이전 응답으로 되돌아가지 않음, 그룹↔자원↔탭 빠른 전환. **비활성 탭 요청 0건**(활성 자원·탭 중심 조회). **`placeholderData`/`keepPreviousData`가 어디에도 추가되지 않았는지 코드 확인** (depends on T344·T352)
+- [X] T355 **[검증 8]** 브라우저 — quickstart F5-1·F5-2·F2-10·F3-8·F3-9. **빈 그룹**: 자원 0건 그룹에서 스택바 0/0/0/0·목록 빈 상태(오류 아님). **미수집**: `null`→`-` / 콜렉터 미탑재→배지+`-` / 값 0→`0` / 빈 시리즈→차트 유지+"수집 데이터 없음" **네 가지가 서로 다르게 보임**(SC-011). **권한 오류**: 타 역할 그룹 404 → "역할 범위 밖"(권한 단정 없음). **부분 실패**: `window.fetch` 대체 응답으로 한 위젯만 실패시켜 **그 위젯만** 오류+재시도, 나머지 정상 / `tumblebugUnavailable:true` 주입 시 **값 유지 + 경고 배지**, 오류 화면·재시도 버튼 없음 (depends on T344·T350·T351)
+- [X] T356 **[회귀]** 브라우저 — [quickstart.md](./quickstart.md) §F F4-9·F4-10. 기존 화면 무결: 전체 자원·역할·MDC·개별 노드·Namespace·Infra·NodeGroup·VM·VM CPU·VM 알람 10화면이 종전대로 동작, 상태 도넛 2장(루트·역할) 유지, 수집 서비스 목록 유지. **표본 없어 미수행한 항목은 "표본 없음 — 미수행"으로 기록**하고 미지원으로 적지 않는다 (depends on T324·T330·T344·T352)
+- [X] T357 TypeScript · ESLint · production build — `package.json` 실제 scripts만 사용(`npm run lint`·`npm run build`). **존재하지 않는 `npm test`를 실행하지 않는다** (depends on T318~T352)
+- [X] T358 **[SC-012]** 주석 ID 전수 확인 — `grep -rn "RESOURCE-EXPLORER-API-UI-DIFF-0\(4[7-9]\|5[0-9]\|60\)" src` · `grep -rn "RESOURCE-EXPLORER-UI-DESIGN-0\(2[0-9]\|3[01]\)" src`. api-query-contract §11-7의 지정 위치와 대조해 누락 파일이 없는지 확인 (depends on T318~T352)
+- [ ] T359 **[실측]** 로그인 세션 GET만(서버 변경 0) — quickstart F0 + api-contract §14-7 순서: **A-12**(트리 `vmId`·`nsId`·`infraId`·`nodeGroupId` 값 형식) → **A-11**(신규 25 endpoint 실응답 200) → **B-6**(노드 CPU 구 metric·구 기간 파라미터 과도기 호환) → **DIFF-059/Q-12**(그룹 404) → **A-13**(vm GPU 501 여부). **T326보다 먼저 수행 권고** — 결과가 전환 방향을 바꾼다
+- [ ] T360 T359 결과를 문서에 기록 — [contracts/api-contract.md](./contracts/api-contract.md) §14 "실측" 열, [api-ui-differences.md](./api-ui-differences.md) §K-6(A-11~13·B-6·Q-12), [quickstart.md](./quickstart.md) §F 실행 기록 절 추가 (depends on T359)
+- [ ] T361 T359가 A-12를 해소하면(트리 `vmId` = 순수 id 확인) `explorerIdentity.ts`와 `identitySource`를 **삭제**하고 DESIGN-030 상태를 "해소"로 갱신. 해소되지 않으면 **삭제하지 않고** 사유를 기록 in `src/features/resource-explorer/model/explorerIdentity.ts`·`model/explorerSelection.ts`·[ui-design-decisions.md](./ui-design-decisions.md) (depends on T359·T360; DESIGN-030)
+
+---
+
+## Phase 35~40 Dependencies
+
+### Phase 의존
+
+- **Phase 35(T318~T324)는 블로킹** — 현재 코드가 계약과 어긋나 있어, 이를 두고 신규 화면을 붙이면 같은 오류가 11벌 복제된다.
+- **Phase 37(T331~T337)은 Phase 38의 전제** — 스코프 어댑터·유니언·DTO가 없으면 카테고리 화면을 노드/VM 이중으로 쓰게 된다.
+- **Phase 36(US1)과 Phase 39(US8)는 서로 독립**이며 Phase 35 이후 병렬 가능.
+- **Phase 39는 Phase 36~38과도 독립** — 그룹 루트는 식별자·카테고리와 무관하다.
+- **T359(실측)는 다른 모든 태스크와 독립적으로 가장 먼저** 수행하는 편이 낫다 — A-12 결과가 T326의 전환 방향을 바꾼다.
+
+### User Story 의존
+
+- **US1(Phase 36, P1)**: Phase 35 완료 후 시작. 다른 스토리에 의존하지 않는다.
+- **US4·US5(Phase 38, P2)**: Phase 35 + Phase 37 완료 후 시작. US1과 독립적으로 검증 가능(물리 노드 카테고리는 식별자 변경과 무관).
+- **US8(Phase 39, P3)**: Phase 35 완료 후 시작. **US1·US4와 완전 독립**.
+
+### 병렬 기회
+
+- Phase 35: T319(metric 표)는 T318·T320과 다른 관심사라 `[P]`.
+- Phase 36: T325는 `[P]`(타입·mapper 단독). T326~T329는 같은 파일을 만져 순차.
+- Phase 37: T334·T335·T336이 서로 다른 파일이라 `[P]`.
+- Phase 38: **T338~T342 5개 화면이 전부 `[P]`** — 서로 다른 파일, 의존 없음. 가장 큰 병렬 구간.
+- **Phase 38 순서 주의**: 5개 화면 → **T345(페이지 배선)** → **T344(검증)**. 배선 없이는 화면이 렌더되지 않아 검증이 불가능하다. T332(유니언 확장)는 T345와 같은 커밋이어야 한다(C2).
+- Phase 39: T348·T349가 `[P]`.
+
+### 병렬 실행 예시 (Phase 38)
+
+```
+# Phase 37 완료 후 5개 카테고리 화면을 동시에:
+T338 DiskIoOverview.tsx
+T339 SwapOverview.tsx
+T340 SystemOverview.tsx
+T341 ProcessOverview.tsx
+T342 ServiceStatusOverview.tsx
+```
+
+---
+
+## 구현 전략
+
+### MVP = Phase 35 + Phase 39
+
+계약 드리프트 수정(**기존 화면 복구**)과 그룹 루트 2화면이 가장 작고 서로 독립적인 가치 단위다.
+Phase 35만으로도 "노드 CPU 모니터링이 계약에 없는 코드로 요청하던" 문제가 해소되므로 **단독 배포 가치가 있다**.
+
+### 증분 전달
+
+1. **T359 실측** → A-12 확인 (방향 결정)
+2. **Phase 35** → 기존 화면 계약 정합 → T324 검증 → 배포 가능
+3. **Phase 39** → 그룹 루트 2화면 → T352 검증 → 배포 가능 (Phase 36~38과 무관)
+4. **Phase 36** → 식별자·링크 → T330 검증 → 배포 가능
+5. **Phase 37 + 38** → 신규 카테고리 11종 → T344 검증 → 배포 가능
+6. **Phase 40** → 교차 검증(T353~T356) + 정리(T357~T361)
+
+### 중단 조건
+
+- **T359에서 트리 `vmId`가 `resourceId` 원형으로 확인되면 T326의 "필드 우선" 전환을 중단**하고 파싱 1순위를 유지한 채 보고한다 — 틀린 식별자로 만든 화면은 "데이터 없음"과 구분되지 않는다(Phase 5 중단 조건 승계).
+- **T359에서 신규 endpoint가 403이면** 미매핑·권한 거부·미구현을 구분할 수 없으므로(§11) 화면을 "구현 전"으로 단정하지 말고 백엔드에 확인한다.
+- 물리 노드 표본이 없어 수행 못 한 검증은 **"표본 없음 — 미수행"**으로 기록하고 **미지원으로 적지 않는다**.
+
+## 주의
+
+- `[P]` = 서로 다른 파일, 의존 없음. `[USn]` = spec.md User Story 대응.
+- **T001~T317은 완료분이므로 수정하지 않는다.** Phase 6에서 기존 코드를 고치는 것은 `[재작업]` 표기된 태스크뿐이며, 그 대상은 전부 계약 변경에 따른 것이다.
+- 모든 구현 태스크의 주석에 관련 ID를 **완전 표기**로 남긴다(`RESOURCE-EXPLORER-API-UI-DIFF-0NN` / `RESOURCE-EXPLORER-UI-DESIGN-0NN`) — 위치는 api-query-contract §11-7.
+- 이번 범위는 **GET 전용**이라 변경 토스트(`mutationToast`) 대상이 없다. 공통 토스트 계약은 건드리지 않는다.
+- 신규 패키지 0 · 신규 innogrid 컴포넌트 0(전부 기존 사용 실적 있는 `Table`·`Select`·`Badge`·`LineChart`).
