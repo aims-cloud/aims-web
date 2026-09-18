@@ -884,7 +884,9 @@ Phase 35만으로도 "노드 CPU 모니터링이 계약에 없는 코드로 요�
 
 ## Phase 44: 범위 밖 인계
 
-- [ ] T375 **003 GPU 대시보드 신규 endpoint 3종 인계** — `GET /api/v1/dashboards/gpu/filter-options` · `GET|PUT /api/v1/dashboards/gpu/thresholds`. 2026-09-17→18 사이 Swagger에 추가됐고 **008 범위가 아니라 연동하지 않았다**. `PUT`이 있어 변경 작업 토스트 계약(`meta.toast`, specs/025) 검토가 필요하다 — 003 담당에게 전달하고 [api-ui-differences.md](./api-ui-differences.md) §K-8 하단에 인계 기록 (008 완료 조건 아님)
+- [ ] T375 **003 GPU 대시보드 신규 endpoint 3종 인계** — `GET /api/v1/dashboards/gpu/filter-options` · `GET|PUT /api/v1/dashboards/gpu/thresholds`. 2026-09-17→18 사이 Swagger에 추가됐고 **008 범위가 아니라 연동하지 않았다**. `PUT`이 있어 변경 작업 토스트 계약(`meta.toast`, specs/025) 검토가 필요하다 — 003 담당에게 전달하고 [api-ui-differences.md](./api-ui-differences.md) §K-8 하단에 인계 기록 (008 완료 조건 아님). **2026-09-18 재조사에서 이 태그가 `vmId` 필터를 받아 VM GPU 대안 API가 될 수 있음이 드러났다**(§K-9) — 인계 시 함께 전달한다
+- [ ] T376 [US4] **A-14 확정** — `dashboards/gpu/filter-options`의 `vms[].id`가 트리 `VIRTUAL_MACHINE.vmId`와 같은 식별 체계인지 대조. 2026-09-18 실측에서 이 환경에 GPU 장착 VM이 0건(`vms:[]`, `compute/gpu` 전 지표 0.0)이라 판정 불가였다. 결과를 [api-ui-differences.md](./api-ui-differences.md) §K-9에 기록 (**GPU 장착 VM 표본 대기**)
+- [ ] T377 **Q-14 결정** — VM GPU 노드에 `dashboards/gpu` 대안 API를 차용할지. 응답 성격이 다르다(대시보드 = 할당·유휴·고활용 GPU 수·VRAM 집계·Top N / `vm/gpu/*` = 인스턴스별 util·VRAM·타입·할당). 차용 시 "대시보드 API 차용"임을 DESIGN에 명시하고 `vm/gpu/*` 화면 요구와 구분한다 (**사용자 결정 + T376 선행**)
 
 ---
 

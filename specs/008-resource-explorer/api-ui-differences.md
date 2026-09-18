@@ -407,3 +407,49 @@ ROOT  (root/summary·node-status·vm-status·roles)
 
 **부수 확인**: 실트리에서 `DISK`는 `DISK_IO`·`FILE_SYSTEM`을 자식으로 갖는 **그룹 노드**이며 대응 API가 없다 —
 2026-09-18 "Disk 클릭 시 펼침/접힘만" 변경이 실제 구조와 일치한다. `GPU_GROUP` id 접두는 `cat:`이 아니라 `gpus:`다.
+
+### K-9. VM GPU 노드 메트릭 재조사 (2026-09-18 — 사용자 지적으로 재검토)
+
+**지적**: "자원 탐색기에서 GPU 노드를 선택했을 때 나타나는 메트릭" — 실서버 트리에서 클릭 가능한 GPU 노드는
+VM 하위 `GPU_GROUP`(id 접두 `gpus:`)이고, 현재 "구현 전 API" 안내만 표시된다.
+
+**이전 판단의 결함**: A-13에서 `resource-explorer/vm/gpu/**` **한 태그만** 확인하고 "API 없음"으로 결론냈다.
+`GPU 대시보드`·`컴퓨팅`·`리소스 모니터링` 태그에 **`vmId`를 받는 GPU endpoint가 존재**하는데 대조하지 않았다.
+DIFF-045에서 다른 카테고리에는 전 태그 대조를 했으면서 GPU에는 하지 않은 누락이다.
+
+| ID | 내용 |
+|---|---|
+| RESOURCE-EXPLORER-API-UI-DIFF-061 | **VM GPU 대안 API 존재 확인** — `GPU 대시보드` 태그의 6 endpoint가 `vmId`(array) 필터를 받고 **전부 200**이다. `vm/gpu/**`(403 미매핑)와 달리 **매핑돼 동작한다** |
+
+**실측 (2026-09-18, ADMIN 토큰 · GET만 · 서버 변경 0)**
+
+| endpoint | 결과 |
+|---|---|
+| `GET /dashboards/gpu/filter-options` | **200** — `{roles:[],deploymentIds:[],vms:[],gpuTypes:[],allocationTypes:[]}` |
+| `GET /dashboards/gpu/summary?vmId=openstack-nodegroup-01-1` | **200** — `{allocatedGpuCount:0,idleGpuCount:0,highUtilizationGpuCount:0,vramUtilization:0,vramUsedMb:0,vramTotalMb:0,peakVramMb:0}` |
+| `GET /dashboards/gpu/rankings/gpus?metric=GPU_UTILIZATION&vmId=…` | **200** — `[]` |
+| `GET /dashboards/gpu/distributions/vms?vmId=…` | **200** — `[]` |
+| `GET /dashboards/gpu/trends/gpus?metric=…&from=&to=&vmId=…` | **200** — `[]` (단 **`from`/`to`는 ISO 8601 필수**, Unix 초는 403) |
+| `GET /dashboards/gpu` (통합) | **200** — summary 0 + 전 배열 빈 값 |
+| `GET /compute/gpu` · `GET /monitoring/resources/gpu` | **200** — 전 지표 0.0 |
+| `GET /monitoring/resource-explorer/vm/gpu/summary` | **403** — 미매핑(A-13 유지) |
+
+**결론: 연동 가능하지만 지금은 검증할 수 없다.**
+
+1. **대안 API는 살아 있다** — `vm/gpu/**`와 달리 200이고 `vmId` 스코프를 받는다.
+2. **그러나 이 환경에 GPU가 한 대도 없다** — `filter-options.vms`가 **빈 배열**이고 `compute/gpu`·`resources/gpu`도 전 지표 0.0.
+   즉 GPU 장착 VM이 0건이다.
+3. **따라서 대시보드 `vmId`가 트리 `vmId`와 같은 식별 체계인지 확인할 수 없다.** 비교할 데이터가 없다.
+   대시보드는 `role`·`deploymentId`로 스코프를 잡고 자원 탐색기는 `roleName`·`nsId`·`infraId`를 쓴다 — 어휘가 달라
+   같다고 가정할 근거가 없다(DIFF-045에서 대안 API를 기각한 것과 같은 사유).
+4. **트리는 GPU가 없는 VM에도 `GPU_GROUP` 노드를 내려준다** — 노드 존재가 GPU 보유를 뜻하지 않는다.
+
+**미해소 (신규)**
+
+| ID | 질문 | 확인 대상 |
+|---|---|---|
+| A-14 | `dashboards/gpu`의 `vmId` 값이 트리 `VIRTUAL_MACHINE.vmId`와 같은 체계인가 | **GPU 장착 VM 표본** 필요. `filter-options.vms[].id`를 트리 `vmId`와 대조하면 즉시 판정된다 |
+| Q-14 | 대안 API를 VM GPU 화면에 차용할지 | **사용자 결정**. 응답 성격이 다르다 — 대시보드는 *할당·유휴·고활용 GPU 수 / VRAM 집계 / Top N*, `vm/gpu/*`는 *인스턴스별 util·VRAM·타입·할당 정보*. 같은 화면 요구를 만족하지 않는다 |
+
+**현재 조치**: "구현 전 API" 안내 **유지**. 근거가 ①에서 ②로 바뀌었으므로 안내 문구의 의미도 정정해 기록한다 —
+`vm/gpu/**`는 여전히 미구현이고, 대안 API는 있으나 식별자 검증이 불가능하다.
