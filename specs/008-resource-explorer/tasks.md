@@ -820,3 +820,35 @@ Phase 35만으로도 "노드 CPU 모니터링이 계약에 없는 코드로 요�
 - 모든 구현 태스크의 주석에 관련 ID를 **완전 표기**로 남긴다(`RESOURCE-EXPLORER-API-UI-DIFF-0NN` / `RESOURCE-EXPLORER-UI-DESIGN-0NN`) — 위치는 api-query-contract §11-7.
 - 이번 범위는 **GET 전용**이라 변경 토스트(`mutationToast`) 대상이 없다. 공통 토스트 계약은 건드리지 않는다.
 - 신규 패키지 0 · 신규 innogrid 컴포넌트 0(전부 기존 사용 실적 있는 `Table`·`Select`·`Badge`·`LineChart`).
+
+---
+
+# Phase 41 태스크 (2026-09-18 실측 후속 — 잔여만)
+
+**입력**: [plan.md Phase 7](./plan.md) · [quickstart.md §F 실측 기록](./quickstart.md) · [api-ui-differences.md §K-8](./api-ui-differences.md)
+
+Phase 6 게이트 G1~G3가 실측으로 해소됐고 **되돌릴 구현은 없다**(중단 조건 미발생).
+아래는 잠금 해제된 작업 1건과 외부 조건 대기 3건이다. 서로를 막지 않는다.
+
+- [ ] T361 [재작업] A-12 해소로 `explorerIdentity.parseTreeId` fallback이 실서버에서 도달하지 않는다 —
+      `model/explorerIdentity.ts` 삭제 + `explorerSelection.ts`의 `pick`·`sources`·`identitySource` 제거 +
+      `types/explorer.ts`의 `IdentitySource` 제거 + DESIGN-019·030 상태를 "해소"로 갱신.
+      **`vmResourceId`(알람 스코프용 원형)는 유지한다** — 이원화는 폐지 대상이 아니다(DIFF-041).
+      **안전망 제거이므로 사용자 승인 후 착수** in `src/features/resource-explorer/model/explorerIdentity.ts`·`model/explorerSelection.ts`·`types/explorer.ts`·[ui-design-decisions.md](./ui-design-decisions.md) (depends on T359 완료·사용자 승인; DESIGN-030)
+- [ ] T362 [검증] **물리 노드 표본 유입 후** quickstart F4-1~F4-5(노드 CPU 9차트·`interval`·GPU만 `from/to/step`+DateField) ·
+      F2-1~F2-4(물리 노드 그룹 KPI·MDC 목록) · A-2(노드 식별자 = 트리 `resourceId`) 수행.
+      현재 트리에 `PHYSICAL_ROOT`·`MDC`·`PHYSICAL_HOST` 0건이라 미수행. 라우트 매핑은 404로 확인됨 (외부 조건 대기)
+- [ ] T363 [검증] **단일 역할 계정**으로 Q-12 잔여 확인 — "토큰 역할이 아닌 역할"의 그룹 루트 404.
+      이번 토큰은 `ADMIN,USER` 둘 다 보유해 재현 불가. 미존재 역할 404 + 서버 message는 확인 완료 (외부 조건 대기)
+- [ ] T364 [검증] VM `FILE_SYSTEM` 하위 마운트 자식이 있는 표본에서 `vmFsMount` 선택 경로 확인 —
+      이번 표본의 `FILE_SYSTEM`에 자식이 없어 미검증(DESIGN-026) (외부 조건 대기)
+- [ ] T365 [인계] **003 GPU 대시보드 신규 endpoint 3종** 인계 — `dashboards/gpu/filter-options` ·
+      `dashboards/gpu/thresholds`(GET·PUT). 2026-09-17→18 사이 Swagger에 추가됐으며 **008 범위 밖**이라 연동하지 않았다.
+      PUT이 있어 변경 작업 토스트 계약(`meta.toast`) 검토가 필요하다 — 003 담당 확인 (범위 밖)
+- [ ] T366 [검토] Q-13 — 신규 13화면(카테고리 11 + 그룹 루트 2) 레이아웃 사후 승인 (사용자 검토 대기)
+
+## Phase 41 Dependencies
+
+- **T361만 지금 가능**하고 나머지는 외부 조건(표본·계정·사용자) 대기다.
+- T362~T364는 서로 독립이며 어느 것도 T361을 막지 않는다.
+- T365는 008 범위 밖 인계 항목이라 이 feature의 완료 조건에 포함되지 않는다.
