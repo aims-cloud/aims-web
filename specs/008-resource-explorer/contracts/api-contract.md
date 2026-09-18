@@ -344,3 +344,197 @@ DESIGN-019의 "필드 우선" 규칙은 `nsId`·`infraId`·`nodeGroupId`에만 �
 
 `@` 형태는 실패로 드러나지 않고 "데이터 없음"처럼 보이므로 더 위험하다. 파싱값을 쓴다.
 `node-group/vms`·`top`도 파싱값으로 200(각각 VM 1건, Top 1행) 확인.
+
+---
+
+## §14. 2026-09-17 최신 Swagger 재조사 — 계약 갱신 (기존 §1~§13을 대체하는 최신 기준)
+
+**출처**: `GET http://101.79.72.52:8080/v3/api-docs` (2026-09-17 수집, 392 operation).
+**범위**: `/api/v1/monitoring/resource-explorer/**` = **122 operation**(GET 118 · POST 2 · PUT 1 · DELETE 1), 322 path 중 자원 탐색기 태그 27종.
+**검증 등급**: 이 절의 모든 항목은 **문서(OpenAPI) 기준**이다. 실응답 200 확인은 A-11(로그인 세션 재실측)로 분리한다 — 아래 "실측" 열 참조.
+
+> **무인증 실측 불가 근거(A-11)**: 2026-09-17 무인증 대조 실험에서 `/vm/cpu/summary`·`/vm/swap/summary`·`/vm/gpu/summary`·
+> 존재하지 않는 `/vm/nonexistent-route/summary`·`/root/summary`가 **모두 `403 len=0`**. §11의 "미매핑=403 / 구현+값오류=404+message" 판정은
+> **인증 세션에서만** 유효하므로 이번 회차는 라우트 존재 여부를 응답으로 구분할 수 없다. **문서 존재를 200으로 간주하지 않는다.**
+
+### §14-0. 기존 API → 최신 API 변경표 (요약)
+
+| # | 항목 | 기존 계약 (§1~§13) | 최신 계약 (2026-09-17) | 종류 | 근거 ID |
+|---|---|---|---|---|---|
+| 1 | `vm/*` VM 식별 query parameter | `nodeId`* | **`vmId`*** | **파라미터 개명**(값 체계 동일) | DIFF-047 |
+| 2 | `ResourceTreeNodeResponse` | `nsId·infraId·nodeGroupId·vmId` **없음** | **4 필드 추가** | 필드 추가(B-1 충족) | DIFF-048 |
+| 3 | `node/{nodeId}/cpu/metrics/trend` metric | `CPU_USAGE\|CPU_UTILIZATION\|CPU_USAGE_MHZ\|CPU_USAGE_TIME\|CPU_IDLE_TIME\|CPU_WAIT_TIME\|CPU_READINESS` | **`CPU_USED\|CPU_IDLE\|CPU_USER\|CPU_SYSTEM\|CPU_IO_WAIT\|CPU_NICE\|CPU_IRQ\|CPU_SOFT_IRQ\|CPU_STEAL`** | **enum 전면 교체(파괴적)** | DIFF-049 |
+| 4 | 노드 CPU·Memory·Network·FS(그룹·마운트) trend 기간 | `from`·`to`·`step` | **`interval`**(6종) | **파라미터 교체(파괴적)** | DIFF-050 |
+| 5 | 노드 GPU(그룹·장치) trend 기간 | `from`·`to`·`step` | 동일 — **변경 없음** | 유지 | DIFF-050 |
+| 6 | 노드 하위 카테고리 | CPU·Memory·Network·File system·GPU (5) | **+ Disk I/O·Process·Service Status·Swap·System (13 operation)** | **신규** | DIFF-051 |
+| 7 | VM 하위 카테고리 | CPU·Memory·Network (3, GPU는 501) | **+ Disk I/O·File system·Process·Service Status·Swap·System (19 operation)** | **신규**(DIFF-045 부분 정정) | DIFF-052 |
+| 8 | `vm/gpu/**` | "8 operation, 구현 전 501" | **7 operation**, `(구현 전 — 501)` 유지 | 개수 정정 | DIFF-053 |
+| 9 | 트리 `DISK` 단독 · `HW_*` 7종 | 대응 API 없음 | 동일 — **여전히 없음** | 유지 | DIFF-054 |
+| 10 | `role/{roleName}/physical-root/**` | **없음**(DESIGN-012: 역할 목록 재표시) | **`summary`·`node-status`·`mdcs` 3종 신설** | **신규** | DIFF-056 |
+| 11 | `role/{roleName}/vm-root/**` | **없음** | **`summary`·`vm-status`·`namespaces` 3종 신설** | **신규** | DIFF-057 |
+| 12 | `tumblebugUnavailable` | 없음 | `VmRootSummaryResponse`·`VmRootNamespaceListItemResponse`·`NamespaceSummaryResponse` | 필드 추가 | DIFF-058 |
+| 13 | 노드/VM 카테고리 응답 schema | 별개로 기술 | **동일 타입 공유**(Memory·Network enum만 상이) | 구조 확인 | DIFF-055 |
+| 14 | 알람 스코프 · `role/areas` `kind` 필터 · `services/{serviceId}` GET | 각각 미정의/없음 | 동일 — **변경 없음** | 유지 | DIFF-046 |
+
+### §14-1. VM 계열 (`…/resource-explorer/vm/**`) — 27 GET
+
+**공통 query parameter**: `roleName?`(string) · `nsId*` · `infraId*` · **`vmId*`** — **`nodeId` 아님**(DIFF-047).
+**공통 기간**: `interval ∈ LAST_10M|LAST_1H|LAST_6H|LAST_24H|LAST_30D|LAST_90D`, 버킷 간격은 서버 기본값(30s/5m/15m/1h/1d/3d). **`from`/`to`/`step` 없음.**
+**공통 목록**: `page` **1-based**(기본 1) · `size`(기본 10) · `sort='{필드},{asc|desc}'`.
+
+| # | endpoint | operationId | 추가 파라미터 | 응답 `data` | 실측 |
+|---|---|---|---|---|---|
+| G1 | `GET /vm/summary` | `getVmSummary` | — | `VmSummaryResponse{lastUpdatedAt, cpu, memory, fileSystem, networkTraffic, gpu}` 카드 5 | 200(§10, 구 파라미터명) |
+| G2 | `GET /vm/info` | `getVmInfo` | — | `VmInfoResponse{vmId,name,nsId,infraId,nodeGroupId,tumblebugStatus,provider,connectionName,region,zone,cspResourceId,ipAddresses[],specName,vCpu,memoryGiB,rootDiskGb,rootDiskType,osType,createdTime}` (19) | 미검증 |
+| G3 | `GET /vm/metrics/trend` | `getVmMetricTrend` | `metric?∈CPU\|MEMORY\|FILE_SYSTEM\|NETWORK\|GPU\|VRAM`, `interval?` | `MetricTrend[]` — metric 생략 시 6종, NETWORK는 receive/transmit 2시리즈 | 미검증 |
+| G4 | `GET /vm/cpu/summary` | `getCpuSummary` | — | `CpuSummaryResponse{usedPercent,ioWaitPercent,systemPercent,stealPercent}` (%, 최근 5분 rate) | 200(§10) |
+| G5 | `GET /vm/cpu/devices` | `getCpuDevices` | `page,size,sort=socket,asc` | `Page<VmCpuListItemResponse{socket,vendor,model,coreCount,threadCount,collectStatus}>` — 정렬 `socket\|vendor\|model\|coreCount\|threadCount`. `node_cpu_info` 없으면 논리 CPU 수만으로 1행(vendor·model `null`) | 200(§10) |
+| G6 | `GET /vm/cpu/metrics/trend` | `getCpuMetricTrend` | `metric?`(9종 K-4) `interval?` | `VmCpuMetricTrendResponse` | 미검증 |
+| G7 | `GET /vm/memory/metrics/trend` | `getMemoryMetricTrend` | `metric?∈MEMORY_USED\|MEMORY_USED_PERCENT\|MEMORY_FREE\|MEMORY_AVAILABLE\|MEMORY_AVAILABLE_PERCENT\|MEMORY_TOTAL\|MEMORY_CACHED\|MEMORY_BUFFERED\|MEMORY_SHARED` (9) `interval?` | `VmMemoryMetricTrendResponse` (GB 또는 %) — Free=MemFree, Available=MemAvailable | 미검증 |
+| G8 | `GET /vm/network/metrics/trend` | `getNetworkMetricTrend` | `metric?∈NETWORK_RECV\|NETWORK_SENT\|NETWORK_PACKETS_RECV\|NETWORK_PACKETS_SENT\|NETWORK_ERROR_IN\|NETWORK_ERROR_OUT\|NETWORK_DROP_IN\|NETWORK_DROP_OUT` (8, **`NETWORK_TOTAL` 없음**) `interval?` | `VmNetworkMetricTrendResponse` — NIC 합산(lo·가상 IF 제외), **원시 단위**(B/s·pps·/s) | 미검증 |
+| **신규 — Disk I/O (DIFF-052)** |
+| G9 | `GET /vm/disk-io/summary` | `getDiskIoSummary` | — | `DiskIoSummaryResponse{deviceCount,readBytesPerSec,writeBytesPerSec,readIops,writeIops,readLatencyMs,writeLatencyMs,utilizationPercent}` — 최근 5분 rate, `loop·ram·dm-·sr` 제외, 미수집 `null`, 장치 없으면 0 | 문서 |
+| G10 | `GET /vm/disk-io/devices` | `getDiskIoDevices` | `page,size,sort=device,asc` | `Page<DiskIoDeviceListItemResponse{device,readBytesPerSec,writeBytesPerSec,readIops,writeIops,readLatencyMs,writeLatencyMs,utilizationPercent}>` — 정렬 8필드 전부. I/O 없는 구간 지연 `null` | 문서 |
+| G11 | `GET /vm/disk-io/metrics/trend` | `getDiskIoMetricTrend` | `metric?∈DISK_READ_BYTES\|DISK_WRITE_BYTES\|DISK_READ_IOPS\|DISK_WRITE_IOPS\|DISK_READ_LATENCY\|DISK_WRITE_LATENCY\|DISK_UTILIZATION` (7), **`device?`**, `interval?` | `DiskIoMetricTrendResponse{metric,unit,device,from,to,step,series[]}` — `device` 생략 시 전체 합산(지연은 IOPS 가중, 사용률은 평균) | 문서 |
+| **신규 — File system (DIFF-052)** |
+| G12 | `GET /vm/file-system/summary` | `getGroupSummary_1` | — | `FileSystemGroupSummaryResponse{totalMountCount,nearFullCount,maxUsedPercent,maxUsedPercentMountPath,maxUsedGb,maxUsedGbMountPath,totalSizeGb,totalUsedGb,totalFreeGb,maxInodeUsagePercent}` 카드 8 — `tmpfs·overlay` 제외, 표본 없으면 0 | 문서 |
+| G13 | `GET /vm/file-system/mounts` | `getMounts` | `page,size,sort=mountPath,asc` | `Page<FileSystemMountListItemResponse{mountPath,fsType,totalGb,usedPercent,usedGb,freeGb,inodeUsagePercent}>` — 정렬 7필드 | 문서 |
+| G14 | `GET /vm/file-system/metrics/trend` | `getGroupMetricTrend_1` | `metric?∈FS_USED\|FS_USED_PERCENT\|FS_FREE\|FS_FREE_PERCENT\|FS_TOTAL\|FS_INODE_USAGE_PERCENT` (6) `interval?` | `FileSystemMetricTrendResponse` — 마운트 전체 합산 | 문서 |
+| G15 | `GET /vm/file-system/mount/summary` | `getMountSummary` | **`mountPath*`** | `FileSystemMountSummaryResponse{totalGb,usedPercent,usedGb,freeGb,growth24hGb,inodeUsagePercent}` 카드 6 — **표본 없는 마운트는 404** | 문서 |
+| G16 | `GET /vm/file-system/mount/info` | `getMountInfo` | **`mountPath*`** | `FileSystemMountInfoResponse{mountPath,fsType,collectStatus,lastCollectedAt}` — **표본 없으면 404** | 문서 |
+| G17 | `GET /vm/file-system/mount/metrics/trend` | `getMountMetricTrend` | **`mountPath*`**, `metric?`(6종) `interval?` | `FileSystemMetricTrendResponse` | 문서 |
+| **신규 — Process (DIFF-052)** |
+| G18 | `GET /vm/process/summary` | `getProcessSummary` | — | `ProcessSummaryResponse{runningCount,blockedCount,processCount,threadCount,forksPerSec,processesByState[StateCount]}` — `processCount`·`threadCount`·`processesByState`는 `--collector.processes` 있는 VM만, 없으면 `null`/빈 목록 | 문서 |
+| G19 | `GET /vm/process/metrics/trend` | `getProcessMetricTrend` | `metric?∈PROCS_RUNNING\|PROCS_BLOCKED\|PROCESSES_TOTAL\|THREADS\|FORKS_RATE` (5) `interval?` | 시계열 — 개수는 정수, `FORKS_RATE`는 `/s`. `PROCESSES_TOTAL`·`THREADS`는 콜렉터 없으면 빈 시리즈 | 문서 |
+| **신규 — Service Status (DIFF-052)** |
+| G20 | `GET /vm/service-status/summary` | `getServiceStatusSummary` | — | `ServiceStatusSummaryResponse{totalCount,activeCount,inactiveCount,failedCount,activatingCount,deactivatingCount}` — `--collector.systemd` 없으면 **전 필드 `null`** | 문서 |
+| G21 | `GET /vm/service-status/units` | `getServiceUnits` | `state?∈ACTIVE\|INACTIVE\|FAILED\|ACTIVATING\|DEACTIVATING`, `keyword?`(유닛명 부분일치·대소문자 무시), `page,size,sort=name,asc` | `Page<ServiceUnitListItemResponse{name,type,state}>` — 정렬 `name\|type\|state` | 문서 |
+| G22 | `GET /vm/service-status/metrics/trend` | `getServiceStatusMetricTrend` | `metric?∈ACTIVE_UNITS\|FAILED_UNITS\|INACTIVE_UNITS` (3) `interval?` | `ServiceStatusMetricTrendResponse` — 해당 상태 유닛 없으면 0, 콜렉터 없으면 빈 시리즈 | 문서 |
+| **신규 — Swap (DIFF-052)** |
+| G23 | `GET /vm/swap/summary` | `getSwapSummary` | — | `SwapSummaryResponse{totalGb,usedGb,freeGb,usedPercent,swapInPerSec,swapOutPerSec}` 카드 6 — 인·아웃은 최근 5분 rate. 스왑 없으면 용량 0 + 사용률 `null` | 문서 |
+| G24 | `GET /vm/swap/metrics/trend` | `getSwapMetricTrend` | `metric?∈SWAP_USED\|SWAP_USED_PERCENT\|SWAP_FREE\|SWAP_TOTAL\|SWAP_IN\|SWAP_OUT` (6) `interval?` | 시계열(GB·%·pages/s) — 스왑 없어 정의 안 되는 사용률은 빈 시리즈 | 문서 |
+| **신규 — System (DIFF-052)** |
+| G25 | `GET /vm/system/summary` | `getSystemSummary` | — | `SystemSummaryResponse{uptimeSeconds,load1,load5,load15,coreCount,contextSwitchesPerSec,interruptsPerSec}` — `uptimeSeconds`는 **초**(일·시간 표기는 프론트) | 문서 |
+| G26 | `GET /vm/system/info` | `getSystemInfo` | — | `SystemInfoResponse{hostname,osName,osVersion,kernelRelease,architecture,bootTime,collectStatus,lastCollectedAt}` — `node_uname_info`·`node_os_info` 표본 없으면 `collectStatus=UNAVAILABLE`. **Tumblebug 사양·이미지는 G2(`vm/info`)** | 문서 |
+| G27 | `GET /vm/system/metrics/trend` | `getSystemMetricTrend` | `metric?∈LOAD_1\|LOAD_5\|LOAD_15\|CONTEXT_SWITCHES\|INTERRUPTS` (5) `interval?` | 시계열 — 부하는 단위 없음, 스위치·인터럽트는 `/s` | 문서 |
+
+**H. 가상머신 GPU (7) — 구현 전(501) 유지, 연동하지 않는다 (DIFF-053)**
+
+`GET /vm/gpu/summary` · `/vm/gpu/metrics/trend` · `/vm/gpu/instances` · `/vm/gpu/instances/{instanceId}/summary` · `/info` · `/allocation` · `/metrics/trend`.
+7 operation **전부** description 말미 `(구현 전 — 501)`. 스키마는 완비(`VmGpuGroupSummaryResponse`·`VmGpuInstanceListItemResponse{instanceId,allocationType,gpuUtilCurrentPercent,gpuUtilAvgPercent,gpuMemUtilCurrentPercent,gpuMemUtilAvgPercent,vramUsedGb,vramAllocatedGb,collectStatus,recentAlarmCount}`·`VmGpuInstanceInfoResponse`·`VmGpuAllocationResponse{instanceName,vmId,vmName,allocationType,physicalGpuId,vramAllocatedGb,vramUsedGb,vramUsedPercent,licenseStatus}`).
+metric enum `GPU_UTILIZATION|VRAM_UTILIZATION|VRAM_USED|GPU_POWER|GPU_TEMPERATURE|FAN_SPEED`. → **요청 0건 + "구현 전 API" 안내**(A-13 해소 시 재판단).
+
+### §14-2. 노드(물리) 계열 변경분
+
+**파괴적 변경 — 현재 코드가 계약과 어긋난다 (DIFF-049·050)**
+
+| endpoint | 기존 코드 | 최신 계약 |
+|---|---|---|
+| `node/{nodeId}/cpu/metrics/trend` | `metric ∈ CPU_USAGE…`(6) + `from,to,step` | **`metric ∈ CPU_USED\|CPU_IDLE\|CPU_USER\|CPU_SYSTEM\|CPU_IO_WAIT\|CPU_NICE\|CPU_IRQ\|CPU_SOFT_IRQ\|CPU_STEAL`(9) + `interval`** |
+| `node/{nodeId}/memory/metrics/trend` | `metric ∈ MEMORY_USED\|MEMORY_USED_PERCENT\|MEMORY_FREE\|MEMORY_FREE_PERCENT\|MEMORY_TOTAL`(5) ✔ + `from,to,step` | enum **동일(5)** + **`interval`** |
+| `node/{nodeId}/network/metrics/trend` | `metric` 9종 ✔ (`NETWORK_TOTAL` 포함) + `from,to,step` | enum **동일(9)** + **`interval`** |
+| `node/{nodeId}/file-system/metrics/trend` | `metric` FS 6종 ✔ + `from,to,step` | enum **동일(6)** + **`interval`** |
+| `node/{nodeId}/file-system/mount/metrics/trend` | `mountPath*` + FS 6종 ✔ + `from,to,step` | **동일** + **`interval`** |
+| `node/{nodeId}/gpu/metrics/trend` · `/gpu/devices/{gpuId}/metrics/trend` | `metric` GPU 6종 + `from,to,step` | **변경 없음** — `from`·`to`·`step` 유지 |
+| `node/{nodeId}/metrics/trend` | `interval` | **변경 없음** |
+
+> **결과**: 자원 탐색기 안에서 기간 파라미터가 **두 모드로 갈린다** — 노드 GPU 2종만 `from/to/step`, 나머지 전부 `interval`.
+> `model/period.ts`와 `MonitoringTab`은 이 분기를 타입으로 드러내야 한다(DESIGN-020).
+
+**신규 — 노드 하위 카테고리 5종 13 operation (DIFF-051)**
+
+`node/{nodeId}/` prefix, path `nodeId`만(스코프 query 없음), 기간 `interval`. 응답 schema·metric enum은 **§14-1의 VM 동명 카테고리와 동일**(DIFF-055).
+
+| endpoint | operationId | 비고 |
+|---|---|---|
+| `GET …/disk-io/summary` · `/devices` · `/metrics/trend` | `getDiskIoSummary_1` · `getDiskIoDevices_1` · `getDiskIoMetricTrend_1` | trend에 `device?` |
+| `GET …/process/summary` · `/metrics/trend` | `getProcessSummary_1` · `getProcessMetricTrend_1` | |
+| `GET …/service-status/summary` · `/units` · `/metrics/trend` | `getServiceStatusSummary_1` · `getServiceUnits_1` · `getServiceStatusMetricTrend_1` | units에 `state?`·`keyword?` |
+| `GET …/swap/summary` · `/metrics/trend` | `getSwapSummary_1` · `getSwapMetricTrend_1` | |
+| `GET …/system/summary` · `/info` · `/metrics/trend` | `getSystemSummary_1` · `getSystemInfo_1` · `getSystemMetricTrend_1` | |
+
+**변경 없음 확인분**: `node/{nodeId}/{summary,info,vms,usage}` · `cpu/{summary,devices}` · `file-system/{summary,mounts,mount/summary,mount/info}` · `gpu/**` 12 · `services/**` 16.
+
+### §14-3. 물리 노드 그룹 · 가상머신 그룹 (신규 6 — DIFF-056·057)
+
+| # | endpoint | operationId | 파라미터 | 응답 `data` |
+|---|---|---|---|---|
+| P1 | `GET /role/{roleName}/physical-root/summary` | `getSummary_1` | `roleName*`(path) | `PhysicalRootSummaryResponse{mdcCount,nodeCount,vmCount,runningCount,pendingCount,stopCount,errorCount}` — `vmCount` = **호스트 위 1세부 가상자원 수**(Tumblebug VM 아님). `roleName`이 토큰 역할이 아니면 **404** |
+| P2 | `GET /role/{roleName}/physical-root/node-status` | `getNodeStatus_1` | `roleName*` | `ResourceStatusDistributionResponse{resourceKind,totalCount,statusCounts[{status∈RUNNING\|ERROR\|PENDING\|STOP,count}]}` — 총계 = 물리 호스트 수. **역할 패널 `node-status`와 같은 값** |
+| P3 | `GET /role/{roleName}/physical-root/mdcs` | `getMdcs` | `roleName*`, `keyword?`(이름), `page=1`,`size=10`,`sort=name,asc`(`name\|nodeCount\|vmCount`) | `Page<PhysicalRootMdcListItemResponse{mdcId,name,nodeCount,nodeStatus:ResourceStatusSummary,vmCount,vmStatus:ResourceStatusSummary}>` — 상태 컬럼은 Running/Error/Pending/Stop **스택바**(자원 없으면 0/0/0/0) |
+| V1 | `GET /role/{roleName}/vm-root/summary` | `getSummary` | `roleName*` | `VmRootSummaryResponse{namespaceCount,infraCount,vmCount,runningCount,pendingCount,stopCount,errorCount,tumblebugUnavailable}` — 역할에 매핑된 Namespace 전체 집계. 역할 불일치 시 **404** |
+| V2 | `GET /role/{roleName}/vm-root/vm-status` | `getVmStatus_3` | `roleName*` | `ResourceStatusDistributionResponse` — 총계 = **Tumblebug VM 수** |
+| V3 | `GET /role/{roleName}/vm-root/namespaces` | `getNamespaces` | `roleName*`, `keyword?`(**이름·nsId**), `page=1`,`size=10`,`sort=name,asc`(`name\|infraCount\|vmCount`) | `Page<VmRootNamespaceListItemResponse{nsId,name,infraCount,vmCount,vmStatus:ResourceStatusSummary,tumblebugUnavailable}>` |
+
+`ResourceStatusSummary` = `{total,running,error,pending,stop}` (integer, 항상 4버킷 + total).
+
+**`tumblebugUnavailable` 의미(DIFF-058)**: "이번 갱신에서 Tumblebug 조회가 하나라도 실패해 **이전 값이 섞여 있음**".
+→ 오류가 아니라 **부분 최신성 경고**다. 값을 숨기거나 오류 화면으로 바꾸지 않는다.
+
+**기존 화면 대체 여부(DIFF-060)**: 없음. `role/**`·`mdc/**`·`namespace/**`·`infra/**`·`node-group/**` 전부 유지. 그룹 루트는 역할과 MDC/Namespace **사이**의 계층이다.
+
+### §14-4. 트리 (`…/resource-explorer/tree**`) — 응답 스키마 변경
+
+```
+ResourceTreeNodeResponse {
+  id, parentId, name,
+  type ∈ ROOT|ROLE|PHYSICAL_ROOT|MDC|PHYSICAL_HOST|VIRTUAL_RESOURCE_GROUP|VIRTUAL_RESOURCE
+        |VM_ROOT|NAMESPACE|INFRA|NODE_GROUP|UNCLASSIFIED|VIRTUAL_MACHINE
+        |CPU|MEMORY|DISK|DISK_IO|FILE_SYSTEM|NETWORK|PROCESS|SERVICE_STATUS|SWAP|SYSTEM
+        |GPU_GROUP|GPU_DEVICE|HARDWARE|HW_TEMPERATURE|HW_FAN|HW_POWER|HW_VOLTAGE|HW_HEALTH|HW_EVENTS   (32종, 변경 없음)
+  resourceId, roleName, mdcId,
+  nsId, infraId, nodeGroupId, vmId,            ← 신규 4 필드 (DIFF-048 / B-1 충족)
+  provider, status,
+  monitoringStatus ∈ NOT_CONFIGURED|COLLECTING|UNAVAILABLE|NO_DATA,
+  leaf, childCount, children[]
+}
+```
+
+- endpoint 4종(`tree` · `tree/roots` · `tree/{treeNodeId}/children` · `tree/search`)·파라미터 **변경 없음**. DIFF-003("전체 1회 + 내장 검색") 유지.
+- **신규 필드값 형식은 문서에 없다** → **A-12**. 확인 전까지 `explorerIdentity.parseTreeId`를 fallback으로 유지한다(DESIGN-030).
+- `type` enum에 `DISK_IO·PROCESS·SERVICE_STATUS·SWAP·SYSTEM`은 **이전부터 있었다** — 이번에 바뀐 것은 **트리가 아니라 대응 API의 존재**다(DIFF-051·052).
+
+### §14-5. 카테고리별 지원 범위 매핑 (요청 [2] "카테고리별 개요·목록·상세·모니터링")
+
+`○` = 지원 / `—` = 해당 endpoint 없음 / `501` = 구현 전
+
+| 카테고리 | 물리 노드 개요 | 목록 | 상세(개별) | 모니터링 | VM 개요 | 목록 | 상세(개별) | 모니터링 |
+|---|---|---|---|---|---|---|---|---|
+| CPU | ○ `cpu/summary` | ○ `cpu/devices`(9정렬) | — | ○ (9 metric) | ○ `vm/cpu/summary` | ○ `vm/cpu/devices`(5정렬) | — | ○ (9 metric) |
+| Memory | — | — | — | ○ (5 metric) | — | — | — | ○ (9 metric) |
+| Network | — | — | — | ○ (9 metric) | — | — | — | ○ (8 metric) |
+| File system | ○ (8카드) | ○ `mounts` | ○ `mount/summary`+`mount/info` | ○ (6 metric, 그룹·마운트) | ○ **신규** | ○ **신규** | ○ **신규** | ○ **신규** |
+| Disk I/O | ○ **신규** | ○ **신규** `devices` | — | ○ **신규** (7 metric, `device?`) | ○ **신규** | ○ **신규** | — | ○ **신규** |
+| Process | ○ **신규** | ○ **신규**(상태별 개수, `processesByState`) | — | ○ **신규** (5 metric) | ○ **신규** | ○ **신규** | — | ○ **신규** |
+| Service Status | ○ **신규** | ○ **신규** `units`(필터·검색) | — | ○ **신규** (3 metric) | ○ **신규** | ○ **신규** | — | ○ **신규** |
+| Swap | ○ **신규**(6카드) | — | — | ○ **신규** (6 metric) | ○ **신규** | — | — | ○ **신규** |
+| System | ○ **신규**(7카드) | ○ **신규** `info`(정보 8) | — | ○ **신규** (5 metric) | ○ **신규** | ○ **신규** | — | ○ **신규** |
+| GPU | ○ (그룹 요약·상태) | ○ `devices` | ○ 장치 4종 + 상태 패널 3 | ○ (6 metric, **`from/to/step`**) | `501` | `501` | `501` | `501` |
+| Disk(트리 `DISK` 단독) | — | — | — | — | — | — | — | — |
+| `HW_*` 7종 | — | — | — | — | — | — | — | — |
+
+### §14-6. 정렬·페이징 규약 (전 목록 공통 — 변경 없음 재확인)
+
+`page` **1-based**(기본 1) · `size`(기본 10) · `sort='{필드},{asc|desc}'`. 허용 정렬 필드는 endpoint description에 열거된 것만 쓴다(추측 금지).
+
+| endpoint | 기본 sort | 허용 필드 |
+|---|---|---|
+| `physical-root/mdcs` | `name,asc` | `name` · `nodeCount` · `vmCount` |
+| `vm-root/namespaces` | `name,asc` | `name` · `infraCount` · `vmCount` |
+| `vm/cpu/devices` | `socket,asc` | `socket` · `vendor` · `model` · `coreCount` · `threadCount` |
+| `{vm,node}/disk-io/devices` | `device,asc` | `device` · `readBytesPerSec` · `writeBytesPerSec` · `readIops` · `writeIops` · `readLatencyMs` · `writeLatencyMs` · `utilizationPercent` |
+| `{vm,node}/file-system/mounts` | `mountPath,asc` | `mountPath` · `fsType` · `totalGb` · `usedPercent` · `usedGb` · `freeGb` · `inodeUsagePercent` |
+| `{vm,node}/service-status/units` | `name,asc` | `name` · `type` · `state` |
+| `vm/gpu/instances` (501) | `instanceId,asc` | 문서 미열거 |
+
+### §14-7. 실측 계획 (A-11 — 이번 회차 미완)
+
+로그인 세션 확보 시 아래 순서로 확인하고 결과를 §14의 "실측" 열에 기록한다. **서버 변경 없는 GET만.**
+
+1. `GET /tree` → 신규 필드 `nsId·infraId·nodeGroupId·vmId` **값 형식** 확인(A-12). `vmId`가 §13의 순수 id와 같은지 대조.
+2. 그 값으로 `GET /vm/cpu/summary?nsId=…&infraId=…&vmId=…` → **200**이면 DIFF-047 개명 + 값 체계 동일성 확정.
+3. 신규 VM 카테고리 6종의 `summary` 각 1회 → 200/404/403 기록(A-11).
+4. 노드 표본 확보 시 `node/{nodeId}/cpu/metrics/trend?metric=CPU_USED&interval=LAST_1H` → 200이면 DIFF-049·050 확정.
+   같은 요청을 구 코드(`metric=CPU_USAGE`) + 구 파라미터(`from/to/step`)로도 1회 보내 과도기 호환 여부 확인(B-6).
+5. `GET /role/{roleName}/physical-root/summary` · `/vm-root/summary` → 200 및 타 역할 404 확인(DIFF-059 · Q-12).
+6. `GET /vm/gpu/summary` → **501인지 403인지**(A-13).

@@ -428,3 +428,81 @@
 필드 우선·파싱 대체 구조라 백엔드가 식별자 필드를 제공하면 자동으로 계약 기반으로 되돌아간다.
 파싱 대상은 가상머신 계열뿐이며, 물리 노드 계열과 `resourceId`는 종전대로 파싱하지 않는다.
 설계·위험 인수는 [ui-design-decisions.md](./ui-design-decisions.md) DESIGN-019, `id` 문법은 [contracts/api-contract.md](./contracts/api-contract.md) §12 참조.
+
+---
+
+## Phase 6 요구사항 (2026-09-17 — Swagger 재조사 반영)
+
+**범위**: ① `vm/*` 요청 파라미터 개명 ② 재검증으로 확인된 신규 카테고리 연동 ③ 물리 노드 그룹·가상머신 그룹 화면 신설
+④ 재조사에서 발견된 기존 연동분의 계약 드리프트 수정.
+**이번 단계는 명세만 — 소스 구현 없음**(사용자 지시 2026-09-17).
+근거: [api-ui-differences.md §K](./api-ui-differences.md) · [contracts/api-contract.md §14](./contracts/api-contract.md) ·
+[contracts/api-query-contract.md §11](./contracts/api-query-contract.md) · [ui-design-decisions.md Phase 6](./ui-design-decisions.md) · research D-60~D-72.
+
+### 추가 Functional Requirements
+
+**계약 개명 (DIFF-047)**
+
+- **FR-053**: `vm/*` GET 요청의 VM 식별 query parameter는 **`vmId`**여야 한다. 값은 순수 id(트리 `resourceId` 원형 아님 — api-contract §13).
+- **FR-054**: 물리 노드(`node/{nodeId}/**` 60 operation)·타 feature(`/resources/nodes`·`/compute`·`/scheduler`)·GET 이외 요청의 `nodeId`는 **그대로 유지**해야 한다. 전체 문자열 치환을 하지 않는다.
+- **FR-055**: 응답 식별자(`VmInfoResponse.vmId` 등)는 변경 대상이 아니며 mapper·ViewModel은 수정하지 않는다.
+
+**트리 식별자 (DIFF-048 · DESIGN-030)**
+
+- **FR-056**: 트리 DTO는 신규 필드 `vmId`를 포함해야 하며, VM 식별자 취득은 **필드 우선 · 파싱 대체** 순서로 통일한다(현재의 "VM만 파싱 1순위" 예외 해소).
+- **FR-057**: `explorerIdentity.parseTreeId`는 **A-12(필드 값 형식 실측) 해소 전까지 fallback으로 유지**한다. 즉시 삭제하지 않는다.
+
+**계약 드리프트 수정 (DIFF-049·050)**
+
+- **FR-058**: 노드 CPU 모니터링 차트의 metric 집합은 `CPU_USED|CPU_IDLE|CPU_USER|CPU_SYSTEM|CPU_IO_WAIT|CPU_NICE|CPU_IRQ|CPU_SOFT_IRQ|CPU_STEAL` **9종**이어야 한다. 기존 `CPU_USAGE…` 6종은 계약에서 삭제됐다.
+- **FR-059**: 노드 CPU·Memory·Network·File system(그룹·마운트) 시계열 요청은 **`interval`**을 쓰고 `from`/`to`/`step`을 보내지 않아야 한다. `from/to/step`은 **노드 GPU(그룹·장치) 2종에만** 남는다.
+- **FR-060**: 기간 직접 지정(DateField)은 `from/to/step` 모드에서만 렌더해야 한다 — `interval` 모드에서는 동작하지 않는 UI를 노출하지 않는다.
+
+**신규 카테고리 (DIFF-051·052 · DESIGN-020~026)**
+
+- **FR-061**: 물리 노드 하위 **Disk I/O·Process·Service Status·Swap·System** 5 카테고리를 연동해야 한다(각 개요 + 모니터링).
+- **FR-062**: 가상머신 하위 **Disk I/O·File system·Process·Service Status·Swap·System** 6 카테고리를 연동해야 한다.
+- **FR-063**: 카테고리 화면 컴포넌트는 `CategoryScope`만 받고 물리/가상을 구분하지 않아야 한다. VM File system은 노드 File system 화면을 재사용한다(신규 컴포넌트 0).
+- **FR-064**: 목록(장치·마운트·유닛)은 **서버 정렬·페이징**을 쓰고, 정렬 필드는 계약 description에 열거된 것만 허용해야 한다. `page`는 1-based.
+- **FR-065**: Service Status 유닛 목록은 서버 `state` 필터(5종)와 `keyword` 검색을 지원해야 한다. Disk I/O 모니터링은 `device` 필터(기본 "전체 합산")를 지원해야 한다.
+- **FR-066**: 미수집 표현을 구분해야 한다 — 값 `0`, 미수집 `null`(→`-`), 콜렉터 미탑재(→ 배지 + `-`), 빈 시리즈(→ 차트 유지 + "수집 데이터 없음")를 서로 같은 표기로 뭉개지 않는다.
+- **FR-067**: Process 상태 코드(R/S/D/Z/T…)와 systemd `state`는 **서버 원값**으로 표시해야 한다. 한글 라벨 매핑을 만들지 않는다.
+- **FR-068**: VM 마운트 `mount/summary`·`mount/info`의 404는 "표본 없음" 빈 상태로 처리하고, 오류 토스트를 띄우지 않아야 한다.
+
+**그룹 루트 (DIFF-056~060 · DESIGN-027~029·031)**
+
+- **FR-069**: `PHYSICAL_ROOT` 선택 시 전용 화면(KPI 3 + 상태 카드 4 + 노드 상태 도넛 + MDC 목록)을 표시해야 한다. 기존 "역할 자원 영역 목록 재표시"(DESIGN-012)를 폐지한다.
+- **FR-070**: `VM_ROOT` 선택 시 전용 화면(KPI 3 + 상태 카드 4 + 가상머신 상태 도넛 + Namespace 목록)을 표시해야 한다.
+- **FR-071**: 물리 그룹의 `vmCount`는 **"가상자원"**, 가상 그룹의 `vmCount`는 **"가상머신"**으로 라벨을 구분해야 한다(모수가 다르다).
+- **FR-072**: 그룹 루트의 Query Key에는 `physical-root`/`vm-root` 리터럴이 포함되어야 하며, 무효화는 해당 계층 prefix로 한정해야 한다.
+- **FR-073**: `tumblebugUnavailable=true`는 값을 표시한 채 경고 배지로 알려야 한다. 오류 상태로 전환하거나 값을 숨기지 않는다.
+- **FR-074**: 기존 화면(역할·MDC·Namespace·Infra·NodeGroup)은 **어느 것도 대체하지 않는다**. 그룹 루트는 역할과 MDC/Namespace 사이의 계층이다.
+- **FR-075**: 그룹 루트가 404(토큰 역할 불일치)를 반환하면 "역할 범위 밖"으로 표시하고, **권한 규칙을 단정하지 않아야 한다**(Q-12 미해소).
+
+**미지원 유지 (DIFF-053·054)**
+
+- **FR-076**: VM GPU(`vm/gpu/**` **7** operation)는 "구현 전 API" 안내로 유지하고 요청을 보내지 않아야 한다. 기존 표기 "8종"을 7로 정정한다.
+- **FR-077**: 트리 `DISK` 단독과 `HW_*` 7종은 `unsupported('no-api')`를 유지해야 한다.
+
+### 추가 Success Criteria
+
+- **SC-007**: `vm/*` 요청의 query string에 `nodeId=`가 **0건**이고 `vmId=`로 나가며, `node/{nodeId}/**` 요청 경로는 변화가 없다(브라우저 네트워크 탭 확인).
+- **SC-008**: 신규 카테고리 11종(노드 5 + VM 6) 선택 시 "API 없음" 안내가 **사라지고** 실제 데이터가 렌더된다. `DISK`·`HW_*`·VM GPU에서는 안내가 그대로 유지된다.
+- **SC-009**: 노드 CPU 모니터링 차트 9장이 렌더되고, 요청 query에 `from`/`to`/`step`이 **없다**(노드 GPU 차트에는 있다).
+- **SC-010**: 물리 노드 그룹·가상머신 그룹을 **연속으로 선택**해도 KPI·도넛·목록이 서로 섞이지 않는다(캐시 키 분리 검증 — DESIGN-031).
+- **SC-011**: 미수집·콜렉터 미탑재·값 0이 화면에서 서로 다르게 표시되며, 어떤 경우에도 **서버가 주지 않은 수치가 나타나지 않는다**.
+- **SC-012**: 신규·변경 코드 주석에 `RESOURCE-EXPLORER-API-UI-DIFF-047~060`·`RESOURCE-EXPLORER-UI-DESIGN-020~031`이 **완전 표기**로 존재한다(`grep -rn` 확인).
+
+### Assumptions (Phase 6)
+
+- 트리 신규 필드 `vmId`의 값은 §13 실측의 순수 id와 같은 형식일 것으로 **가정하되 확정하지 않는다**(A-12) — 확인 전까지 파싱 fallback 유지.
+- 신규 endpoint는 **문서 기준으로 지원**으로 판단했다. 실응답 200은 미검증(A-11) — 로그인 세션 확보 시 api-contract §14-7 순서로 확인한다.
+- 신규 카테고리 11종과 그룹 루트 2종은 Figma 정의가 없다. 사용자 지시 [4]에 따라 **기존 자원 탐색기 패턴을 이식**해 구성했으며 근거를 DESIGN-020~031에 남겼다(Q-13 사후 검토).
+- 권한·업무 규칙(그룹 루트 404의 의미, Infra/NodeGroup 알람 스코프)은 **추측하지 않았다**(Q-12 · DIFF-036 유지).
+
+### 이번 단계에서 하지 않은 것
+
+- **소스 구현 전부** — 사용자 지시("이번 단계에서는 소스 구현을 하지 않는다").
+- 새 feature 생성 — 008 안에서 기존 ID 체계(DIFF·DESIGN·A·B·D·Q)를 이어 사용했다.
+- 완료된 작업의 되돌림 — Phase 2~5 결정은 §K-7의 갱신 표에 명시한 것만 변경했다.
+- 로그/트레이스 상세(DIFF-043 · Q-7) · GPU 장치 알람 탭(DIFF-042 · A-10) · `HW_*` 대응(B-4) — 미해소 유지.

@@ -204,3 +204,185 @@ resourceExplorerKeys = {
 | 수집 서비스 변경 | nodeId(+serviceId) | mutation → invalidate `['resource-explorer','node',nodeId,'services']` | `discovered`: `[…,'services','discovered']` |
 
 식별자 필드 부재 → `unsupported(missing-identifier)`(요청 없음). 파싱 금지. 변경 mutation은 `meta.toast`(성공/실패 1회), `validate`는 토스트 없음.
+
+---
+
+## §11. Phase 6 확장 (2026-09-17) — 개명·신규 카테고리·그룹 루트
+
+### §11-1. 요청 파라미터 개명 (DIFF-047)
+
+```ts
+// resourceExplorerApi.ts — 유일한 변경 지점
+export interface VmScope extends InfraScope {
+  /** RESOURCE-EXPLORER-API-UI-DIFF-047: 계약 파라미터명 `vmId`(구 `nodeId`). 값은 순수 id — 트리 resourceId 원형이 아니다(api-contract §13) */
+  vmId: string
+}
+
+const vmParams = (scope: VmScope): QueryParams =>
+  ({ roleName: scope.roleName, nsId: scope.nsId, infraId: scope.infraId, vmId: scope.vmId })
+```
+
+**변경 금지 대상**: `nodePath(nodeId)` 이하 전부 · 타 feature(`/resources/nodes/{nodeId}` · `/compute/**` · `/scheduler/**`) · GET 이외 요청.
+**문자열 전체 치환 금지** — `nodeId`는 물리 노드 식별자로 계속 유효하다(api-contract §14-1 유지 예외 목록).
+
+### §11-2. 선택 kind 확장
+
+```ts
+export type NodeCategory =
+  | 'cpu' | 'fileSystem' | 'gpu' | 'memory' | 'network'
+  | 'diskIo' | 'process' | 'serviceStatus' | 'swap' | 'system'   // 신규 — DIFF-051
+
+export type VmCategoryKind =
+  | 'cpu' | 'memory' | 'network'
+  | 'diskIo' | 'fileSystem' | 'process' | 'serviceStatus' | 'swap' | 'system'   // 신규 — DIFF-052
+```
+
+| 트리 `type` | 노드 계열 kind | VM 계열 kind | 근거 |
+|---|---|---|---|
+| `DISK_IO` | `nodeCategory('diskIo')` | `vmCategory('diskIo')` | DIFF-051·052 |
+| `PROCESS` | `nodeCategory('process')` | `vmCategory('process')` | 〃 |
+| `SERVICE_STATUS` | `nodeCategory('serviceStatus')` | `vmCategory('serviceStatus')` | 〃 |
+| `SWAP` | `nodeCategory('swap')` | `vmCategory('swap')` | 〃 |
+| `SYSTEM` | `nodeCategory('system')` | `vmCategory('system')` | 〃 |
+| `FILE_SYSTEM` | `nodeCategory('fileSystem')` (기존) | `vmCategory('fileSystem')` **신규** + 하위 마운트 = `vmFsMount` | DIFF-052 · DESIGN-026 |
+| `DISK` (단독) | `unsupported('no-api')` | `unsupported('no-api')` | **DIFF-054 — 유지** |
+| `HW_*` 7종 | `unsupported('no-api')` | 〃 | 〃 |
+| `GPU_GROUP`·`GPU_DEVICE` (VM 하위) | — | `vmGpu` (구현 전 501) | **DIFF-053 — 유지** |
+
+신규 kind 2종:
+
+```ts
+| { kind: 'vmFsMount'; roleName: string; nsId: string; infraId: string; vmId: string; mountPath: string }   // DESIGN-026
+| { kind: 'physicalRoot'; roleName: string }   // 기존 kind 유지 — 화면만 교체(DESIGN-027)
+| { kind: 'vmRoot'; roleName: string }         // 기존 kind 유지 — 화면만 교체(DESIGN-028)
+```
+
+`physicalRoot`·`vmRoot`는 **kind를 새로 만들지 않는다**. DESIGN-012 시절에도 존재했고, 이번에 바뀐 것은 렌더 대상과 탭뿐이다.
+
+### §11-2-1. 렌더 분기는 exhaustive switch로 (C2 — 2026-09-18 분석)
+
+`ResourceExplorerPage`의 `case 'nodeCategory'`(`:283`)·`case 'vmCategory'`(`:357`)는 현재
+`if (cpu) … if (fileSystem) … else Memory·Network` 형태의 **catch-all fallback**이다.
+유니언에 카테고리를 추가하면 **타입 검사를 통과한 채 잘못된 metric 표로 렌더**된다 — 오류가 아니라 조용한 오염이다
+(예: `swap`이 `VM_NETWORK_TREND_METRICS`로 떨어져 Swap 화면에 Network 차트가 그려진다).
+
+신규 카테고리를 넣기 전에 다음으로 바꾼다:
+
+```ts
+switch (selection.category) {
+  case 'cpu': …
+  case 'diskIo': …
+  // … 전 카테고리 명시 …
+  default: {
+    const _exhaustive: never = selection.category   // 카테고리 추가 시 컴파일 오류로 잡힌다
+    return <UnsupportedNotice kind="no-api" detail={_exhaustive} />
+  }
+}
+```
+
+`never` 할당이 **컴파일 타임 게이트**다. 헌법 IV(타입 안전)의 취지이며, 이 조치 없이는 다음 카테고리 추가에서 같은 일이 재발한다.
+탭도 같은 이유로 `tabs={tabsFor(selection)}`을 쓴다 — `tabs={['monitoring']}` 하드코딩은 §11-3의 탭 표를 무력화한다.
+
+### §11-3. 탭 구성 (`tabsFor`)
+
+| kind | 탭 | 근거 |
+|---|---|---|
+| `physicalRoot` | `['overview']` | DESIGN-027 — ~~안내 + 역할 자원 영역 목록~~ 폐지 |
+| `vmRoot` | `['overview']` | DESIGN-028 |
+| `nodeCategory('diskIo'\|'process'\|'serviceStatus'\|'swap'\|'system')` | `['overview','monitoring']` | 요약 API 있음 — DIFF-051 |
+| `nodeCategory('memory'\|'network')` | `['monitoring']` | **DESIGN-008 유지** — 요약 API 여전히 없음 |
+| `vmCategory('diskIo'\|'fileSystem'\|'process'\|'serviceStatus'\|'swap'\|'system')` | `['overview','monitoring']` | DIFF-052 |
+| `vmCategory('cpu')` | `['overview','monitoring']` | DESIGN-015 유지 |
+| `vmCategory('memory'\|'network')` | `['monitoring']` | DESIGN-008 유지 |
+| `vmFsMount` | `['overview','monitoring']` | DESIGN-026(노드 `fsMount`와 동일) |
+
+**알람 탭이 붙지 않는 이유**: 그룹 루트·신규 카테고리 어느 것도 알람 스코프 파라미터(`areaId` / `resourceType`+`resourceId`)에 대응 값이 없다.
+DIFF-036과 같은 판단이며, **스코프 값을 추측해 탭을 만들지 않는다**.
+
+### §11-4. Query Key
+
+```ts
+keys = {
+  // 그룹 루트 — DESIGN-031: 계층 리터럴 필수(역할 키와 충돌 방지)
+  physicalRoot: (roleName: string, part: string, ...rest: unknown[]) =>
+    ['resource-explorer', 'role', roleName, 'physical-root', part, ...rest] as const,
+  vmRoot: (roleName: string, part: string, ...rest: unknown[]) =>
+    ['resource-explorer', 'role', roleName, 'vm-root', part, ...rest] as const,
+  // 카테고리 — 기존 prefix에 카테고리명 추가(스코프별 prefix는 그대로)
+  //   노드: ['resource-explorer','node',nodeId, category, part, ...]
+  //   VM  : ['resource-explorer','ns',nsId,'infra',infraId,'vm',vmId, category, part, ...]
+}
+```
+
+| 대상 | key |
+|---|---|
+| 물리 그룹 개요 | `['resource-explorer','role',roleName,'physical-root','summary']` |
+| 물리 그룹 도넛 | `[…,'physical-root','node-status']` |
+| 물리 그룹 MDC 목록 | `[…,'physical-root','mdcs',list]` |
+| 가상 그룹 개요 | `['resource-explorer','role',roleName,'vm-root','summary']` |
+| 가상 그룹 도넛 | `[…,'vm-root','vm-status']` |
+| 가상 그룹 Namespace 목록 | `[…,'vm-root','namespaces',list]` |
+| 노드 카테고리 요약 | `['resource-explorer','node',nodeId,category,'summary']` |
+| 노드 카테고리 목록 | `[…,nodeId,category,'devices'\|'mounts'\|'units',list]` |
+| 노드 카테고리 trend | `[…,nodeId,category,'trend',metric,interval]` — **`from/to/step` 아님**(DIFF-050) |
+| 노드 GPU trend | `[…,nodeId,'gpu','trend',metric,from,to,step]` — **유일하게 from/to/step 유지** |
+| VM 카테고리 요약 | `['resource-explorer','ns',nsId,'infra',infraId,'vm',vmId,category,'summary']` |
+| VM 카테고리 목록 | `[…,vmId,category,'devices'\|'mounts'\|'units',list]` |
+| VM 카테고리 trend | `[…,vmId,category,'trend',metric,interval]` |
+| Disk I/O trend(device 필터) | `[…,category,'trend',metric,interval,device]` — `device` 생략 시 `null` 자리 유지 |
+| 마운트(노드·VM) | `[…,'fileSystem','mount',mountPath,'summary'\|'info'\|'trend',…]` |
+
+**무효화 규칙(DESIGN-031)**: 자동 갱신·새로고침은 **현재 선택 계층의 prefix만** 무효화한다.
+`invalidateKeyFor(selection)`에 `physicalRoot`·`vmRoot`를 추가할 때 `['resource-explorer','role',roleName]`을 반환하면 안 된다 — 세 화면이 함께 재요청된다.
+
+### §11-5. 기간 파라미터 분기 (DIFF-050 — 타입으로 드러낸다)
+
+```ts
+/** 자원 탐색기의 기간 모드는 두 가지뿐이다. 새 카테고리를 추가할 때 이 유니언에서 고른다. */
+type TrendPeriod =
+  | { mode: 'interval'; interval: IntervalCode }                    // 기본 — 노드·VM 전 카테고리
+  | { mode: 'range'; from: number; to: number; step: string }       // 노드 GPU(그룹·장치) **뿐**
+```
+
+- `interval ∈ LAST_10M|LAST_1H|LAST_6H|LAST_24H|LAST_30D|LAST_90D`. **클라이언트가 `step`을 계산·전송하지 않는다**(서버 기본 버킷).
+- `MonitoringTab`의 **DateField 직접 지정은 `mode:'range'`에서만** 렌더한다 — `interval` 모드에서 렌더하면 동작하지 않는 UI가 된다
+  (기존 규칙 승계: "interval 모드는 프리셋 Select만", `MonitoringTab.tsx`).
+- `model/period.ts`의 기간→`step` 고정표는 **노드 GPU 전용**으로 범위를 좁힌다.
+
+### §11-6. 스코프 어댑터 (DESIGN-020)
+
+```ts
+export type CategoryScope =
+  | { kind: 'node'; nodeId: string }
+  | { kind: 'vm'; roleName: string; nsId: string; infraId: string; vmId: string }
+
+/** 카테고리 endpoint의 URL·파라미터를 만드는 유일한 지점 */
+function categoryRequest(scope: CategoryScope, category: string, suffix: string) {
+  return scope.kind === 'node'
+    ? { url: `${BASE}/node/${encodeURIComponent(scope.nodeId)}/${category}/${suffix}`, params: {} }
+    : { url: `${BASE}/vm/${category}/${suffix}`, params: { roleName: scope.roleName, nsId: scope.nsId, infraId: scope.infraId, vmId: scope.vmId } }
+}
+```
+
+- 화면 컴포넌트는 `CategoryScope`만 받는다. 컴포넌트 안에 `nodeId`·`nsId`·`vmId` 필드명이 등장하면 안 된다.
+- **어댑터로 흡수하지 않는 차이 3종**(각각 별도 표·타입): `cpu/devices` 정렬 필드 · Memory/Network metric enum · 기간 모드(§11-5).
+
+### §11-7. DIFF·DESIGN 주석 위치 (구현 필수 — 완전 표기)
+
+기존 §9 규약을 승계한다. 이번 회차 ID의 지정 위치:
+
+| ID | 파일 |
+|---|---|
+| DIFF-047 | `api/resourceExplorerApi.ts` — `VmScope.vmId` · `vmParams` |
+| DIFF-048 · DESIGN-030 | `types/explorer.ts`(트리 DTO 신규 4필드) · `model/explorerSelection.ts`(VM id 필드 우선 복귀) · `model/explorerIdentity.ts`(fallback 축소·삭제 예정 사유) |
+| DIFF-049 · DIFF-050 | `api/resourceExplorerQueries.ts`(`CPU_TREND_METRICS` 교체·통합, 기간 표) · `api/resourceExplorerApi.ts`(5 trend 함수) · `model/period.ts` · `components/MonitoringTab.tsx` |
+| DIFF-051 · DIFF-052 · DIFF-055 · DESIGN-020 | `api/resourceExplorerApi.ts`(`categoryRequest`) · `model/explorerSelection.ts`(kind 확장) |
+| DESIGN-021~025 | 각 신규 컴포넌트 `components/{DiskIo,Swap,System,Process,ServiceStatus}Overview.tsx` |
+| DESIGN-026 | `components/FileSystemOverview.tsx`·`FileSystemDetail.tsx`(스코프 주입 지점) |
+| DIFF-053 | `pages/observability/ResourceExplorerPage.tsx` `case 'vmGpu'` — **7 operation으로 개수 정정** |
+| DIFF-054 | `model/explorerSelection.ts` `unsupported('no-api')` 반환 지점 — `DISK`·`HW_*`만 남는다는 사유 |
+| DIFF-056 · DESIGN-027 | `components/PhysicalRootOverview.tsx`(신규) |
+| DIFF-057 · DESIGN-028 | `components/VmRootOverview.tsx`(신규) |
+| DIFF-058 · DESIGN-029 | 위 두 컴포넌트 + `components/NamespaceOverview.tsx` |
+| DIFF-059 | 404 처리 지점(`resourceExplorerQueries.ts` 상태 분류) |
+| DIFF-060 · DESIGN-031 | `api/resourceExplorerQueries.ts` `keys`·`invalidateKeyFor` |

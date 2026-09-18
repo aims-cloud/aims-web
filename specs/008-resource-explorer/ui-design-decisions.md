@@ -234,3 +234,202 @@
 트리 `resourceId`(`TB:ns/infra/vm`)를 `vm/*` API의 `nodeId`에 넣으면 404이고(api-contract §13),
 반대로 알람 스코프 `resourceId`에는 그 원형이라야 매칭된다. 따라서 selection이 두 값을 함께 싣는다.
 실서버에서 이 구분을 하지 않으면 VM 개요·VM CPU 전체가 404가 되고, 값을 반대로 넣으면 알람이 0건으로 보인다.
+
+---
+
+# Phase 6 설계 결정 (2026-09-17 — Swagger 재조사 반영)
+
+**전제**: 사용자 지시 "[4] 디자인 미정의 화면 — 이번 변경 범위에 필요한 API가 지원되면 확정된 Figma 화면이 없다는 이유로 보류하지 않는다.
+기존 자원 탐색기 및 프로젝트의 유사 기획·디자인을 참고하여 데이터 의미에 맞는 카드·목록·상세·탭·차트를 AI가 구성한다. innogrid UI를 최대한 재사용한다."
+
+**설계 근거의 원천** (창작이 아니라 **기존 패턴 이식**임을 밝힌다):
+- 카드 그리드 = 기존 `MetricCard` + `NodeOverview`/`CpuOverview` 레이아웃(DIFF-013·024)
+- 목록 = 기존 `NodeListSection`/`FileSystemOverview` 서버 정렬·페이징 패턴(DIFF-012·023) + innogrid `Table`
+- 모니터링 = 기존 `MonitoringTab` metric 표 구동 그리드(DIFF-033 · DESIGN-009)
+- 상태 도넛 = 기존 `StatusDonutCard`(DESIGN-016)
+- 정보 표 = 기존 `FileSystemDetail`/`NodeOverview` 정보 섹션(DIFF-015)
+
+**공통 제약**: 서버가 주지 않는 값을 만들지 않는다. `null` → `-`. 빈 시리즈 → 빈 차트 + "수집 데이터 없음". 단순 JSON 덤프·Mock 금지.
+
+**공통 로딩 상태 (DESIGN-021~028 전체 적용)**: 이 feature에 이미 확립된 패턴을 그대로 쓴다 — innogrid `Skeleton`.
+
+- **카드 값**: `CpuOverview`·`FileSystemDetail`의 헬퍼를 재사용한다 —
+  `const value = (text: string, pending: boolean) => pending ? <Skeleton width={80} height={39} borderRadius={4} /> : text`.
+  카드 **틀·제목·아이콘은 즉시 렌더**하고 값 자리만 Skeleton으로 둔다(레이아웃 점프 방지).
+- **목록**: innogrid `Table`의 로딩 상태를 쓰고 헤더·컬럼 폭은 유지한다(`FileSystemOverview` 선례).
+- **차트**: `MonitoringTab`의 기존 카드별 로딩 처리를 승계한다 — 카드 틀을 유지한 채 시리즈만 비운다.
+- **위젯 단위**: 카드·목록·차트가 **각각 독립적으로** 로딩·성공·실패한다(plan R3 부분 실패와 같은 경계).
+  화면 전체를 하나의 로딩으로 덮지 않는다 — 한 위젯이 느려도 나머지는 먼저 읽을 수 있어야 한다.
+- **로딩 ≠ 미수집**: `Skeleton`(로딩 중) · `-`(미수집 `null`) · `0`(값 0)은 서로 다른 표기다(FR-066).
+  로딩이 끝나기 전에 `-`를 먼저 보여주지 않는다.
+
+헌법 I에 따라 이 로딩 표현을 Tailwind로 직접 구현하지 않는다. `Skeleton`은 `CpuOverview.tsx:2`·`FileSystemDetail.tsx:2`·`FileSystemOverview.tsx:2`에서 이미 검증된 컴포넌트다.
+
+---
+
+## RESOURCE-EXPLORER-UI-DESIGN-020 — 카테고리 화면의 스코프 일반화 (물리 노드 ↔ VM 공용)
+
+- **근거**: DIFF-055 — 신규 카테고리의 응답 schema·metric enum이 노드와 VM에서 **동일 타입**이다.
+  노드용·VM용 화면을 따로 만들면 같은 카드·같은 표를 11 × 2 벌 중복 작성하게 된다(CLAUDE.md §5 반복 UI 분리 기준).
+- **결정**: 카테고리 화면 컴포넌트는 **스코프에 무관**하게 작성하고, 요청만 어댑터로 주입한다.
+
+  ```ts
+  /** 카테고리 조회 스코프 — 물리 노드(path nodeId)와 VM(query nsId/infraId/vmId)의 유일한 차이 */
+  type CategoryScope =
+    | { kind: 'node'; nodeId: string }
+    | { kind: 'vm'; roleName: string; nsId: string; infraId: string; vmId: string }
+  ```
+
+  `resourceExplorerApi.ts`는 `categoryPath(scope, category, suffix)` 1곳에서 URL과 파라미터를 만든다.
+  화면 컴포넌트(`DiskIoOverview` 등)는 `CategoryScope`만 받고 노드/VM을 구분하지 않는다.
+- **예외 3가지** (타입으로 드러낸다):
+  1. `cpu/devices` 정렬 필드가 다르다 — 노드 9, VM 5 (DIFF-055). → 정렬 필드표를 스코프별로 분리.
+  2. Memory·Network metric enum이 다르다 — 노드 Memory 5 / VM 9, 노드 Network 9(`NETWORK_TOTAL` 포함) / VM 8. → 기존처럼 표 분리 유지.
+  3. **기간 파라미터 모드가 다르다** — 노드 GPU 2종만 `from/to/step`, 나머지 전부 `interval`(DIFF-050).
+- **수락 조건**: 카테고리 화면 컴포넌트 안에 `nodeId`·`nsId` 같은 스코프 필드명이 등장하지 않는다.
+
+## RESOURCE-EXPLORER-UI-DESIGN-021 — Disk I/O 카테고리 (노드·VM 공용, DIFF-051·052)
+
+- **탭**: `개요` · `모니터링`
+- **개요 — 카드 8** (`{scope}/disk-io/summary`): 장치 수 / 읽기 B/s / 쓰기 B/s / 읽기 IOPS / 쓰기 IOPS / 읽기 지연(ms) / 쓰기 지연(ms) / 평균 사용률(%)
+  - B/s는 기존 네트워크 카드와 같은 **자동 단위 변환**(KB/s·MB/s·GB/s, DIFF-013)을 재사용한다. IOPS는 정수, 지연은 소수 1자리 + `ms`.
+  - `deviceCount === 0` → 카드는 0으로 표시하고 목록은 빈 상태("수집된 블록 장치가 없습니다"). 오류로 만들지 않는다(계약: 장치 없으면 0).
+- **개요 — 장치 목록** (`/disk-io/devices`): 기존 `NodeListSection` 서버 정렬·페이징 패턴. 컬럼 8종 = 응답 필드 1:1.
+  - 사용률 컬럼만 기존 `GaugeCell`(% + 바) 재사용, 나머지는 수치.
+  - 지연 `null`(구간 I/O 없음) → `-`. "0"으로 표기하지 않는다(의미가 다르다).
+- **모니터링** (`/disk-io/metrics/trend`, 7 metric): 기존 `MonitoringTab` 그리드.
+  - **`device` 필터 추가** — 장치 목록 응답의 `device` 값으로 채운 Select. 기본값 "전체 합산"(파라미터 생략).
+    계약 설명("생략 시 전체 합산 — 지연은 IOPS 가중, 사용률은 평균")을 Select 옆 보조 문구로 노출해 합산 방식 오해를 막는다.
+- **innogrid UI**: `Table`(정렬·페이징) · `Select`(device·interval) · `LineChart` · 기존 `MetricCard`·`GaugeCell`.
+
+## RESOURCE-EXPLORER-UI-DESIGN-022 — Swap 카테고리 (DIFF-051·052)
+
+- **탭**: `개요` · `모니터링` (목록 API 없음 → 목록 없음)
+- **개요 — 카드 6** (`/swap/summary`): Total(GB) / Used(GB) / Free(GB) / Used(%) / Swap In(pages/s) / Swap Out(pages/s)
+  - **스왑 미구성 VM 표현**: 계약상 `totalGb=0` + `usedPercent=null`. 이때 카드를 숨기지 않고
+    상단에 `Badge(neutral)` "스왑 미구성"을 두고 사용률 카드는 `-`. 값 0과 미수집 `null`을 같은 표기로 뭉개지 않는다.
+- **모니터링** (6 metric). `SWAP_USED_PERCENT`가 빈 시리즈여도 카드는 남기고 "수집 데이터 없음"(DIFF-033 정정 규칙 준수).
+
+## RESOURCE-EXPLORER-UI-DESIGN-023 — System 카테고리 (DIFF-051·052)
+
+- **탭**: `개요` · `모니터링`
+- **개요 — 카드 7** (`/system/summary`): 가동 시간 / Load 1 / Load 5 / Load 15 / 코어 수 / 컨텍스트 스위치(/s) / 인터럽트(/s)
+  - `uptimeSeconds`는 **초**다. 표기 변환은 프론트 책임(계약 명시) → `explorerFormat`에 `formatUptime(seconds)` 추가: `12일 3시간` 형태.
+    기존 노드 정보의 `uptimeDays`(number)와 **다른 필드**이므로 포맷 함수를 공유하지 않는다.
+- **개요 — 시스템 정보 표** (`/system/info`): 호스트명·OS 이름·OS 버전·커널 릴리스·아키텍처·부팅 시각·수집 상태·마지막 수집 (8행)
+  - 기존 `FileSystemDetail`의 정보 표 패턴 재사용. `collectStatus=UNAVAILABLE`이면 표 상단에 `Badge(warning)` "수집 불가" + 값은 `-`.
+  - **VM에서 이 표와 `vm/info`(G2)는 다른 것이다** — 계약 명시("Tumblebug 이 아는 VM 사양·이미지는 vm/info"). 게스트 OS 실측 ↔ Tumblebug 메타. 화면에서 합치지 않는다.
+- **모니터링** (5 metric): Load 3종은 단위 없음(축 단위 표기 생략), 스위치·인터럽트는 `/s`.
+
+## RESOURCE-EXPLORER-UI-DESIGN-024 — Process 카테고리 (DIFF-051·052)
+
+- **탭**: `개요` · `모니터링`
+- **개요 — 카드 5** (`/process/summary`): 실행 중 / 블록 / 전체 프로세스 / 스레드 / fork 발생률(/s)
+- **개요 — 상태별 프로세스 수** (`processesByState: StateCount[]`): 코드값(R/S/D/Z/T…)이 서버에서 온다.
+  - **상태 코드 → 한글 라벨 매핑을 만들지 않는다**(계약에 enum·설명 없음 → 추측 금지). **서버 코드 원값 + 개수**를 칩 목록으로 표시한다.
+  - 기존 `StatusStackBar`는 `RUNNING|PENDING|STOP|ERROR` 4버킷 전용이라 **재사용하지 않는다**.
+- **콜렉터 미탑재 표현**: `processCount`·`threadCount`가 `null`이고 `processesByState`가 빈 목록이면
+  `Badge(neutral)` "`--collector.processes` 미탑재 — 전체 프로세스·스레드·상태별 수집 없음" + 해당 카드는 `-`.
+  실행 중·블록·fork 카드는 정상 표시한다(이쪽은 항상 수집된다).
+- **모니터링** (5 metric): `PROCESSES_TOTAL`·`THREADS`는 콜렉터 없으면 빈 시리즈 — 카드는 남기고 "수집 데이터 없음".
+
+## RESOURCE-EXPLORER-UI-DESIGN-025 — Service Status 카테고리 (DIFF-051·052)
+
+- **탭**: `개요` · `모니터링`
+- **개요 — 카드 6** (`/service-status/summary`): 전체 / active / inactive / failed / activating / deactivating
+  - `failed > 0`이면 failed 카드에 `Badge(error)`. 색은 기존 `NodeStatusBadge` 팔레트를 따르되 **상태 enum이 다르므로 매핑을 공유하지 않는다**.
+  - `--collector.systemd` 없으면 **전 필드 `null`** → 카드 6장 모두 `-` + 상단 `Badge(neutral)` "systemd 수집 미탑재". 0으로 표시하지 않는다.
+- **개요 — systemd 유닛 목록** (`/service-status/units`): 컬럼 3(유닛명·유형·상태) + **서버 필터**
+  - `state` Select 5종(`ACTIVE|INACTIVE|FAILED|ACTIVATING|DEACTIVATING`) + `keyword` 검색(유닛명 부분일치)
+  - 기존 `NodeListSection`의 서버 필터·검색·정렬·페이징 패턴(DIFF-012)을 그대로 이식. 정렬 `name|type|state`.
+  - 상태 셀은 `Badge` 원값. **한글 번역하지 않는다**(systemd 표준 용어).
+- **모니터링** (3 metric): 유닛 수 시계열 — 정수 축.
+
+## RESOURCE-EXPLORER-UI-DESIGN-026 — VM File system 카테고리 (DIFF-052)
+
+- **결정**: **노드 File system 화면(E6·E7·E9·E10, DIFF-024)을 그대로 재사용**한다. 응답 schema가 동일하고(DIFF-055) 카드 8·목록 7·마운트 카드 6·정보 4 구성이 같다.
+  DESIGN-020의 `CategoryScope` 주입만으로 성립하므로 **새 컴포넌트를 만들지 않는다**.
+- **트리 하위 마운트 노드**: 노드와 같이 `FILE_SYSTEM` 자식 = 마운트. `mountPath`는 `resourceId` 필드에서만 얻는다(DIFF-024·A-2 규칙 승계, `name` 파싱 금지).
+- **404 처리**: `mount/summary`·`mount/info`는 "표본 없는 마운트"에서 404다(계약 명시).
+  → 404를 **오류 토스트로 띄우지 않고** "이 마운트의 수집 표본이 없습니다" 빈 상태로 표시한다. 다른 404(값 오류)와 구분되지 않으므로 **문구를 단정하지 않는다**.
+- **기간**: VM은 `interval`, 노드는 이제 `interval`(DIFF-050) — **두 스코프가 같아졌다**. `from/to/step` 분기가 FS에서 사라진다.
+
+## RESOURCE-EXPLORER-UI-DESIGN-027 — 물리 노드 그룹(PHYSICAL_ROOT) 화면 (DIFF-056)
+
+- **DESIGN-012 폐지**: "전용 API 없음 → 역할 자원 영역 목록 재표시"를 **전용 화면**으로 대체한다.
+- **역할 `areas` 목록과의 중복은 의도된 계층 구조다**: 역할 화면은 MDC+Namespace를 한 목록으로(`kind` 혼합), 그룹 루트는 각 종류만 따로 보여준다. 같은 자원이 두 계층에 나타나는 것은 트리 구조상 정상이며 어느 쪽도 제거하지 않는다(DIFF-060).
+- **탭**: `개요` 단독. (알람 스코프에 그룹 단위 값이 없다 — DIFF-036과 같은 이유로 알람 탭 없음)
+- **구성** (위에서 아래로):
+  1. **KPI 카드 3** (`physical-root/summary`): MDC 수 / 물리 호스트 수 / 가상자원 수
+     - `vmCount`는 계약상 "**호스트 위 1세부 가상자원** 수"다. 라벨을 "가상머신"이 아니라 **"가상자원"**으로 쓴다 —
+       가상머신 그룹의 Tumblebug VM과 **다른 모수**이므로 같은 말로 부르면 두 그룹 수치가 안 맞는 것처럼 보인다.
+  2. **상태 카드 4** (`summary`의 running/pending/stop/error): 기존 역할 화면 카드 스타일 재사용, Pending 보라(DIFF-010·028)
+  3. **노드 상태 도넛 1** (`physical-root/node-status`): 기존 `StatusDonutCard` 재사용(DESIGN-016). 제목 "노드 상태", 총계 = 물리 호스트 수
+  4. **MDC 목록** (`physical-root/mdcs`): 컬럼 = MDC 이름 / 노드 수 / 노드 상태 / 가상자원 수 / 가상자원 상태
+     - 상태 컬럼은 계약 설명대로 **스택바** → 기존 `StatusStackBar` 재사용(4버킷 = `ResourceStatusSummary`와 일치)
+     - 이름 클릭 → 트리 `MDC` 노드 선택(기존 `findTreeIdByResource(items,'MDC',mdcId)` 패턴, DIFF-012). 매칭 실패 시 링크 대신 텍스트
+     - `keyword` 검색 + 정렬 `name|nodeCount|vmCount` + 페이징 — 서버 위임
+- **도넛 중복에 대한 판단**: `node-status`가 역할 패널과 같은 값이라는 계약 설명이 있으나, **별도 요청을 쓴다**(DIFF-060).
+  역할 화면과 그룹 화면은 서로 독립적으로 열리고 캐시 키가 다르며, 같은 값이라는 보장이 계약 설명뿐이라 화면 간 값을 옮겨 쓰지 않는다.
+
+## RESOURCE-EXPLORER-UI-DESIGN-028 — 가상머신 그룹(VM_ROOT) 화면 (DIFF-057)
+
+- **탭**: `개요` 단독 (알람 스코프 없음)
+- **구성**:
+  1. **KPI 카드 3** (`vm-root/summary`): Namespace 수 / Infra 수 / 가상머신 수
+  2. **상태 카드 4**: running/pending/stop/error
+  3. **가상머신 상태 도넛 1** (`vm-root/vm-status`): 총계 = **Tumblebug VM 수**(계약 명시) — 부제에 모수를 밝혀 물리 그룹과 혼동을 막는다
+  4. **Namespace 목록** (`vm-root/namespaces`): 컬럼 = Namespace 이름 / nsId / Infra 수 / VM 수 / VM 상태(스택바) / 수집 상태
+     - 이름 클릭 → 트리 `NAMESPACE` 선택(`nsId` 필드 기준, DIFF-048 이후 필드가 있으므로 파싱 불필요)
+     - `keyword`는 **이름과 nsId 양쪽**을 검색한다(계약 명시) → 검색창 placeholder에 "이름 또는 nsId"
+     - 행별 `tumblebugUnavailable` → DESIGN-029
+     - 정렬 `name|infraCount|vmCount` + 페이징 — 서버 위임
+- **물리 그룹과의 구분**: 두 화면은 카드 수·목록 컬럼이 다르므로 공용 컴포넌트로 합치지 않는다.
+  공유하는 것은 `MetricCard`·`StatusDonutCard`·`StatusStackBar`·`Table` 등 **기존 공통 부품**뿐이다.
+
+## RESOURCE-EXPLORER-UI-DESIGN-029 — `tumblebugUnavailable` 표시 (DIFF-058)
+
+- **의미**(계약): "이번 갱신에서 Tumblebug 조회가 하나라도 실패해 **이전 값이 섞여 있음**" = 부분 최신성 경고. 오류가 아니다.
+- **결정**:
+  - 요약(`vm-root/summary`·`namespace/summary`)에서 `true`면 KPI 카드 그룹 위에 `Badge(warning)` + 문구
+    "일부 Tumblebug 조회가 실패해 이전 값이 섞여 있을 수 있습니다".
+  - 목록 행(`vm-root/namespaces`)에서 `true`면 해당 행에 같은 배지를 **행 단위**로 표시한다.
+  - **값을 숨기지 않고, 오류 상태(`WidgetStateNotice`)로 바꾸지 않으며, 재시도 버튼을 붙이지 않는다** — 요청은 성공했다.
+- **근거**: 없는 데이터를 만들지 않는 것과 마찬가지로, **있는 데이터를 오류로 위장하지도 않는다**(FR-042·SC-006의 취지).
+
+## RESOURCE-EXPLORER-UI-DESIGN-030 — 트리 식별자 필드 반영과 파싱 폐지 경로 (DIFF-048)
+
+- **배경**: 트리에 `nsId`·`infraId`·`nodeGroupId`·`vmId`가 추가됐다(B-1 충족). DESIGN-019의 `id` 파싱은 존재 이유를 잃는다.
+- **결정 — 2단계로 나눈다**:
+  1. **지금**: `resolveSelection`의 VM id 취득을 **필드 우선**으로 되돌린다.
+     현재는 VM만 "파싱 1순위"였다(DESIGN-019 보강) → `item.vmId ?? parseTreeId(item.id)?.vmId ?? 미지원` 순서로 통일.
+     `nsId`·`infraId`·`nodeGroupId`는 이미 필드 우선이라 변경 없다.
+  2. **A-12 해소 후**: 실측으로 트리 `vmId` 값이 §13의 순수 id임이 확인되면 `model/explorerIdentity.ts`와 `identitySource`를 **삭제**한다.
+- **즉시 삭제하지 않는 이유**: 신규 필드의 **값 형식이 문서에 없다**(A-12). 만약 `vmId`가 `resourceId` 원형이라면
+  필드 우선으로 바꾸는 순간 VM 계열 전 화면이 404가 된다(§13에서 실증된 실패 양상). 파싱 fallback은 그 사이의 안전망이다.
+- **`vmResourceId`는 남는다**: 알람 스코프에는 여전히 트리 `resourceId` 원형이 필요하다(DESIGN-019 보강 · DIFF-041). 이원화 자체는 폐지 대상이 아니다.
+- **수락 조건**: `identitySource === 'field'`가 실서버 전 VM 계열 화면에서 관측되고, 요청이 200이다.
+
+## RESOURCE-EXPLORER-UI-DESIGN-031 — 그룹 루트 캐시 분리 (DIFF-060)
+
+- **문제**: 물리 노드 그룹·가상머신 그룹은 **둘 다 `roleName`만으로 식별**된다. Query Key를 `['resource-explorer','role',roleName,…]`로만 두면
+  역할 화면·물리 그룹·가상 그룹 **3화면이 같은 키를 공유**해 물리 KPI 자리에 가상 KPI가 표시될 수 있다.
+- **결정**: 키에 계층 리터럴을 반드시 넣는다.
+  - 역할: `['resource-explorer','role',roleName,'summary'|'node-status'|'vm-status'|'areas',…]`
+  - 물리 그룹: `['resource-explorer','role',roleName,'physical-root','summary'|'node-status'|'mdcs',…]`
+  - 가상 그룹: `['resource-explorer','role',roleName,'vm-root','summary'|'vm-status'|'namespaces',…]`
+- **무효화 범위**: 자동 갱신(60초, DIFF-020)과 수동 새로고침은 **현재 선택 계층의 prefix만** 무효화한다.
+  `['resource-explorer','role',roleName]`으로 무효화하면 세 화면이 함께 재요청되어 불필요한 3배 요청이 발생한다.
+
+---
+
+## 구현 상태 (2026-09-17 Phase 6 — 명세 단계)
+
+| ID | 상태 | 비고 |
+|---|---|---|
+| 012 | **폐지** | 전용 API 신설(DIFF-056·057) → DESIGN-027·028로 대체 |
+| 019 | **축소** | 파싱은 A-12 해소까지의 fallback → DESIGN-030 |
+| 020~031 | **명세 확정 · 미구현** | 이번 단계는 소스 구현 없음(사용자 지시). 코드 주석에 **완전 표기**(`RESOURCE-EXPLORER-UI-DESIGN-0NN`)를 남긴다 |
+
+**주석 규약(승계)**: 구현 시 각 결정의 ID를 해당 코드 지점 주석에 **완전 표기**로 남긴다 — 기존 규약(`grep -rn "RESOURCE-EXPLORER-UI-DESIGN" src`)과 동일.
+DIFF ID도 같다(`RESOURCE-EXPLORER-API-UI-DIFF-0NN`). 위치는 api-query-contract §11에 지정한다.

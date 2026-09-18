@@ -224,3 +224,107 @@ export type IdentitySource = 'field' | 'parsed'
 - 파싱 결과의 각 필드는 비어 있지 않은 문자열이거나 `null`이다. 빈 문자열은 `null`로 정규화하지 않고 **파싱 전체를 실패시킨다**.
 - 세그먼트 수가 접두사에 대해 기대치와 다르면 `null`을 반환한다 — 값에 `:`가 섞인 경우가 여기서 걸린다.
 - 물리 노드 계열(`PHYSICAL_HOST`·마운트·GPU 장치)은 이 모델을 쓰지 않는다. 기존 `resourceId` 필드 경로 유지.
+
+---
+
+## Phase 6 모델 (2026-09-17 — Swagger 재조사 반영, 미구현)
+
+### 1. 스코프 (DESIGN-020 · D-65)
+
+```ts
+/** 카테고리 조회 스코프 — 물리 노드와 VM의 유일한 차이. 화면 컴포넌트는 이 타입만 안다. */
+export type CategoryScope =
+  | { kind: 'node'; nodeId: string }
+  | { kind: 'vm'; roleName: string; nsId: string; infraId: string; vmId: string }
+
+/** RESOURCE-EXPLORER-API-UI-DIFF-047: 계약 파라미터명 vmId(구 nodeId). 값은 순수 id(api-contract §13) */
+export interface VmScope extends InfraScope { vmId: string }
+```
+
+### 2. 기간 (DIFF-050 · D-64)
+
+```ts
+export type IntervalCode = 'LAST_10M' | 'LAST_1H' | 'LAST_6H' | 'LAST_24H' | 'LAST_30D' | 'LAST_90D'
+
+export type TrendPeriod =
+  | { mode: 'interval'; interval: IntervalCode }                 // 노드·VM 전 카테고리
+  | { mode: 'range'; from: number; to: number; step: string }    // 노드 GPU(그룹·장치) 뿐
+```
+
+### 3. 신규 카테고리 DTO ↔ ViewModel (노드·VM 공유 — DIFF-055)
+
+| DTO (응답) | 필드 | ViewModel 표기 규칙 |
+|---|---|---|
+| `DiskIoSummaryDto` | `deviceCount, readBytesPerSec, writeBytesPerSec, readIops, writeIops, readLatencyMs, writeLatencyMs, utilizationPercent` | B/s → 자동 단위(DIFF-013 재사용) · IOPS 정수 · 지연 소수1 `ms` · 사용률 `%`. `null`→`-` |
+| `DiskIoDeviceListItemDto` | `device, readBytesPerSec, writeBytesPerSec, readIops, writeIops, readLatencyMs, writeLatencyMs, utilizationPercent` | 사용률만 `GaugeCell`. 지연 `null`(구간 I/O 없음)은 `-` — **0으로 쓰지 않는다** |
+| `SwapSummaryDto` | `totalGb, usedGb, freeGb, usedPercent, swapInPerSec, swapOutPerSec` | GB 소수1 · `%` · `pages/s`. `totalGb===0 && usedPercent===null` → "스왑 미구성" 배지(DESIGN-022) |
+| `SystemSummaryDto` | `uptimeSeconds, load1, load5, load15, coreCount, contextSwitchesPerSec, interruptsPerSec` | `uptimeSeconds`(**초**) → `formatUptime()` `N일 N시간`. 노드 정보의 `uptimeDays`와 **다른 필드**(포맷 공유 금지). load 단위 없음 |
+| `SystemInfoDto` | `hostname, osName, osVersion, kernelRelease, architecture, bootTime, collectStatus, lastCollectedAt` | 정보 표 8행. `bootTime`·`lastCollectedAt` ISO→`YYYY-MM-DD HH:mm:ss`(DIFF-029). `collectStatus==='UNAVAILABLE'` → 배지 + 값 `-` |
+| `ProcessSummaryDto` | `runningCount, blockedCount, processCount, threadCount, forksPerSec, processesByState: {state,count}[]` | `processesByState`는 **서버 코드 원값 칩**(R/S/D/Z/T…) — 한글 번역 금지(D-67). `processCount`·`threadCount` `null` → 콜렉터 미탑재 배지(D-68) |
+| `ServiceStatusSummaryDto` | `totalCount, activeCount, inactiveCount, failedCount, activatingCount, deactivatingCount` | 전 필드 `null` → "systemd 수집 미탑재" 배지 + `-`(0 아님). `failedCount>0` → `Badge(error)` |
+| `ServiceUnitListItemDto` | `name, type, state ∈ ACTIVE\|INACTIVE\|FAILED\|ACTIVATING\|DEACTIVATING` | 상태 `Badge` **원값**(systemd 표준 용어 — 번역 금지) |
+| `FileSystem*` 4종 | (노드와 동일) | **노드 화면 그대로 재사용**(DESIGN-026) |
+
+### 4. 그룹 루트 (DIFF-056·057)
+
+```ts
+export interface PhysicalRootSummaryDto {
+  mdcCount?: number | null
+  nodeCount?: number | null
+  /** 호스트 위 **1세부 가상자원** 수 — Tumblebug VM이 아니다(D-72). 라벨 "가상자원" */
+  vmCount?: number | null
+  runningCount?: number | null; pendingCount?: number | null; stopCount?: number | null; errorCount?: number | null
+}
+
+export interface PhysicalRootMdcListItemDto {
+  mdcId?: string | null; name?: string | null
+  nodeCount?: number | null; nodeStatus?: ResourceStatusSummaryDto | null
+  vmCount?: number | null;  vmStatus?: ResourceStatusSummaryDto | null
+}
+
+export interface VmRootSummaryDto {
+  namespaceCount?: number | null; infraCount?: number | null
+  /** **Tumblebug VM 수** — 물리 그룹의 vmCount와 모수가 다르다(D-72) */
+  vmCount?: number | null
+  runningCount?: number | null; pendingCount?: number | null; stopCount?: number | null; errorCount?: number | null
+  /** RESOURCE-EXPLORER-API-UI-DIFF-058: 부분 최신성 경고 — 오류 아님(DESIGN-029) */
+  tumblebugUnavailable?: boolean | null
+}
+
+export interface VmRootNamespaceListItemDto {
+  nsId?: string | null; name?: string | null
+  infraCount?: number | null; vmCount?: number | null
+  vmStatus?: ResourceStatusSummaryDto | null
+  tumblebugUnavailable?: boolean | null
+}
+
+/** 스택바 4버킷 + 총계 — 자원 없으면 0/0/0/0 */
+export interface ResourceStatusSummaryDto {
+  total?: number | null; running?: number | null; error?: number | null; pending?: number | null; stop?: number | null
+}
+```
+
+`node-status`·`vm-status`는 기존 `ResourceStatusDistributionDto{resourceKind,totalCount,statusCounts[]}`를 재사용한다(DESIGN-016에서 이미 정의).
+
+### 5. 트리 DTO 확장 (DIFF-048)
+
+```ts
+export interface ExplorerTreeItem {
+  // … 기존 필드 …
+  /** 2026-09-17 신설 — B-1 충족. **값 형식 미확인(A-12)** → parseTreeId fallback 유지(DESIGN-030) */
+  nsId: string | null
+  infraId: string | null
+  nodeGroupId: string | null
+  vmId: string | null
+}
+```
+
+`nsId`·`infraId`·`nodeGroupId`는 기존에도 optional로 선언돼 있었다(DIFF-031 "필드 제공 전제") → **`vmId`만 신규 추가**된다.
+
+### 6. 선택 유니언 확장
+
+`NodeCategory` +5(`diskIo·process·serviceStatus·swap·system`), `VmCategoryKind` +6(`diskIo·fileSystem·process·serviceStatus·swap·system`),
+신규 kind `vmFsMount`. 상세는 api-query-contract §11-2.
+
+**`unsupported('no-api')`로 남는 것**(DIFF-054): 트리 `DISK` 단독 · `HARDWARE`·`HW_TEMPERATURE`·`HW_FAN`·`HW_POWER`·`HW_VOLTAGE`·`HW_HEALTH`·`HW_EVENTS`.
+**`vmGpu`(구현 전 501)로 남는 것**(DIFF-053): VM 하위 `GPU_GROUP`·`GPU_DEVICE`.

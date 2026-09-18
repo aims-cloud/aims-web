@@ -171,3 +171,222 @@ api-contract §5 참조. 물리 노드 0건 → 노드 그룹·노드·CPU/FS/GP
   트리는 이를 합성 `resourceId` 문자열로만 노출한다. 서버는 순수 id만 받으므로(§11) 필드 추가가 필요하다.
 - **B-4(HW_*)는 판단 표본 없음**: `mdc/nodes` 0건 · 트리에 `PHYSICAL_ROOT`/`MDC`/`PHYSICAL_HOST` 미출현.
   TO-BE 설명의 "모니터링 항목은 수집 지원 여부에 따라 구성"을 감안하면 물리 노드 유입 후 재확인해야 한다.
+
+---
+
+## K. 2026-09-17 Swagger 재조사 — 계약 변경·신규 API 반영
+
+**근거**: `http://101.79.72.52:8080/v3/api-docs` 재수집(2026-09-17, 392 operation / 자원 탐색기 태그 27종).
+**방법**: §J와 동일한 전수 대조 — path·operationId·tag·summary·description·parameter enum·응답 schema를 코드(`src/features/resource-explorer/**`)와 1:1 대조.
+**원칙**: 과거 "미지원" 판단을 재사용하지 않는다(메모리 `resource-explorer-api-recheck` 규칙). 문서 존재 ≠ 실응답 검증 — 판정 열에 구분해 적는다.
+
+> **이번 회차 실응답 검증 한계(A-11)**: 무인증 대조 실험 결과 이 서버는 **보호 라우트·미매핑 라우트·잘못된 값을 모두 403 빈 본문**으로 반환한다
+> (`/vm/cpu/summary`·`/vm/swap/summary`·`/vm/gpu/summary`·존재하지 않는 `/vm/nonexistent-route/summary`·`/root/summary` 전부 `403 len=0`).
+> §11의 판정 규칙(구현된 라우트 + 잘못된 값 = 404+message)은 **로그인 세션에서만** 성립한다. 저장된 자격증명이 없어 이번 회차는 **문서 기준 판정**이며,
+> 실응답 200 확인은 로그인 세션 재실측 과제로 남긴다(A-11). 이 한계를 "API 미지원"으로 해석하지 않는다.
+
+### K-1. 요청 파라미터 개명 — `nodeId` → `vmId`
+
+| ID | 대상 | 이전 계약 | 최신 계약 (2026-09-17) | 결정 | 영향 범위 |
+|---|---|---|---|---|---|
+| RESOURCE-EXPLORER-API-UI-DIFF-047 | `vm/*` 전 GET operation의 VM 식별 query parameter | `nodeId`(required) — §1 G·§8-1·§13에 "nodeId = VM id"로 기록 | **`vmId`**(required). `roleName?`·`nsId*`·`infraId*`는 이름·필수 여부 모두 그대로 | **파라미터명만 변경**. 값 체계는 동일(K-2) → `vmParams()` 1곳 수정. 응답은 이미 `vmId`라 변경 없음 | `resourceExplorerApi.ts` `vmParams`(1줄) + `VmScope` 주석 |
+
+**변경 대상 목록 — `vm/*` 27 operation(GPU 7종 제외), 기존 경유 함수 6개**
+
+`vm/*`의 VM 식별 파라미터는 `resourceExplorerApi.ts`의 `vmParams(scope)` **단일 지점**에서만 만들어진다. 따라서 기존 연동분의 코드 변경 대상은 **그 1줄**이다.
+
+| # | endpoint | 경유 함수 | 비고 |
+|---|---|---|---|
+| 1 | `GET /vm/summary` | `fetchVmSummary` | |
+| 2 | `GET /vm/info` | `fetchVmInfo` | |
+| 3 | `GET /vm/metrics/trend` | `fetchVmTrends` | `interval` 동반 |
+| 4 | `GET /vm/cpu/summary` | `fetchVmCpuSummary` | |
+| 5 | `GET /vm/cpu/devices` | `fetchVmCpuDevices` | `page/size/sort` 동반 |
+| 6 | `GET /vm/cpu/metrics/trend` | `fetchVmCategoryTrend('cpu')` | |
+| 7 | `GET /vm/memory/metrics/trend` | `fetchVmCategoryTrend('memory')` | |
+| 8 | `GET /vm/network/metrics/trend` | `fetchVmCategoryTrend('network')` | |
+| 9~11 | `GET /vm/disk-io/{summary,devices,metrics/trend}` | **신규**(DIFF-052) | 신규 함수는 처음부터 `vmId`로 작성 |
+| 12~17 | `GET /vm/file-system/{summary,mounts,metrics/trend,mount/summary,mount/info,mount/metrics/trend}` | **신규**(DIFF-052) | |
+| 18~19 | `GET /vm/process/{summary,metrics/trend}` | **신규**(DIFF-052) | |
+| 20~22 | `GET /vm/service-status/{summary,units,metrics/trend}` | **신규**(DIFF-052) | |
+| 23~24 | `GET /vm/swap/{summary,metrics/trend}` | **신규**(DIFF-052) | |
+| 25~27 | `GET /vm/system/{summary,info,metrics/trend}` | **신규**(DIFF-052) | |
+| (참고) | `GET /vm/gpu/**` 7종 | 미연동 | **구현 전(501)** 유지(DIFF-053) — 파라미터는 `vmId`로 기재돼 있으나 요청하지 않는다 |
+
+**유지 예외 목록 (`nodeId`를 그대로 둔다) — 사용자 요청과 최신 계약의 차이 기록**
+
+사용자 요청은 "GET 요청에 사용하던 nodeId 파라미터를 vmId로 변경"이었으나, 최신 Swagger에서 `nodeId`가 **여전히 명시된** 것은 아래와 같다.
+전부 **물리 노드 식별자**이며 VM과 다른 식별 체계다. **문자열 전체 치환을 하지 않는 근거가 여기에 있다.**
+
+| 구분 | endpoint / 필드 | 파라미터 위치 | 유지 사유 |
+|---|---|---|---|
+| 물리 노드 경로 | `…/resource-explorer/node/{nodeId}/**` **60 operation**(GET 56 · POST 2 · PUT 1 · DELETE 1) | path | 물리 호스트 식별자. VM과 무관 |
+| 타 feature | `GET /api/v1/monitoring/resources/nodes/{nodeId}` · `GET /api/v1/compute/nodes/{nodeId}/performance` | path | 008 범위 밖(리소스 모니터링·컴퓨팅 태그) — 근거 없이 변경하지 않는다 |
+| 타 feature | `GET /api/v1/scheduler/nodes/{nodeId}` · `…/power-efficiency/trend` · `GET /api/v1/scheduler/node-power-specs?nodeId=` | path·query | 017 스케줄러 도메인 |
+| 응답 필드 | `NodeTopResponse.nodeId` · `NodeListItemResponse.nodeId` · `NodeInfoResponse.nodeId` | 응답 | 물리 노드 응답 식별자 — 개명 없음 |
+| GET 이외 | `POST/PUT/DELETE …/node/{nodeId}/services**` 4 operation | path | 물리 노드 + GET 이외 → 이번 변경 대상 아님 |
+
+**응답 식별자 확인 (별도 점검)** — 요청만 바뀌었고 **응답은 변경 없다**.
+`VmInfoResponse.vmId` · `VmListItemResponse.vmId` · `VmTopResponse.vmId` · `NodeVmListItemResponse.vmId` · `VmGpuAllocationResponse.vmId` 는
+이전 계약에서도 `vmId`였고 코드(`VmInfoDto.vmId` 등)도 이미 `vmId`를 읽는다. → **mapper·ViewModel 변경 없음.**
+
+**영향 없음을 확인한 계층** (요청 파라미터명은 네트워크 경계에만 존재)
+
+| 계층 | 상태 |
+|---|---|
+| 선택 자원 모델 `ExplorerSelection` | 이미 `vm`/`vmCategory` kind에 `vmId` 필드 — **변경 없음** |
+| 트리 매핑 `explorerSelection.resolveSelection` | 이미 `vmId` 변수명 — **변경 없음**(단 식별자 취득 경로는 DIFF-048로 변경) |
+| Query Key `keys.vm(nsId, infraId, vmId, part)` | 이미 `vm`·`vmId` — **변경 없음** → 캐시 무효화 규칙도 그대로 |
+| 캐시 무효화 `invalidateKeyFor(selection)` | `['resource-explorer','ns',…,'vm',selection.vmId]` — **변경 없음** |
+| 테스트·fixture | `resource-explorer`에 테스트·fixture **없음**(DIFF-001로 fixture 계층 삭제 완료) — **대상 없음** |
+
+### K-2. 식별 체계 동일성 확인 (이름만 바꾸고 틀린 값을 넘기지 않기 위한 점검)
+
+| ID | 확인 항목 | 결과 |
+|---|---|---|
+| RESOURCE-EXPLORER-API-UI-DIFF-048 | 트리 `ResourceTreeNodeResponse` 필드 | **`nsId`·`infraId`·`nodeGroupId`·`vmId` 4종이 스키마에 추가됐다**(이전: `id,parentId,name,type,resourceId,roleName,mdcId,provider,status,monitoringStatus,leaf,childCount,children`). → **B-1 충족** |
+
+- **값 체계 동일성**: 개명 전 `nodeId` 파라미터에 넣던 값은 §13 실측대로 **순수 id**(`openstack-nodegroup-01-1`)였고,
+  트리 `resourceId` 원형(`TB:ns/infra/vm`)을 넣으면 404였다. `vmId`는 **같은 자리의 같은 값**을 받는 파라미터이며 required 여부·타입(string)도 동일하다.
+  → **개명은 값 의미 변경을 수반하지 않는다.**
+- **다만 신규 트리 필드 `vmId`의 값 형식은 문서에 없다**(예시·description 없음). 순수 id인지 `resourceId` 원형인지 **미확정** → **A-12**.
+  따라서 DIFF-048 반영 시 `explorerIdentity.parseTreeId`를 **즉시 삭제하지 않고**, 필드 우선 · 파싱 대체 구조를 유지한 뒤
+  실측으로 필드값이 순수 id임이 확인되면 삭제한다(DESIGN-030).
+
+| ID | 항목 | 이전 판단 | 최신 계약 | 결정 |
+|---|---|---|---|---|
+| ~~RESOURCE-EXPLORER-API-UI-DIFF-031~~ **(DIFF-048로 해소 진행)** | 트리에 VM 계열 식별자 필드 없음 → 요청 0건 안내 | `resourceId`·`name`만 | 4 필드 추가 | `missing-identifier` 안내 경로는 **유지**(필드 누락 방어)하되 정상 경로에서는 발생하지 않아야 한다 |
+| ~~RESOURCE-EXPLORER-UI-DESIGN-019~~ **(DIFF-048로 축소)** | 트리 `id` 파싱으로 VM 식별자 대체 | 서버 미제공 | 서버 제공 | `parseTreeId`는 **A-12 해소 시 삭제**. 그때까지 fallback |
+
+### K-3. 노드(물리) 계열 계약 변경 — 사용자 요청 범위 밖이나 **현재 코드가 계약과 어긋난다**
+
+재조사에서 발견한 **기존 연동분의 계약 드리프트**다. 요청 3건과 독립적이나 같은 화면을 망가뜨리므로 함께 기록한다.
+
+| ID | 대상 | 코드 현재 값 | 최신 계약 | 판정 | 영향 |
+|---|---|---|---|---|---|
+| RESOURCE-EXPLORER-API-UI-DIFF-049 | `node/{nodeId}/cpu/metrics/trend` 의 `metric` enum | `CPU_TREND_METRICS` = `CPU_USAGE·CPU_UTILIZATION·CPU_USAGE_MHZ·CPU_USAGE_TIME·CPU_IDLE_TIME·CPU_WAIT_TIME`(DIFF-019, READINESS 제외 6종) | `CPU_USED·CPU_IDLE·CPU_USER·CPU_SYSTEM·CPU_IO_WAIT·CPU_NICE·CPU_IRQ·CPU_SOFT_IRQ·CPU_STEAL` **9종** — VM CPU와 **동일** | **현행 6 코드 전부 계약에서 사라졌다**(부분 치환 아님, 전면 교체). DIFF-019의 "노드와 VM은 코드가 다르다"는 전제도 소멸 | `CPU_TREND_METRICS` 교체 → `VM_CPU_TREND_METRICS`와 **통합**. DIFF-019 폐기 |
+| RESOURCE-EXPLORER-API-UI-DIFF-050 | 노드 CPU·Memory·Network·File system(그룹·마운트) trend의 **기간 파라미터** | `from`/`to`/`step`(`TrendRangeParams`, DIFF-019 기간 프리셋 + DateField 직접 지정 + step 고정표) | **`interval`**(`LAST_10M\|LAST_1H\|LAST_6H\|LAST_24H\|LAST_30D\|LAST_90D`). 버킷 간격은 서버 기본값(30s/5m/15m/1h/1d/3d) — 클라이언트 `step` 없음 | 노드 GPU(그룹·장치) trend **만** `from/to/step`을 유지한다 → 대상별 기간 모드가 갈린다 | `fetchCpuTrend`·`fetchMemoryTrend`·`fetchNetworkTrend`·`fetchFsTrend`·`fetchFsMountTrend` 5함수 + `MonitoringTab` 기간 UI(DateField 직접 지정은 GPU에만 남는다) + `model/period.ts` |
+| RESOURCE-EXPLORER-API-UI-DIFF-051 | 노드 하위 **신규 카테고리 5종** — Disk I/O(3) · Process(2) · Service Status(3) · Swap(2) · System(3) = **13 operation** | 트리 `DISK_IO·PROCESS·SERVICE_STATUS·SWAP·SYSTEM` 선택 시 `unsupported('no-api')` | 전용 태그 5개 신설(`관측 > 자원 탐색기 (노드 Disk I/O)` 등), 전 operation description 상세 | **오판정 아님 — 신규 추가**. `no-api` 사유가 소멸 | `NodeCategory` 유니언 확장 · 화면 5종 신설(DESIGN-021~025) |
+
+### K-4. VM 카테고리 재검증 (요청 [2]) — 전수 대조 결과
+
+**이전 판단(DIFF-045)**: "VM 하위 Disk·Disk I/O·Process·Process status·Swap·System 및 `HW_*` — 대응 endpoint 없음".
+**재검증**: 아래 6 카테고리가 **신규 추가**됐다. DIFF-045는 **부분 정정**(트리 `DISK` 단독·`HW_*`는 유지).
+
+| ID | 카테고리 | 최신 endpoint (tag) | 지원 범위 | metric enum | 정렬·페이징 | 판정 |
+|---|---|---|---|---|---|---|
+| RESOURCE-EXPLORER-API-UI-DIFF-052 | **VM Disk I/O** | `vm/disk-io/summary` · `/devices` · `/metrics/trend` (`관측 > 자원 탐색기 (VM Disk I/O)`) | 개요 KPI 8 + 장치 목록 + 모니터링 | `DISK_READ_BYTES·DISK_WRITE_BYTES·DISK_READ_IOPS·DISK_WRITE_IOPS·DISK_READ_LATENCY·DISK_WRITE_LATENCY·DISK_UTILIZATION` (7) | `sort=device,asc` 기본, 정렬 8필드, `page` **1-based**, `size=10`. trend에 `device?` 필터(생략 시 전체 합산 — 지연은 IOPS 가중, 사용률은 평균) | **문서 지원**(실응답 A-11) |
+| 〃 | **VM File system** | `vm/file-system/summary` · `/mounts` · `/metrics/trend` · `/mount/summary` · `/mount/info` · `/mount/metrics/trend` (6) | 그룹 KPI 8 + 마운트 목록 7컬럼 + 개별 마운트 KPI 6·정보 4·모니터링 | `FS_USED·FS_USED_PERCENT·FS_FREE·FS_FREE_PERCENT·FS_TOTAL·FS_INODE_USAGE_PERCENT` (6) | `sort=mountPath,asc`, 7필드. 개별 마운트는 `mountPath*`(required query) | **문서 지원** |
+| 〃 | **VM Process** | `vm/process/summary` · `/metrics/trend` | 개요 KPI 5 + 상태별 개수 목록(R/S/D/Z/T…) + 모니터링 | `PROCS_RUNNING·PROCS_BLOCKED·PROCESSES_TOTAL·THREADS·FORKS_RATE` (5) | — | **문서 지원** |
+| 〃 | **VM Service Status** | `vm/service-status/summary` · `/units` · `/metrics/trend` | 개요 KPI 6 + systemd 유닛 목록 3컬럼 + 모니터링 | `ACTIVE_UNITS·FAILED_UNITS·INACTIVE_UNITS` (3) | `state` 필터(`ACTIVE\|INACTIVE\|FAILED\|ACTIVATING\|DEACTIVATING`)·`keyword`(유닛명 부분일치, 대소문자 무시)·`sort=name,asc`(`name\|type\|state`) | **문서 지원** |
+| 〃 | **VM Swap** | `vm/swap/summary` · `/metrics/trend` | 개요 KPI 6 + 모니터링 | `SWAP_USED·SWAP_USED_PERCENT·SWAP_FREE·SWAP_TOTAL·SWAP_IN·SWAP_OUT` (6) | — | **문서 지원** |
+| 〃 | **VM System** | `vm/system/summary` · `/info` · `/metrics/trend` | 개요 KPI 7 + 시스템 정보 8 + 모니터링 | `LOAD_1·LOAD_5·LOAD_15·CONTEXT_SWITCHES·INTERRUPTS` (5) | — | **문서 지원** |
+| RESOURCE-EXPLORER-API-UI-DIFF-053 | **VM GPU** | `vm/gpu/summary` · `/metrics/trend` · `/instances` · `/instances/{instanceId}/{summary,metrics/trend,info,allocation}` | — | `GPU_UTILIZATION·VRAM_UTILIZATION·VRAM_USED·GPU_POWER·GPU_TEMPERATURE·FAN_SPEED` (6) | `sort=instanceId,asc` | **구현 전(501) 유지** — 7 operation 전부 description 말미 `(구현 전 — 501)`. DIFF-044의 "8 operation"은 **7로 재정정**. 스키마는 완비(`VmGpuGroupSummaryResponse`·`VmGpuInstanceListItemResponse`·`VmGpuInstanceInfoResponse`·`VmGpuAllocationResponse`)이므로 곧 열릴 가능성 → A-13 |
+| RESOURCE-EXPLORER-API-UI-DIFF-054 | **트리 `DISK` 단독 · `HW_*` 7종**(`HARDWARE·HW_TEMPERATURE·HW_FAN·HW_POWER·HW_VOLTAGE·HW_HEALTH·HW_EVENTS`) | 없음 | — | — | — | **DIFF-045 유지** — 392 operation 전수 검색에도 대응 endpoint 없음. `HW_*`는 B-4(020 `serverId` 대응 미정의) 그대로 |
+
+**공통 파라미터·단위·nullable (VM 신규 6 카테고리 전부 동일)**
+
+- 스코프: `roleName?` · `nsId*` · `infraId*` · `vmId*` (DIFF-047 개명 반영)
+- 기간: `interval` 6종, `from/to/step` **없음**. 버킷 간격은 서버 기본값 → **클라이언트가 `step`을 보내지 않는다**
+- 수집 근거: "VM 안 node_exporter 를 `tb_ns/tb_infra/tb_node` 라벨로 조회" — **미수집 값은 `null`, 미수집 시계열은 빈 시리즈**
+- 콜렉터 의존 nullable(추측 금지 — description 명시분만):
+  - Process: `PROCESSES_TOTAL`·`THREADS`·상태별 목록은 `--collector.processes` 있는 VM만, 없으면 `null`/빈 목록
+  - Service Status: `--collector.systemd` 없으면 **전 필드 `null`**
+  - Swap: 스왑 없는 VM은 용량 0 + 사용률 `null`. 사용률이 정의되지 않으면 시계열은 빈 시리즈
+  - Disk I/O: `loop·ram·dm-·sr` 장치 제외, I/O 없는 구간의 지연은 `null`, 장치 없으면 장치 수 0
+  - File system: `tmpfs·overlay` 제외, 표본 없는 마운트는 **404**(`mount/info`·`mount/summary`)
+  - System: `node_uname_info`·`node_os_info` 표본 없으면 `collectStatus=UNAVAILABLE`
+- 단위(프론트 변환 책임): Disk I/O `B/s`·`IOPS`·`ms`·`%` / Network `B/s`·`pps`·`/s`(원시 단위 — "표기 변환은 프론트가 담당") / Swap `GB`·`%`·`pages/s` / System `uptimeSeconds`(초 → 프론트가 일·시간 표기)·부하 단위없음·`/s` / FS `GB`·`%`
+
+| ID | 항목 | 내용 |
+|---|---|---|
+| RESOURCE-EXPLORER-API-UI-DIFF-055 | **노드 ↔ VM 카테고리 응답 스키마 동형** | 신규 6 카테고리의 응답 schema는 노드와 **같은 타입을 공유**한다 — `CpuSummaryResponse`·`DiskIoSummaryResponse`·`DiskIoDeviceListItemResponse`·`SwapSummaryResponse`·`SystemSummaryResponse`·`SystemInfoResponse`·`ProcessSummaryResponse`·`ServiceStatusSummaryResponse`·`ServiceUnitListItemResponse`·`FileSystemGroupSummaryResponse`·`FileSystemMountListItemResponse`·`FileSystemMountSummaryResponse`·`FileSystemMountInfoResponse`. metric enum도 동일(Memory·Network만 예외: 노드 Memory는 `MEMORY_FREE_PERCENT`, VM은 `MEMORY_AVAILABLE`·`MEMORY_AVAILABLE_PERCENT`·`MEMORY_CACHED`·`MEMORY_BUFFERED`·`MEMORY_SHARED`를 더 가진 9종 / 노드 Network는 `NETWORK_TOTAL` 포함 9종, VM은 8종). → **DTO·mapper·화면 컴포넌트를 스코프만 바꿔 공유**한다(DESIGN-020). 나머지 차이는 `node/cpu/devices`(`CpuDeviceListItemResponse` 9 정렬필드) ↔ `vm/cpu/devices`(`VmCpuListItemResponse` 5 정렬필드)뿐 |
+
+### K-5. 물리 노드 그룹 · 가상머신 그룹 (요청 [3])
+
+**개념 확정 — 기존 MDC·NodeGroup과 다른 계층이다.** 이름이 비슷하다는 이유로 합치지 않는다.
+
+| 명칭 | 트리 `type` | endpoint prefix | tag 설명 | 식별자 | 기존 개념과의 관계 |
+|---|---|---|---|---|---|
+| **물리 노드 그룹** | `PHYSICAL_ROOT` | `…/role/{roleName}/physical-root/**` | "역할 하위 **물리 노드 그룹 루트** — KPI 카드, 노드 상태, MDC 목록" | `roleName` **만**(path). 그룹 자체 id 없음 | **MDC의 부모**. MDC(`mdcId`)는 이 그룹의 *자식 목록*이다. `관측 > 자원 탐색기 (MDC)`와 별개 태그 |
+| **가상머신 그룹** | `VM_ROOT` | `…/role/{roleName}/vm-root/**` | "역할 하위 **가상머신 그룹 루트** — KPI 카드, 가상머신 상태, Namespace 목록" | `roleName` **만**(path). 그룹 자체 id 없음 | **Namespace의 부모**. Tumblebug `NodeGroup`(`nodeGroupId`, Infra 하위)과 **무관** — 계층이 3단계 떨어져 있다 |
+
+> **"노드 그룹"은 이 프로젝트에서 세 가지를 가리킨다 — 반드시 구분한다(M1)**
+>
+> | 표기 | 실체 | 트리 `type` | 계층 | 코드 |
+> |---|---|---|---|---|
+> | **노드 그룹** (기존 용어, spec US2) | **MDC** | `MDC` | 물리 노드 그룹의 **자식** | `NodeGroupOverview.tsx` |
+> | **물리 노드 그룹** (신규) | 역할 하위 물리 루트 | `PHYSICAL_ROOT` | MDC의 **부모** | `PhysicalRootOverview.tsx` |
+> | **NodeGroup** (Tumblebug) | Infra 하위 VM 묶음 | `NODE_GROUP` | Infra의 자식, 위 둘과 **3단계 이상 떨어짐** | `NodeGroupVmOverview.tsx` |
+>
+> 기존 문서·Figma의 "노드 그룹"은 전부 **MDC**를 뜻한다(US2·DIFF-010~012). 신규 화면은 반드시 **"물리 노드 그룹"** 으로 풀어 쓰고 줄이지 않는다.
+>
+> **명칭 주의**: 백엔드 tag는 가상 쪽을 "가상**머신** 그룹"이라 부른다. 사용자 요청의 "가상노드 그룹"과 같은 대상으로 판단하되(역할 하위 가상 루트가 이것뿐),
+> 문서·코드 용어는 **API tag 명칭("가상머신 그룹")**을 따른다. Tumblebug `NODE_GROUP`과의 혼동을 피하기 위함이다.
+
+| ID | 대상 | 이전 판단 | 최신 계약 | 결정 |
+|---|---|---|---|---|
+| RESOURCE-EXPLORER-API-UI-DIFF-056 | 물리 노드 그룹 화면 | ~~DESIGN-012: "전용 API 없음 → 역할 자원 영역 목록 재표시"~~ | **전용 3종 신설** — `physical-root/summary`(MDC 수·물리 호스트 수·호스트 위 1세부 가상자원 수 + 호스트 Running/Pending/Stop/Error) · `physical-root/node-status`(노드 상태 도넛) · `physical-root/mdcs`(MDC 테이블 `mdcId,name,nodeCount,nodeStatus,vmCount,vmStatus` + `keyword`·`sort=name\|nodeCount\|vmCount`·page 1-based·size 10) | **오판정 아님 — 신규**. DESIGN-012 폐지 → 전용 화면(DESIGN-027) |
+| RESOURCE-EXPLORER-API-UI-DIFF-057 | 가상머신 그룹 화면 | ~~DESIGN-012 동일~~ | **전용 3종 신설** — `vm-root/summary`(Namespace 수·Infra 수·VM 수 + VM 상태 4 + `tumblebugUnavailable`) · `vm-root/vm-status`(VM 상태 도넛, 총계 = Tumblebug VM 수) · `vm-root/namespaces`(Namespace 테이블 `nsId,name,infraCount,vmCount,vmStatus,tumblebugUnavailable` + `keyword`(이름·nsId)·`sort=name\|infraCount\|vmCount`) | **오판정 아님 — 신규**. DESIGN-012 폐지 → 전용 화면(DESIGN-028) |
+| RESOURCE-EXPLORER-API-UI-DIFF-058 | `tumblebugUnavailable` 플래그 | 계약에 없던 필드 | `VmRootSummaryResponse`·`VmRootNamespaceListItemResponse`·`NamespaceSummaryResponse`에 존재. description: "이번 갱신에서 Tumblebug 조회가 하나라도 실패해 **이전 값이 섞여 있음**" | **부분 성공 경고를 표시**한다 — 값을 숨기지도, 오류로 바꾸지도 않는다(DESIGN-029) |
+| RESOURCE-EXPLORER-API-UI-DIFF-059 | 그룹 루트의 `404` 규칙 | — | `physical-root/summary`·`vm-root/summary` description: "`roleName` 이 현재 사용자 토큰의 역할이 아니면 **404**" | 404를 "권한 없음"으로 단정하지 않고 **"역할 범위 밖"**으로 표시한다. 권한 규칙 자체는 추측하지 않는다(Q-12) |
+| RESOURCE-EXPLORER-API-UI-DIFF-060 | 기존 그룹 화면 대체 여부 | — | `physical-root/node-status` description: "역할 패널 node-status 와 **같은 값**" | **기존 화면은 어느 것도 대체되지 않는다.** 역할 화면(ROLE)은 그대로 유지하고, 물리 그룹 도넛이 역할 도넛과 동일값이어도 **계층 전용 endpoint를 쓴다**(계층별 캐시 분리, DESIGN-031). `mdc/*`·`namespace/*`·`infra/*`·`node-group/*` 화면도 유지 — 그룹 루트는 그 **위** 계층이다 |
+
+**탐색 흐름 (그룹 선택 → 개요/목록 → 개별 자원 → 카테고리)**
+
+```
+ROOT  (root/summary·node-status·vm-status·roles)
+└ ROLE  (role/{roleName}/summary·node-status·vm-status·areas)
+  ├ PHYSICAL_ROOT   ← 신규 화면 (physical-root/summary·node-status·mdcs)
+  │ └ MDC           (mdc/summary·top·nodes)
+  │   └ PHYSICAL_HOST (node/{nodeId}/summary·info·metrics/trend·vms·usage·services)
+  │     └ 카테고리 10종  CPU·Memory·Network·File system·GPU
+  │                    + Disk I/O·Process·Service Status·Swap·System  ← 신규 DIFF-051
+  └ VM_ROOT         ← 신규 화면 (vm-root/summary·vm-status·namespaces)
+    └ NAMESPACE     (namespace/summary·infras)
+      └ INFRA       (infra/summary·node-groups)
+        └ NODE_GROUP | UNCLASSIFIED  (node-group/summary·top·vms)
+          └ VIRTUAL_MACHINE (vm/summary·info·metrics/trend)
+            └ 카테고리 9종  CPU·Memory·Network
+                          + Disk I/O·File system·Process·Service Status·Swap·System  ← 신규 DIFF-052
+                          + GPU(구현 전 501, DIFF-053)
+```
+
+**식별 문맥·캐시 분리 (물리 ↔ 가상이 섞이지 않게)**
+
+| 계층 | 조회 식별자 | Query Key 접두 |
+|---|---|---|
+| 역할 | `roleName`(path) | `['resource-explorer','role',roleName, …]` |
+| 물리 노드 그룹 | `roleName`(path) | `['resource-explorer','role',roleName,'physical-root', …]` |
+| 가상머신 그룹 | `roleName`(path) | `['resource-explorer','role',roleName,'vm-root', …]` |
+
+두 그룹은 **같은 `roleName`만으로 식별**되므로 key에 `physical-root`/`vm-root` 리터럴을 반드시 넣는다.
+넣지 않으면 역할 화면과 두 그룹 화면이 **같은 키로 충돌**해 물리 KPI 자리에 가상 KPI가 표시될 수 있다(DESIGN-031).
+
+### K-6. 확인 필요 (이번 회차 추가 — 근거 없이 확정하지 않음)
+
+| ID | 질문 | 확인 대상 |
+|---|---|---|
+| A-11 | 신규·기존 자원 탐색기 endpoint가 **로그인 세션에서 실제 200**인가. 무인증은 보호·미매핑·값오류가 모두 403 빈 본문이라 문서 기준 판정만 가능하다(§11의 404 판정 규칙은 인증 후에만 성립) | 실측(토큰 필요) |
+| A-12 | 트리 신규 필드 `vmId`의 **값 형식** — §13의 순수 id(`openstack-nodegroup-01-1`)인가, `resourceId` 원형(`TB:ns/infra/vm`)인가. 같은 질문이 `nsId`·`infraId`·`nodeGroupId` 필드에도 적용된다(API 파라미터에 그대로 쓸 수 있는 형태인가) | 실측 — 해소 시 `explorerIdentity.parseTreeId` 삭제(DESIGN-030) |
+| A-13 | `vm/gpu/**` 7종이 로그인 세션에서 **501**인가(문서는 "구현 전 — 501") — A-9의 계속. 스키마가 완비돼 있어 곧 열릴 가능성 | 백엔드·실측 |
+| B-6 | 노드 CPU trend의 metric 코드·기간 파라미터 변경(DIFF-049·050)이 **의도된 계약 변경**인가, 문서 정리 과정의 사고인가. 구 코드(`CPU_USAGE` 등)를 서버가 아직 받는 과도기 호환이 있는가 | 백엔드 |
+| B-7 | 물리 노드 그룹·가상머신 그룹에 **그룹 자체 식별자**가 생길 예정인가(현재는 `roleName`만). "역할당 그룹 각 1개" 전제가 유지되는가 | 백엔드 |
+| Q-12 | 그룹 루트 `404`(토큰 역할 불일치)를 화면에서 어떻게 표현할지 — "권한 없음"인지 "역할 범위 밖"인지. **권한 규칙은 추측하지 않는다** | 사용자·백엔드 |
+| Q-13 | 신규 카테고리 11종(노드 5 + VM 6)·그룹 루트 2종의 화면이 Figma에 없다. 사용자 지시(2026-09-15 "Figma 미정의 → 보류 조건 폐기", 2026-09-17 "[4] 디자인 미정의 화면")에 따라 AI가 기존 패턴으로 구성한다 — 레이아웃 사후 승인 여부 | 사용자(사후 검토) |
+
+### K-7. 이전 판정의 갱신
+
+| 이전 ID | 갱신 |
+|---|---|
+| DIFF-019 | **폐기** — 노드 CPU metric enum(6종)·기간 `from/to/step` 모두 계약에서 사라졌다 → DIFF-049·050으로 대체 |
+| DIFF-031 / DESIGN-001 / B-1 | **해소 진행** — 트리에 `nsId·infraId·nodeGroupId·vmId` 추가(DIFF-048). 값 형식 확인(A-12) 후 완전 해소 |
+| DESIGN-019 / D-57·D-58 | **축소** — `id` 파싱은 A-12 해소까지의 fallback으로만 남는다(DESIGN-030) |
+| DIFF-044 / A-9 | **개수 재정정** 8 → **7 operation**. "구현 전(501)" 판정은 유지 → DIFF-053 · A-13 |
+| DIFF-045 / DESIGN-014 | **부분 정정** — VM Disk I/O·File system·Process·Service Status·Swap·System은 **신규 지원**(DIFF-052). 트리 `DISK` 단독·`HW_*` 7종은 **미지원 유지**(DIFF-054) |
+| DESIGN-012 | **폐지** — PHYSICAL_ROOT·VM_ROOT 전용 API 신설(DIFF-056·057) → DESIGN-027·028 |
+| DESIGN-008 | **부분 유지** — 노드·VM Memory·Network는 여전히 `metrics/trend` 1종씩(요약 API 없음) → 모니터링 탭만. 단 "요약 없는 카테고리"는 이제 이 2종뿐이다 |
+| DIFF-036 | **유지** — Infra·NodeGroup 알람 스코프 여전히 미정의(`areaId`는 MDC·Namespace까지) |
+| DIFF-046 | **유지** — `role/{roleName}/areas`에 `kind` 필터 없음, `services/{serviceId}` GET 없음 재확인 |
+| DIFF-042(A-10) · DIFF-043(Q-7) · B-4 | **미해소 유지** |
+| DIFF-001·003·011·012·023·028·029·030·032~035·037~041 | **변경 없음** — 재대조에서 계약 일치 확인 |

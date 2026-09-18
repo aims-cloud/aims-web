@@ -194,3 +194,40 @@ api-contract §6 A-1~A-8, api-ui-differences Q-1~Q-11. 핵심: A-1(알람 스코
 | D-59 | 파싱은 **`model/explorerIdentity.ts` 한 곳**에만 두고, 형식이 어긋나면 값을 만들지 않고 기존 `unsupported('missing-identifier')`로 되돌린다 | 계약 외 의존을 한 파일에 격리해야 백엔드가 문법을 바꿨을 때 수정 범위가 한정된다. 접두사 + 세그먼트 수를 함께 검사하면 값에 `:`가 섞여도 **틀린 값을 만드는 대신 안전하게 실패**한다 | 호출부마다 `split(':')`(기각: 변경 지점 분산, constitution V 위반) |
 
 **유지되는 판단**: `resourceId`는 계속 파싱하지 않는다(D-25 계열). 물리 노드 계열은 표본이 없어 `id` 문법을 모르므로 파싱 대상이 아니다.
+
+---
+
+## 2026-09-17 Phase 6 조사·결정 (D-60~D-72) — Swagger 재조사
+
+**조사 방법**: `GET /v3/api-docs` 재수집(392 operation) → path·operationId·tag·description·parameter enum·응답 schema를 코드와 전수 대조.
+메모리 `resource-explorer-api-recheck` 규칙에 따라 **과거 "API 없음" 판단을 재사용하지 않고 전부 재검색**했다.
+
+| ID | 결정 | 근거 | 대안과 기각 사유 |
+|---|---|---|---|
+| D-60 | `vm/*`의 VM 식별 파라미터 개명(`nodeId`→`vmId`)은 **`vmParams()` 1줄 수정**으로 끝낸다 | 파라미터 생성 지점이 단일(`resourceExplorerApi.ts:803`). 선택 모델·query key·호출부는 이미 `vmId` 명칭 | ① 전체 문자열 치환 — **기각**: `nodeId`가 물리 노드 54 operation과 타 feature에서 유효하다. ② 각 fetch 함수 개별 수정 — 불필요(전부 `vmParams` 경유) |
+| D-61 | 응답 DTO·mapper·ViewModel은 **건드리지 않는다** | `VmInfoResponse.vmId`·`VmListItemResponse.vmId`·`NodeVmListItemResponse.vmId`·`VmTopResponse.vmId`가 이전 계약에서도 `vmId`였고 코드도 이미 그 이름을 읽는다 | 응답도 함께 개명했다는 가정 — **기각**: 재조사에서 응답 필드 변경 없음을 확인 |
+| D-62 | 트리 신규 필드(`nsId·infraId·nodeGroupId·vmId`) 반영 시 **`parseTreeId`를 즉시 삭제하지 않는다** | 신규 필드의 **값 형식이 문서에 없다**(A-12). `vmId`가 `resourceId` 원형이면 필드 우선 전환 즉시 VM 계열 전 화면 404(§13 실증) | 즉시 삭제 — **기각**: 실측 없는 파괴적 전환. 파싱 영구 유지 — 기각: B-1이 충족돼 존재 이유 소멸, A-12 해소 시 삭제(DESIGN-030) |
+| D-63 | 노드 CPU trend의 metric 표를 **VM CPU 표와 통합**한다 | DIFF-049 — 두 enum이 `CPU_USED…CPU_STEAL` 9종으로 같아졌다. DIFF-019의 "노드·VM 코드 상이" 전제 소멸 | 표 2벌 유지 — 기각: 같은 값을 두 곳에 두면 다음 변경에서 한쪽만 갱신된다 |
+| D-64 | 기간 파라미터를 `TrendPeriod` 판별 유니언으로 만든다(`interval` / `range`) | DIFF-050 — 노드 GPU 2종만 `from/to/step`, 나머지 전부 `interval`. 함수 시그니처가 섞이면 호출부에서 잘못된 조합을 못 막는다 | 전부 `interval`로 통일 — 기각: 노드 GPU는 계약이 `from/to/step`이다. 옵셔널 필드 혼합 — 기각: 잘못된 조합이 타입을 통과한다 |
+| D-65 | 카테고리 화면을 **`CategoryScope` 어댑터로 노드·VM 공용화**한다 | DIFF-055 — 신규 6 카테고리의 응답 schema·metric enum이 노드와 동일 타입. 분리하면 11×2벌 중복 | 노드용·VM용 분리 작성 — 기각: CLAUDE.md §5(반복 UI 분리 검토)·§1(불필요한 중복 금지). 완전 통합 — 기각: 예외 3종(정렬 필드·Memory/Network enum·기간 모드)은 타입으로 드러내야 한다 |
+| D-66 | VM File system은 **노드 FS 화면을 그대로 재사용**한다(새 컴포넌트 0) | 카드 8·목록 7·마운트 카드 6·정보 4 구성과 schema가 완전 동일 | 별도 작성 — 기각: 동일 화면의 중복 |
+| D-67 | Process 상태 코드(R/S/D/Z/T…)를 **한글로 번역하지 않는다** | 계약에 enum·설명이 없다. 매핑을 만들면 추측이다(spec-driven-development "데이터 형식 추측 금지") | 한글 라벨표 작성 — 기각: 근거 없음. 기존 `StatusStackBar` 재사용 — 기각: 4버킷 전용이라 의미가 다르다 |
+| D-68 | 콜렉터 미탑재(`--collector.processes`·`systemd`)를 **오류가 아니라 배지 + `-`**로 표시한다 | 계약이 "없으면 null/빈 목록"이라 명시 — 정상 응답이다 | 오류 상태 표시 — 기각: 요청은 성공했다. 0으로 표시 — 기각: 미수집과 값 0은 다르다(DIFF-029 승계) |
+| D-69 | `tumblebugUnavailable=true`를 **부분 최신성 경고 배지**로 표시하고 값은 그대로 보여준다 | 계약: "조회가 하나라도 실패해 이전 값이 섞여 있음" — 오류가 아니라 신선도 경고 | 오류 화면 전환 — 기각: 데이터가 있다. 무시 — 기각: 낡은 값을 최신처럼 보여주게 된다 |
+| D-70 | 물리 노드 그룹·가상머신 그룹은 **MDC·Tumblebug NodeGroup과 별개 계층**으로 다룬다 | tag 설명이 "역할 하위 물리 노드 그룹 **루트**"·"역할 하위 가상머신 그룹 **루트**"로 명시. MDC는 물리 그룹의 *자식*, Tumblebug NodeGroup은 Infra 하위로 **3단계 아래** | 이름 유사성으로 통합 — **기각**: 사용자 지시("이름이 비슷하다는 이유로 같은 개념으로 취급하지 않는다")이자 계층이 실제로 다르다 |
+| D-71 | 그룹 루트 Query Key에 **`physical-root`/`vm-root` 리터럴을 필수**로 넣는다 | 두 그룹이 `roleName`만으로 식별되어 역할 키와 3중 충돌한다 | `roleName`만 사용 — 기각: 물리 KPI 자리에 가상 KPI가 표시될 수 있다(DESIGN-031) |
+| D-72 | 물리 그룹 KPI의 `vmCount` 라벨을 **"가상자원"**으로 쓴다(가상머신 아님) | 계약: "호스트 위 **1세부 가상자원** 수" ↔ 가상머신 그룹은 "Tumblebug VM 수". **모수가 다르다** | 둘 다 "가상머신" — 기각: 두 그룹 수치가 어긋난 것처럼 보인다 |
+
+### 실응답 검증의 한계 (이번 회차)
+
+- 저장된 자격증명이 없어(메모리 `swagger-mcp-backend-api`: 비밀번호 미저장) **로그인 세션 실측을 하지 못했다**.
+- 무인증 대조 실험: `/vm/cpu/summary`·`/vm/swap/summary`·`/vm/gpu/summary`·존재하지 않는 `/vm/nonexistent-route/summary`·`/root/summary`가
+  **전부 `403 len=0`** — §11의 "미매핑=403 / 구현+값오류=404+message" 판정은 인증 후에만 성립한다.
+- 따라서 이번 회차 판정은 **문서 기준**이며, `A-11`(실응답 200)·`A-12`(트리 필드 값 형식)·`A-13`(vm GPU 501 여부)로 분리 기록했다.
+- **인증 실패·문서 접근 실패를 "API 미지원"으로 해석하지 않았다**(사용자 지시 [2]).
+
+### 기존 결정 중 유지 확인
+
+- D-52~D-56(§J 재검증), D-59(파싱 격리) — 유효.
+- D-57·D-58(트리 `id` 파싱) — **축소**(D-62 · DESIGN-030).
+- R-16의 자동 갱신 60초·URL 복원(`?node&tab`)·상태 관리(TanStack Query) — 변경 없음. 신규 화면도 같은 규약을 따른다.
