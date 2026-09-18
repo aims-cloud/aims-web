@@ -143,7 +143,7 @@ export default function GpuOverview({ selection, tab, onChangeTab, treeItems, on
           (
           // RESOURCE-EXPLORER-UI-DESIGN-009 · DIFF-033: GPU 그룹 모니터링 — GPU별 분해 시리즈(범례)
           <MonitoringTab
-            mode={{ type: 'fromTo', target: { kind: 'gpu', nodeId: selection.nodeId } }}
+            mode={{ type: 'range', target: { kind: 'gpu', nodeId: selection.nodeId } }}
             metrics={GPU_TREND_METRICS}
             autoRefresh={autoRefresh}
             onChangeAutoRefresh={onChangeAutoRefresh}

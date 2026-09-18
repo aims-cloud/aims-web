@@ -5,7 +5,7 @@ import { SORT_FIELDS, explorerErrorMessage } from '../api/resourceExplorerQuerie
 import { useListQueryState } from '../hooks/useListQueryState'
 import { useNodeVmsQuery } from '../hooks/useResourceExplorerQueries'
 import { EMPTY_VALUE } from '../model/explorerFormat'
-import type { NodeVmListItemViewModel } from '../types/explorer'
+import type { NodeVmListItemViewModel, ExplorerTreeItem } from '../types/explorer'
 import GaugeCell from './GaugeCell'
 import NodeStatusBadge from './NodeStatusBadge'
 import SectionCard from './SectionCard'
@@ -27,9 +27,10 @@ const STATUS_OPTIONS: StatusOption[] = [
  * 노드 "가상머신" 탭 (RESOURCE-EXPLORER-UI-DESIGN-006 — Figma 미정의, MDC 노드 목록 10:44190 골격).
  * `node/{id}/vms?status&keyword&page&size&sort` — 검색 필드 선택은 이 API에 없어 keyword 단일 검색.
  * RESOURCE-EXPLORER-API-UI-DIFF-035: 응답 `diskUtilization` → 컬럼 "Disk"(File system과 혼용 금지).
- * 이름은 링크 없음 — vmId ↔ 트리 VM `resourceId` 대응이 계약에 없다(텍스트).
+ * RESOURCE-EXPLORER-API-UI-DIFF-048: 트리에 `vmId` 필드가 생겨 **이름 링크가 가능해졌다**(종전에는 `vmId` ↔ 트리 `resourceId`
+ *   대응 규칙이 계약에 없어 텍스트로 뒀다). 매칭 실패 시에는 종전대로 링크 대신 텍스트다(DIFF-012 규칙).
  */
-export default function NodeVmListTab({ nodeId }: { nodeId: string }) {
+export default function NodeVmListTab({ nodeId, treeItems, onSelectTreeId }: { nodeId: string; treeItems: readonly ExplorerTreeItem[]; onSelectTreeId: (treeId: string) => void }) {
   const listState = useListQueryState(SORT_FIELDS.nodeVms)
   const [statusOption, setStatusOption] = useState<StatusOption | null>(null)
   const [keyword, setKeyword] = useState('')
@@ -37,7 +38,22 @@ export default function NodeVmListTab({ nodeId }: { nodeId: string }) {
 
   const columns = useMemo<ColDef<NodeVmListItemViewModel>[]>(
     () => [
-      { id: 'name', header: '이름', accessorFn: (row: NodeVmListItemViewModel) => row.name ?? EMPTY_VALUE },
+      {
+        id: 'name',
+        header: '이름',
+        accessorFn: (row: NodeVmListItemViewModel) => row.name ?? EMPTY_VALUE,
+        cell: ({ row }: { row: TableRow<NodeVmListItemViewModel> }) => {
+          const label = row.original.name ?? EMPTY_VALUE
+          // 트리 VIRTUAL_MACHINE 의 `vmId` 필드와 목록 `vmId`를 비교한다(같은 의미의 값끼리)
+          const match = treeItems.find((item) => item.type === 'VIRTUAL_MACHINE' && (item.vmId ?? item.resourceId) === row.original.vmId)
+          if (match === undefined) return <span>{label}</span>
+          return (
+            <button type="button" className="cursor-pointer text-primary hover:underline" onClick={() => onSelectTreeId(match.id)}>
+              {label}
+            </button>
+          )
+        },
+      },
       { id: 'alias', header: '별칭', accessorFn: (row: NodeVmListItemViewModel) => row.alias ?? EMPTY_VALUE, size: 140 },
       {
         id: 'status',
@@ -76,7 +92,7 @@ export default function NodeVmListTab({ nodeId }: { nodeId: string }) {
         meta: { enableTooltip: false },
       },
     ],
-    [],
+    [treeItems, onSelectTreeId],
   )
 
   const filterApplied = (listState.list.status ?? null) !== null || (listState.list.keyword ?? '') !== ''

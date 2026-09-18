@@ -17,8 +17,12 @@ import { parseTreeId } from './explorerIdentity'
  * RESOURCE-EXPLORER-API-UI-DIFF-005: 초기 선택 = 루트(ROOT).
  * RESOURCE-EXPLORER-UI-DESIGN-014: 조회 API가 없는 type(VM Disk·Process 등, HW_*)만 `unsupported(no-api)`.
  */
-export type NodeCategory = 'cpu' | 'fileSystem' | 'gpu' | 'memory' | 'network'
-export type VmCategoryKind = 'cpu' | 'memory' | 'network'
+/**
+ * 카테고리 유니언 — RESOURCE-EXPLORER-API-UI-DIFF-051(노드 신규 5종)·052(VM 신규 6종).
+ * 값은 API path 세그먼트와 같은 문자열로 두어 `CategoryKey`로 그대로 넘길 수 있게 한다.
+ */
+export type NodeCategory = 'cpu' | 'file-system' | 'gpu' | 'memory' | 'network' | 'disk-io' | 'process' | 'service-status' | 'swap' | 'system'
+export type VmCategoryKind = 'cpu' | 'memory' | 'network' | 'disk-io' | 'file-system' | 'process' | 'service-status' | 'swap' | 'system'
 
 export type UnsupportedReason = 'no-api' | 'missing-identifier'
 
@@ -40,6 +44,8 @@ export type ExplorerSelection =
   /** `vmId` = API `nodeId`용 순수 id / `vmResourceId` = 알람 스코프용 트리 resourceId 원형 (섞어 쓰지 않는다) */
   | { kind: 'vm'; roleName: string; nsId: string; infraId: string; vmId: string; vmResourceId: string | null; identitySource: IdentitySource }
   | { kind: 'vmCategory'; roleName: string; nsId: string; infraId: string; vmId: string; vmResourceId: string | null; category: VmCategoryKind; identitySource: IdentitySource }
+  /** VM File system 하위 마운트 — RESOURCE-EXPLORER-UI-DESIGN-026(노드 화면 재사용) */
+  | { kind: 'vmFsMount'; roleName: string; nsId: string; infraId: string; vmId: string; mountPath: string }
   /** VM GPU(501 구현 전) — 골격만 표시(DESIGN-014) */
   | { kind: 'vmGpu'; treeType: 'GPU_GROUP' | 'GPU_DEVICE' }
   | { kind: 'unsupported'; treeType: string; reason: UnsupportedReason }
@@ -59,18 +65,31 @@ export type ExplorerTab = 'overview' | 'vms' | 'usage' | 'alarm' | 'logs' | 'mon
 /** 계약 C7: 미분류 NodeGroup 식별자 */
 export const UNCLASSIFIED_NODE_GROUP_ID = '@unclassified'
 
+/** RESOURCE-EXPLORER-API-UI-DIFF-051: Disk I/O·Process·Service Status·Swap·System 5종 신규 — 종전의 `no-api` 사유 소멸 */
 const CATEGORY_BY_TYPE: Record<string, NodeCategory> = {
   CPU: 'cpu',
-  FILE_SYSTEM: 'fileSystem',
+  FILE_SYSTEM: 'file-system',
   GPU_GROUP: 'gpu',
   MEMORY: 'memory',
   NETWORK: 'network',
+  DISK_IO: 'disk-io',
+  PROCESS: 'process',
+  SERVICE_STATUS: 'service-status',
+  SWAP: 'swap',
+  SYSTEM: 'system',
 }
 
+/** RESOURCE-EXPLORER-API-UI-DIFF-052: DIFF-045의 "VM 하위 미지원" 판정을 **부분 정정** — 6종 신규 지원 */
 const VM_CATEGORY_BY_TYPE: Record<string, VmCategoryKind> = {
   CPU: 'cpu',
   MEMORY: 'memory',
   NETWORK: 'network',
+  DISK_IO: 'disk-io',
+  FILE_SYSTEM: 'file-system',
+  PROCESS: 'process',
+  SERVICE_STATUS: 'service-status',
+  SWAP: 'swap',
+  SYSTEM: 'system',
 }
 
 export type TreeIndex = ReadonlyMap<string, ExplorerTreeItem>
@@ -151,22 +170,32 @@ export function resolveSelection(treeId: string, index: TreeIndex): ExplorerSele
     }
 
     // VM은 값이 **두 종류**다 — 섞으면 조용히 깨진다(2026-09-16 실측):
-    //   · `vmId`  = `vm/*` API의 `nodeId` 파라미터용 **순수 id**(`openstack-nodegroup-01-1`).
+    //   · `vmId`  = `vm/*` API의 `vmId` 파라미터용 **순수 id**(`openstack-nodegroup-01-1`).
     //       트리 `resourceId` 원형(`TB:ns/infra/vm`)을 넣으면 404 "가상머신을 찾을 수 없습니다"(api-contract §11·§13).
-    //       서버가 순수 id를 필드로 주지 않으므로 **여기만은 id 파싱이 1순위**다(필드 우선 예외).
     //   · `vmResourceId` = 알람 스코프(`resourceType=vm&resourceId=…`)용 **트리 `resourceId` 원형**. 이쪽은 원형이라야 매칭된다(§10 실측).
+    //     이 이원화 자체는 폐지 대상이 아니다(DIFF-041).
+    //
+    // RESOURCE-EXPLORER-API-UI-DIFF-048 / RESOURCE-EXPLORER-UI-DESIGN-030: 트리에 `vmId` 필드가 추가돼(B-1 충족)
+    //   종전의 "VM만 파싱 1순위" 예외를 **필드 우선 · 파싱 대체**로 되돌렸다 — nsId·infraId·nodeGroupId와 같은 규칙이 됐다.
+    //   파싱은 A-12(필드 값 형식 실측) 해소 전까지 남기는 안전망이다. 필드값이 `resourceId` 원형으로 확인되면
+    //   전환을 되돌리고 파싱 1순위를 유지해야 한다(plan 중단 조건).
     const vmNode = findType(chain, 'VIRTUAL_MACHINE')
-    const vmId = vmNode === undefined ? null : identityOf(vmNode)?.vmId ?? null
+    const vmId = vmNode === undefined ? null : pick(vmNode.vmId, identityOf(vmNode)?.vmId)
     if (vmNode === undefined || vmId === null) return unsupported('missing-identifier')
-    sources.push('parsed')
     const vmResourceId = vmNode.resourceId
     if (item.type === 'VIRTUAL_MACHINE') return { kind: 'vm', roleName, nsId, infraId, vmId, vmResourceId, identitySource: source() }
     const vmCategory = VM_CATEGORY_BY_TYPE[item.type]
     if (vmCategory !== undefined) {
       return { kind: 'vmCategory', roleName, nsId, infraId, vmId, vmResourceId, category: vmCategory, identitySource: source() }
     }
+    // RESOURCE-EXPLORER-UI-DESIGN-026: File system 하위 leaf = 마운트. 노드와 같은 규칙(`resourceId`만 사용, `name` 파싱 금지).
+    //   종전에는 이 검사가 물리 분기에만 있어 VM 경로에서 도달하지 못했다.
+    if (item.parentId !== null && index.get(item.parentId)?.type === 'FILE_SYSTEM') {
+      return item.resourceId === null ? unsupported('missing-identifier') : { kind: 'vmFsMount', roleName, nsId, infraId, vmId, mountPath: item.resourceId }
+    }
     if (item.type === 'GPU_GROUP' || item.type === 'GPU_DEVICE') return { kind: 'vmGpu', treeType: item.type }
-    // Disk·Disk I/O·Process·Process status·Swap·System 등 — 조회 API 없음
+    // RESOURCE-EXPLORER-API-UI-DIFF-054: 이제 트리 `DISK` 단독과 `HW_*` 7종만 남는다
+    //   (Disk I/O·Process·Service Status·Swap·System·File system은 DIFF-052로 지원 시작).
     return unsupported('no-api')
   }
 
@@ -207,7 +236,8 @@ export function tabsFor(selection: ExplorerSelection): ExplorerTab[] {
     case 'physicalHost':
       return ['overview', 'vms', 'usage', 'alarm', 'logs']
     case 'nodeCategory':
-      // DESIGN-008: Memory·Network는 요약 API가 없어 모니터링 탭만
+      // RESOURCE-EXPLORER-UI-DESIGN-008 **유지**: Memory·Network만 요약 API가 없어 모니터링 탭만.
+      //   DIFF-051로 Disk I/O·Process·Service Status·Swap·System은 요약 API가 생겨 개요 탭을 갖는다.
       return selection.category === 'memory' || selection.category === 'network' ? ['monitoring'] : ['overview', 'monitoring']
     case 'fsMount':
     case 'gpuDevice':
@@ -223,8 +253,12 @@ export function tabsFor(selection: ExplorerSelection): ExplorerTab[] {
       // RESOURCE-EXPLORER-UI-DESIGN-017 · DIFF-041: 알람 스코프 resourceType=vm + resourceId(트리 resourceId, A-1 규칙) — 010 패널 재사용
       return ['overview', 'monitoring', 'alarm']
     case 'vmCategory':
-      // RESOURCE-EXPLORER-UI-DESIGN-015 · DIFF-039: CPU만 요약·목록 API가 있어 개요 탭 추가. Memory·Network는 trend만(DESIGN-008)
-      return selection.category === 'cpu' ? ['overview', 'monitoring'] : ['monitoring']
+      // RESOURCE-EXPLORER-API-UI-DIFF-052: CPU에 이어 Disk I/O·File system·Process·Service Status·Swap·System도
+      //   요약 API가 생겨 개요 탭을 갖는다. Memory·Network만 종전대로 trend 단독(DESIGN-008 유지).
+      return selection.category === 'memory' || selection.category === 'network' ? ['monitoring'] : ['overview', 'monitoring']
+    case 'vmFsMount':
+      // RESOURCE-EXPLORER-UI-DESIGN-026: 노드 마운트(`fsMount`)와 동일 구성
+      return ['overview', 'monitoring']
     default:
       return []
   }
@@ -342,7 +376,11 @@ export function findVmTreeId(
       } else if (item.type !== 'NODE_GROUP' || item.nodeGroupId !== match.nodeGroupId) return false
     } else if (match.type === 'INFRA') {
       if (item.type !== 'INFRA' || item.infraId !== match.infraId) return false
-    } else if (item.type !== 'VIRTUAL_MACHINE' || item.resourceId !== match.vmId) return false
+    } else if (item.type !== 'VIRTUAL_MACHINE') return false
+    // RESOURCE-EXPLORER-API-UI-DIFF-048 / plan Phase 6 §1.3: 목록 응답 `vmId`(순수 id)는 트리 `resourceId` 원형과 형식이 달라
+    //   종전의 `resourceId` 비교는 대응이 어긋나 링크가 조용히 텍스트로 떨어질 수 있었다. 이제 같은 의미의 필드끼리 비교한다.
+    //   필드가 없는 과도기에는 `resourceId`로 대체 비교한다(A-12 해소 전 안전망).
+    else if ((item.vmId ?? item.resourceId) !== match.vmId) return false
     const chain = ancestorChain(item, index)
     const ns = chain.find((entry) => entry.type === 'NAMESPACE')
     if (ns?.nsId !== match.nsId) return false

@@ -15,6 +15,8 @@ import iconSize from '../assets/card-fs-size.svg'
 import iconPie from '../assets/card-pie.svg'
 import ExplorerTabs from './ExplorerTabs'
 import MonitoringTab from './MonitoringTab'
+import { categoryScopeOf } from '../model/categoryScope'
+import type { CategoryScope } from '../api/resourceExplorerApi'
 import MetricCard from './MetricCard'
 import SectionCard from './SectionCard'
 import { StaleBadge, WidgetError } from './WidgetStateNotice'
@@ -25,7 +27,9 @@ const icon = (src: string) => <img src={src} alt="" className="size-5" />
 const value = (text: string, pending: boolean): ReactNode => (pending ? <Skeleton width={80} height={39} borderRadius={4} /> : text)
 
 interface OverviewTabProps {
-  nodeId: string
+  scope: CategoryScope
+  /** 트리 링크용 — 물리 노드에서만 쓴다(VM 마운트 트리 대응은 A-12 확인 후) */
+  nodeId: string | null
   treeItems: readonly ExplorerTreeItem[]
   onSelectTreeId: (treeId: string) => void
 }
@@ -35,10 +39,10 @@ interface OverviewTabProps {
  * RESOURCE-EXPLORER-API-UI-DIFF-024: 카드는 `file-system/summary` 필드 1:1(Max 카드 캡션 = 대상 마운트 경로), 클라이언트 집계 없음.
  * RESOURCE-EXPLORER-API-UI-DIFF-023: 목록 서버 sort/page. 마운트 링크 → 트리 마운트 leaf(`resourceId` = mountPath, A-2) 선택, 실패 시 텍스트.
  */
-function OverviewTab({ nodeId, treeItems, onSelectTreeId }: OverviewTabProps) {
+function OverviewTab({ scope, nodeId, treeItems, onSelectTreeId }: OverviewTabProps) {
   const listState = useListQueryState(SORT_FIELDS.mounts)
-  const summary = useWidgetQuery(useFsSummaryQuery(nodeId, true), explorerErrorMessage)
-  const mounts = useWidgetQuery(useFsMountsQuery(nodeId, listState.list, true), explorerErrorMessage)
+  const summary = useWidgetQuery(useFsSummaryQuery(scope, true), explorerErrorMessage)
+  const mounts = useWidgetQuery(useFsMountsQuery(scope, listState.list, true), explorerErrorMessage)
   const s = summary.data
   const pending = summary.status.isPending
 
@@ -50,7 +54,11 @@ function OverviewTab({ nodeId, treeItems, onSelectTreeId }: OverviewTabProps) {
         accessorKey: 'mountPath',
         cell: ({ row }: { row: TableRow<FileSystemItemViewModel> }) => {
           const item: FileSystemItemViewModel = row.original
-          const treeId = findTreeIdByResource(treeItems, 'FILE_SYSTEM_MOUNT', item.mountPath, nodeId) ?? findMountLeaf(treeItems, nodeId, item.mountPath)
+          // 물리 노드에서만 트리 링크를 만든다 — VM 마운트의 트리 대응 규칙은 계약에 없어 추측하지 않는다(링크 없이 텍스트)
+          const treeId =
+            nodeId === null
+              ? null
+              : (findTreeIdByResource(treeItems, 'FILE_SYSTEM_MOUNT', item.mountPath, nodeId) ?? findMountLeaf(treeItems, nodeId, item.mountPath))
           if (treeId === null) return <span className="truncate">{item.mountPath}</span>
           return (
             <button type="button" className="cursor-pointer truncate text-status-positive" onClick={() => onSelectTreeId(treeId)}>
@@ -129,7 +137,7 @@ interface FileSystemOverviewProps {
   autoRefresh: boolean
   onChangeAutoRefresh: (enabled: boolean) => void
   refreshTick: number
-  selection: CategorySelection
+  selection: CategorySelection | Extract<ExplorerSelection, { kind: 'vmCategory' }>
   tab: ExplorerTab
   onChangeTab: (tab: ExplorerTab) => void
   treeItems: readonly ExplorerTreeItem[]
@@ -141,6 +149,9 @@ interface FileSystemOverviewProps {
  * RESOURCE-EXPLORER-API-UI-DIFF-021: 모니터링 API(`file-system/metrics/trend`)는 있으나 Figma 미정의 → 빈 상태(Q-8).
  */
 export default function FileSystemOverview({ selection, tab, onChangeTab, treeItems, onSelectTreeId, autoRefresh, onChangeAutoRefresh, refreshTick }: FileSystemOverviewProps) {
+  // RESOURCE-EXPLORER-UI-DESIGN-020·026: 물리 노드와 VM이 같은 화면을 쓴다 — 차이는 스코프뿐
+  const scope = categoryScopeOf(selection)
+  if (scope === null) return null
   return (
     <ExplorerTabs
       tabs={['overview', 'monitoring']}
@@ -148,12 +159,12 @@ export default function FileSystemOverview({ selection, tab, onChangeTab, treeIt
       onChange={onChangeTab}
       render={(active) =>
         active === 'overview' ? (
-          <OverviewTab nodeId={selection.nodeId} treeItems={treeItems} onSelectTreeId={onSelectTreeId} />
+          <OverviewTab scope={scope} nodeId={selection.kind === 'nodeCategory' ? selection.nodeId : null} treeItems={treeItems} onSelectTreeId={onSelectTreeId} />
         ) : (
           (
           // RESOURCE-EXPLORER-UI-DESIGN-009 · DIFF-033: FS 그룹 모니터링(마운트 합산 6종, 지표 세트 변경 가능 → 표 격리)
           <MonitoringTab
-            mode={{ type: 'fromTo', target: { kind: 'fs', nodeId: selection.nodeId } }}
+            mode={{ type: 'interval', scope, category: 'file-system' }}
             metrics={FS_TREND_METRICS}
             autoRefresh={autoRefresh}
             onChangeAutoRefresh={onChangeAutoRefresh}

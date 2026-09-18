@@ -4,7 +4,6 @@ import type { IntervalPreset, TrendRange } from '../model/period'
 import {
   fetchCpuDevices,
   fetchCpuSummary,
-  fetchCpuTrend,
   fetchFsMountInfo,
   fetchFsMountSummary,
   fetchFsMounts,
@@ -38,10 +37,6 @@ import {
   fetchNodeGroupVms,
   fetchNodeVms,
   fetchNodeUsage,
-  fetchMemoryTrend,
-  fetchNetworkTrend,
-  fetchFsTrend,
-  fetchFsMountTrend,
   fetchGpuTrend,
   fetchGpuDeviceTrend,
   fetchGpuCollectStatus,
@@ -49,12 +44,9 @@ import {
   fetchGpuPcieReplay,
   fetchGpuClocksEvents,
   fetchGpuXidErrors,
-  fetchVmCpuDevices,
-  fetchVmCpuSummary,
   fetchVmSummary,
   fetchVmInfo,
   fetchVmTrends,
-  fetchVmCategoryTrend,
   fetchDiscoveredServices,
   type ListQuery,
   type MdcScope,
@@ -62,9 +54,23 @@ import {
   type InfraScope,
   type NodeGroupScope,
   type VmScope,
-  type VmCategory,
+  type CategoryScope,
+  type PageResponse,
+  type VmCpuListItemDto,
+  type CategoryKey,
   type StatusDistributionKind,
   type TrendRangeParams,
+  fetchCategoryTrend,
+  fetchDiskIoTrend,
+  fetchFsMountTrend,
+  fetchDiskIoSummary,
+  fetchDiskIoDevices,
+  fetchProcessSummary,
+  fetchServiceStatusSummary,
+  fetchServiceUnits,
+  fetchSwapSummary,
+  fetchSystemSummary,
+  fetchSystemInfo,
 } from '../api/resourceExplorerApi'
 import {
   flattenTree,
@@ -111,8 +117,16 @@ import {
   mapGpuPcieReplay,
   mapGpuClocksEvents,
   mapGpuXidErrors,
+  mapDiskIoSummary,
+  mapDiskIoDevice,
+  mapProcessSummary,
+  mapServiceStatusSummary,
+  mapServiceUnit,
+  mapSwapSummary,
+  mapSystemSummary,
+  mapSystemInfo,
 } from '../api/resourceExplorerMapper'
-import { resourceExplorerKeys, shouldRetry } from '../api/resourceExplorerQueries'
+import { categoryKey, resourceExplorerKeys, shouldRetry } from '../api/resourceExplorerQueries'
 
 /**
  * 자원 탐색기 조회 훅 (query contract §5).
@@ -280,35 +294,35 @@ export function useNodeServicesQuery(nodeId: string, list: ListQuery, enabled: b
   })
 }
 
-// ── E. CPU ──
+// ── E. 카테고리 공용 훅 (RESOURCE-EXPLORER-UI-DESIGN-020) ──
+//
+// 전부 `CategoryScope`를 받는다 — 물리 노드와 VM이 같은 훅·같은 화면을 쓴다(DIFF-055).
+// key는 `categoryKey(scope, …)`가 스코프별 prefix를 붙여 두 계열이 섞이지 않는다.
 
-export function useCpuSummaryQuery(nodeId: string, enabled: boolean) {
+export function useCpuSummaryQuery(scope: CategoryScope, enabled: boolean) {
   return useQuery({
-    queryKey: resourceExplorerKeys.node.cpuSummary(nodeId),
-    queryFn: ({ signal }) => fetchCpuSummary(nodeId, signal).then(mapCpuSummary),
+    queryKey: categoryKey(scope, 'cpu', 'summary'),
+    queryFn: ({ signal }) => fetchCpuSummary(scope, signal).then(mapCpuSummary),
     enabled,
     staleTime: 0,
     ...COMMON,
   })
 }
 
-export function useCpuDevicesQuery(nodeId: string, list: ListQuery, enabled: boolean) {
+/**
+ * RESOURCE-EXPLORER-API-UI-DIFF-055: 응답 폭이 유일하게 다른 카테고리 — 노드는 `cpuId`·클록·수집시각까지,
+ * VM은 6필드만 내려온다. 그래서 여기만 mapper를 스코프로 분기하고 ViewModel을 유니온으로 둠(DESIGN-020 예외 ①).
+ */
+export function useCpuDevicesQuery(scope: CategoryScope, list: ListQuery, enabled: boolean) {
   return useQuery({
-    queryKey: resourceExplorerKeys.node.cpuDevices(nodeId, list),
-    queryFn: ({ signal }) => fetchCpuDevices(nodeId, list, signal).then((page) => mapPage(page, pageFallback(list), mapCpuItem)),
+    queryKey: categoryKey(scope, 'cpu', 'devices', list),
+    queryFn: ({ signal }) =>
+      fetchCpuDevices(scope, list, signal).then((page) =>
+        scope.kind === 'vm'
+          ? mapPage(page as PageResponse<VmCpuListItemDto>, pageFallback(list), mapVmCpuItem)
+          : mapPage(page, pageFallback(list), mapCpuItem),
+      ),
     enabled,
-    staleTime: 0,
-    ...COMMON,
-  })
-}
-
-/** RESOURCE-EXPLORER-API-UI-DIFF-019: 카드별 독립 쿼리(1 metric = 1 요청). range가 null(무효 기간)이면 요청하지 않는다. */
-export function useCpuTrendQuery(nodeId: string, metric: string, label: string, range: TrendRange | null, enabled: boolean) {
-  const safeRange: TrendRange = range ?? { from: '', to: '', step: '' }
-  return useQuery({
-    queryKey: resourceExplorerKeys.node.cpuTrend(nodeId, metric, safeRange),
-    queryFn: ({ signal }) => fetchCpuTrend(nodeId, metric, safeRange, signal).then((dto) => mapMetricTrend(dto, label)),
-    enabled: enabled && range !== null,
     staleTime: 0,
     ...COMMON,
   })
@@ -316,42 +330,161 @@ export function useCpuTrendQuery(nodeId: string, metric: string, label: string, 
 
 // ── E. File system ──
 
-export function useFsSummaryQuery(nodeId: string, enabled: boolean) {
+export function useFsSummaryQuery(scope: CategoryScope, enabled: boolean) {
   return useQuery({
-    queryKey: resourceExplorerKeys.node.fsSummary(nodeId),
-    queryFn: ({ signal }) => fetchFsSummary(nodeId, signal).then(mapFsSummary),
+    queryKey: categoryKey(scope, 'file-system', 'summary'),
+    queryFn: ({ signal }) => fetchFsSummary(scope, signal).then(mapFsSummary),
     enabled,
     staleTime: 0,
     ...COMMON,
   })
 }
 
-export function useFsMountsQuery(nodeId: string, list: ListQuery, enabled: boolean) {
+export function useFsMountsQuery(scope: CategoryScope, list: ListQuery, enabled: boolean) {
   return useQuery({
-    queryKey: resourceExplorerKeys.node.fsMounts(nodeId, list),
-    queryFn: ({ signal }) => fetchFsMounts(nodeId, list, signal).then((page) => mapPage(page, pageFallback(list), mapFsItem)),
+    queryKey: categoryKey(scope, 'file-system', 'mounts', list),
+    queryFn: ({ signal }) => fetchFsMounts(scope, list, signal).then((page) => mapPage(page, pageFallback(list), mapFsItem)),
     enabled,
     staleTime: 0,
     ...COMMON,
   })
 }
 
-export function useFsMountSummaryQuery(nodeId: string, mountPath: string, enabled: boolean) {
+export function useFsMountSummaryQuery(scope: CategoryScope, mountPath: string, enabled: boolean) {
   return useQuery({
-    queryKey: resourceExplorerKeys.node.fsMountSummary(nodeId, mountPath),
-    queryFn: ({ signal }) => fetchFsMountSummary(nodeId, mountPath, signal).then(mapFsMountSummary),
+    queryKey: categoryKey(scope, 'file-system', 'mount', mountPath, 'summary'),
+    queryFn: ({ signal }) => fetchFsMountSummary(scope, mountPath, signal).then(mapFsMountSummary),
     enabled,
     staleTime: 0,
     ...COMMON,
   })
 }
 
-export function useFsMountInfoQuery(nodeId: string, mountPath: string, enabled: boolean) {
+export function useFsMountInfoQuery(scope: CategoryScope, mountPath: string, enabled: boolean) {
   return useQuery({
-    queryKey: resourceExplorerKeys.node.fsMountInfo(nodeId, mountPath),
-    queryFn: ({ signal }) => fetchFsMountInfo(nodeId, mountPath, signal).then(mapFsMountInfo),
+    queryKey: categoryKey(scope, 'file-system', 'mount', mountPath, 'info'),
+    queryFn: ({ signal }) => fetchFsMountInfo(scope, mountPath, signal).then(mapFsMountInfo),
     enabled,
     staleTime: 60 * 1000,
+    ...COMMON,
+  })
+}
+
+// ── E. 신규 카테고리 (RESOURCE-EXPLORER-API-UI-DIFF-051·052) ──
+
+export function useDiskIoSummaryQuery(scope: CategoryScope, enabled: boolean) {
+  return useQuery({
+    queryKey: categoryKey(scope, 'disk-io', 'summary'),
+    queryFn: ({ signal }) => fetchDiskIoSummary(scope, signal).then(mapDiskIoSummary),
+    enabled,
+    staleTime: 0,
+    ...COMMON,
+  })
+}
+
+export function useDiskIoDevicesQuery(scope: CategoryScope, list: ListQuery, enabled: boolean) {
+  return useQuery({
+    queryKey: categoryKey(scope, 'disk-io', 'devices', list),
+    queryFn: ({ signal }) => fetchDiskIoDevices(scope, list, signal).then((page) => mapPage(page, pageFallback(list), mapDiskIoDevice)),
+    enabled,
+    staleTime: 0,
+    ...COMMON,
+  })
+}
+
+export function useProcessSummaryQuery(scope: CategoryScope, enabled: boolean) {
+  return useQuery({
+    queryKey: categoryKey(scope, 'process', 'summary'),
+    queryFn: ({ signal }) => fetchProcessSummary(scope, signal).then(mapProcessSummary),
+    enabled,
+    staleTime: 0,
+    ...COMMON,
+  })
+}
+
+export function useServiceStatusSummaryQuery(scope: CategoryScope, enabled: boolean) {
+  return useQuery({
+    queryKey: categoryKey(scope, 'service-status', 'summary'),
+    queryFn: ({ signal }) => fetchServiceStatusSummary(scope, signal).then(mapServiceStatusSummary),
+    enabled,
+    staleTime: 0,
+    ...COMMON,
+  })
+}
+
+/** `state`는 계약 enum 5종 — key에 포함해야 필터 전환 시 응답 역전이 없다 */
+export function useServiceUnitsQuery(scope: CategoryScope, list: ListQuery, state: string | null, enabled: boolean) {
+  return useQuery({
+    queryKey: categoryKey(scope, 'service-status', 'units', list, state),
+    queryFn: ({ signal }) => fetchServiceUnits(scope, list, state, signal).then((page) => mapPage(page, pageFallback(list), mapServiceUnit)),
+    enabled,
+    staleTime: 0,
+    ...COMMON,
+  })
+}
+
+export function useSwapSummaryQuery(scope: CategoryScope, enabled: boolean) {
+  return useQuery({
+    queryKey: categoryKey(scope, 'swap', 'summary'),
+    queryFn: ({ signal }) => fetchSwapSummary(scope, signal).then(mapSwapSummary),
+    enabled,
+    staleTime: 0,
+    ...COMMON,
+  })
+}
+
+export function useSystemSummaryQuery(scope: CategoryScope, enabled: boolean) {
+  return useQuery({
+    queryKey: categoryKey(scope, 'system', 'summary'),
+    queryFn: ({ signal }) => fetchSystemSummary(scope, signal).then(mapSystemSummary),
+    enabled,
+    staleTime: 0,
+    ...COMMON,
+  })
+}
+
+export function useSystemInfoQuery(scope: CategoryScope, enabled: boolean) {
+  return useQuery({
+    queryKey: categoryKey(scope, 'system', 'info'),
+    queryFn: ({ signal }) => fetchSystemInfo(scope, signal).then(mapSystemInfo),
+    enabled,
+    staleTime: 60 * 1000,
+    ...COMMON,
+  })
+}
+
+/**
+ * 카테고리 모니터링 차트 — RESOURCE-EXPLORER-API-UI-DIFF-050: 기간은 `interval`.
+ * `device`(Disk I/O 전용)도 key에 넣는다 — 빠른 필터 전환 시 응답 역전 방지(plan R2).
+ */
+export function useCategoryTrendQuery(
+  scope: CategoryScope,
+  category: CategoryKey,
+  metric: string,
+  label: string,
+  interval: IntervalPreset,
+  enabled: boolean,
+  device: string | null = null,
+) {
+  return useQuery({
+    queryKey: categoryKey(scope, category, 'trend', metric, interval, device),
+    queryFn: ({ signal }) =>
+      (category === 'disk-io' ? fetchDiskIoTrend(scope, metric, interval, device, signal) : fetchCategoryTrend(scope, category, metric, interval, signal)).then(
+        (dto) => mapMetricTrend(dto, label),
+      ),
+    enabled,
+    staleTime: 0,
+    ...COMMON,
+  })
+}
+
+/** 마운트 trend — 노드·VM 공용(DESIGN-026) */
+export function useMountTrendQuery(scope: CategoryScope, mountPath: string, metric: string, label: string, interval: IntervalPreset, enabled: boolean) {
+  return useQuery({
+    queryKey: categoryKey(scope, 'file-system', 'mount', mountPath, 'trend', metric, interval),
+    queryFn: ({ signal }) => fetchFsMountTrend(scope, mountPath, metric, interval, signal).then((dto) => mapMetricTrend(dto, label)),
+    enabled,
+    staleTime: 0,
     ...COMMON,
   })
 }
@@ -520,45 +653,22 @@ export function useNodeUsageQuery(nodeId: string, interval: IntervalPreset, list
 
 // ── E. 모니터링 trend 일반화 (DESIGN-008·009) — 카드별 독립 쿼리, range null이면 요청 없음 ──
 
-export type TrendTarget =
-  | { kind: 'cpu'; nodeId: string }
-  | { kind: 'memory'; nodeId: string }
-  | { kind: 'network'; nodeId: string }
-  | { kind: 'fs'; nodeId: string }
-  | { kind: 'fsMount'; nodeId: string; mountPath: string }
-  | { kind: 'gpu'; nodeId: string }
-  | { kind: 'gpuDevice'; nodeId: string; gpuId: string }
+/**
+ * `from/to/step` 기간을 쓰는 대상 — RESOURCE-EXPLORER-API-UI-DIFF-050 이후 **노드 GPU 2종뿐**이다.
+ * CPU·Memory·Network·File system·마운트는 `interval`로 바끌어 `useCategoryTrendQuery`로 이관했다.
+ */
+export type TrendTarget = { kind: 'gpu'; nodeId: string } | { kind: 'gpuDevice'; nodeId: string; gpuId: string }
 
 function trendKey(target: TrendTarget, metric: string, range: TrendRange) {
-  switch (target.kind) {
-    case 'cpu':
-      return resourceExplorerKeys.node.cpuTrend(target.nodeId, metric, range)
-    case 'fsMount':
-      return resourceExplorerKeys.node.mountTrend(target.nodeId, target.mountPath, metric, range)
-    case 'gpuDevice':
-      return resourceExplorerKeys.node.gpuDeviceTrend(target.nodeId, target.gpuId, metric, range)
-    default:
-      return resourceExplorerKeys.node.categoryTrend(target.nodeId, target.kind, metric, range)
-  }
+  return target.kind === 'gpuDevice'
+    ? resourceExplorerKeys.node.gpuDeviceTrend(target.nodeId, target.gpuId, metric, range)
+    : resourceExplorerKeys.node.categoryTrend(target.nodeId, target.kind, metric, range)
 }
 
 function fetchTrend(target: TrendTarget, metric: string, range: TrendRangeParams, signal?: AbortSignal) {
-  switch (target.kind) {
-    case 'cpu':
-      return fetchCpuTrend(target.nodeId, metric, range, signal)
-    case 'memory':
-      return fetchMemoryTrend(target.nodeId, metric, range, signal)
-    case 'network':
-      return fetchNetworkTrend(target.nodeId, metric, range, signal)
-    case 'fs':
-      return fetchFsTrend(target.nodeId, metric, range, signal)
-    case 'fsMount':
-      return fetchFsMountTrend(target.nodeId, target.mountPath, metric, range, signal)
-    case 'gpu':
-      return fetchGpuTrend(target.nodeId, metric, range, signal)
-    case 'gpuDevice':
-      return fetchGpuDeviceTrend(target.nodeId, target.gpuId, metric, range, signal)
-  }
+  return target.kind === 'gpuDevice'
+    ? fetchGpuDeviceTrend(target.nodeId, target.gpuId, metric, range, signal)
+    : fetchGpuTrend(target.nodeId, metric, range, signal)
 }
 
 export function useTrendQuery(target: TrendTarget, metric: string, label: string, range: TrendRange | null, enabled: boolean) {
@@ -647,36 +757,12 @@ export function useVmTrendsQuery(scope: VmScope, interval: IntervalPreset, enabl
   })
 }
 
-/** RESOURCE-EXPLORER-API-UI-DIFF-039 / RESOURCE-EXPLORER-UI-DESIGN-015 — VM CPU 개요 탭 */
-export function useVmCpuSummaryQuery(scope: VmScope, enabled: boolean) {
-  return useQuery({
-    queryKey: resourceExplorerKeys.ns.vm(scope.nsId, scope.infraId, scope.vmId, 'cpu-summary'),
-    queryFn: ({ signal }) => fetchVmCpuSummary(scope, signal).then(mapCpuSummary),
-    enabled,
-    staleTime: 0,
-    ...COMMON,
-  })
-}
+/**
+ * RESOURCE-EXPLORER-UI-DESIGN-020: VM CPU 전용 훅(`useVmCpuSummaryQuery`·`useVmCpuDevicesQuery`)은
+ * `useCpuSummaryQuery(scope)`·`useCpuDevicesQuery(scope)`로 통합됐다 — 응답 schema가 동형이라 둘로 남길 이유가 없다(DIFF-055).
+ */
 
-export function useVmCpuDevicesQuery(scope: VmScope, list: ListQuery, enabled: boolean) {
-  return useQuery({
-    queryKey: resourceExplorerKeys.ns.vm(scope.nsId, scope.infraId, scope.vmId, 'cpu-devices', list),
-    queryFn: ({ signal }) => fetchVmCpuDevices(scope, list, signal).then((page) => mapPage(page, pageFallback(list), mapVmCpuItem)),
-    enabled,
-    staleTime: 0,
-    ...COMMON,
-  })
-}
-
-export function useVmCategoryTrendQuery(scope: VmScope, category: VmCategory, metric: string, label: string, interval: IntervalPreset, enabled: boolean) {
-  return useQuery({
-    queryKey: resourceExplorerKeys.ns.vm(scope.nsId, scope.infraId, scope.vmId, category, metric, interval),
-    queryFn: ({ signal }) => fetchVmCategoryTrend(scope, category, metric, interval, signal).then((dto) => mapMetricTrend(dto, label)),
-    enabled,
-    staleTime: 0,
-    ...COMMON,
-  })
-}
+/** @deprecated RESOURCE-EXPLORER-UI-DESIGN-020 — `useCategoryTrendQuery(scope, …)`로 통합됨. VM 전용 경로를 남기지 않는다. */
 
 // ── F. 위저드 1단계 옵션 ──
 

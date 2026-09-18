@@ -13,11 +13,14 @@ import iconSize from '../assets/card-fs-size.svg'
 import iconPie from '../assets/card-pie.svg'
 import ExplorerTabs from './ExplorerTabs'
 import MonitoringTab from './MonitoringTab'
+import { categoryScopeOf } from '../model/categoryScope'
+import type { CategoryScope } from '../api/resourceExplorerApi'
 import MetricCard from './MetricCard'
 import SectionCard from './SectionCard'
 import { StaleBadge, WidgetError } from './WidgetStateNotice'
 
-type MountSelection = Extract<ExplorerSelection, { kind: 'fsMount' }>
+/** RESOURCE-EXPLORER-UI-DESIGN-026: 노드 마운트와 VM 마운트가 같은 화면을 쓴다(응답 schema 동일 — DIFF-055) */
+type MountSelection = Extract<ExplorerSelection, { kind: 'fsMount' | 'vmFsMount' }>
 
 const icon = (src: string) => <img src={src} alt="" className="size-5" />
 const value = (text: string, pending: boolean): ReactNode => (pending ? <Skeleton width={80} height={39} borderRadius={4} /> : text)
@@ -26,9 +29,9 @@ const value = (text: string, pending: boolean): ReactNode => (pending ? <Skeleto
  * 개요 탭 — 카드 6 + File system 정보 (Figma 10:45849).
  * RESOURCE-EXPLORER-API-UI-DIFF-024: `mount/summary`·`mount/info` 1:1, Growth = 부호 포함 GB, `collectStatus` 원값 칩.
  */
-function OverviewTab({ selection }: { selection: MountSelection }) {
-  const summary = useWidgetQuery(useFsMountSummaryQuery(selection.nodeId, selection.mountPath, true), explorerErrorMessage)
-  const info = useWidgetQuery(useFsMountInfoQuery(selection.nodeId, selection.mountPath, true), explorerErrorMessage)
+function OverviewTab({ selection, scope }: { selection: MountSelection; scope: CategoryScope }) {
+  const summary = useWidgetQuery(useFsMountSummaryQuery(scope, selection.mountPath, true), explorerErrorMessage)
+  const info = useWidgetQuery(useFsMountInfoQuery(scope, selection.mountPath, true), explorerErrorMessage)
   const s = summary.data
   const pending = summary.status.isPending
 
@@ -82,16 +85,18 @@ interface FileSystemDetailProps {
 
 /** 개별 File system 화면 (Figma 10:45849) — 탭 [개요·모니터링], 모니터링 미정의 → 빈 상태(DIFF-021) */
 export default function FileSystemDetail({ selection, tab, onChangeTab, autoRefresh, onChangeAutoRefresh, refreshTick }: FileSystemDetailProps) {
+  const scope = categoryScopeOf(selection)
+  if (scope === null) return null
   return (
     <ExplorerTabs
       tabs={['overview', 'monitoring']}
       value={tab}
       onChange={onChangeTab}
       render={(active) =>
-        active === 'overview' ? <OverviewTab selection={selection} /> : (
+        active === 'overview' ? <OverviewTab selection={selection} scope={scope} /> : (
           // RESOURCE-EXPLORER-UI-DESIGN-009: 마운트 모니터링(`mountPath` = 트리 resourceId)
           <MonitoringTab
-            mode={{ type: 'fromTo', target: { kind: 'fsMount', nodeId: selection.nodeId, mountPath: selection.mountPath } }}
+            mode={{ type: 'mount', scope, mountPath: selection.mountPath }}
             metrics={FS_TREND_METRICS}
             autoRefresh={autoRefresh}
             onChangeAutoRefresh={onChangeAutoRefresh}

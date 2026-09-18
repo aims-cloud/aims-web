@@ -1,11 +1,12 @@
 import { useMemo, type ReactNode } from 'react'
 import { Badge, Skeleton, Table, type ColDef, type TableRow } from '@innogrid/ui'
 import { useWidgetQuery } from '../../../shared/hooks/useWidgetQuery'
-import type { VmScope } from '../api/resourceExplorerApi'
-import { CPU_TREND_METRICS, SORT_FIELDS, VM_CPU_TREND_METRICS, explorerErrorMessage } from '../api/resourceExplorerQueries'
+import type { CategoryScope } from '../api/resourceExplorerApi'
+import { CPU_TREND_METRICS, SORT_FIELDS, explorerErrorMessage } from '../api/resourceExplorerQueries'
 import { useListQueryState } from '../hooks/useListQueryState'
-import { useCpuDevicesQuery, useCpuSummaryQuery, useVmCpuDevicesQuery, useVmCpuSummaryQuery } from '../hooks/useResourceExplorerQueries'
-import type { ExplorerSelection, ExplorerTab, VmCpuCategorySelection } from '../model/explorerSelection'
+import { useCpuDevicesQuery, useCpuSummaryQuery } from '../hooks/useResourceExplorerQueries'
+import { categoryScopeOf } from '../model/categoryScope'
+import type { ExplorerSelection, ExplorerTab } from '../model/explorerSelection'
 import { EMPTY_VALUE, displayNumber, formatDateTime, formatGhz, formatPercent } from '../model/explorerFormat'
 import type { CpuItemViewModel, VmCpuItemViewModel } from '../types/explorer'
 import iconIoWait from '../assets/card-cpu-io-wait.svg'
@@ -28,10 +29,10 @@ const value = (text: string, pending: boolean): ReactNode => (pending ? <Skeleto
  * 개요 탭 — 카드 4 + CPU 목록 (Figma 10:44963).
  * RESOURCE-EXPLORER-API-UI-DIFF-023: 목록 서버 sort/page, `baseClockGhz`→GHz, `lastCollectedAt` ISO→일시, `collectStatus` 원값 칩(색 매핑은 A-3 확정 전 neutral).
  */
-function OverviewTab({ nodeId }: { nodeId: string }) {
+function OverviewTab({ scope }: { scope: CategoryScope }) {
   const listState = useListQueryState(SORT_FIELDS.cpu)
-  const summary = useWidgetQuery(useCpuSummaryQuery(nodeId, true), explorerErrorMessage)
-  const devices = useWidgetQuery(useCpuDevicesQuery(nodeId, listState.list, true), explorerErrorMessage)
+  const summary = useWidgetQuery(useCpuSummaryQuery(scope, true), explorerErrorMessage)
+  const devices = useWidgetQuery(useCpuDevicesQuery(scope, listState.list, true), explorerErrorMessage)
   const pending = summary.status.isPending
   const s = summary.data
 
@@ -78,7 +79,7 @@ function OverviewTab({ nodeId }: { nodeId: string }) {
             <div className="grid h-[604px]">
               <Table
                 columns={columns}
-                data={devices.data?.items ?? []}
+                data={(devices.data?.items ?? []) as CpuItemViewModel[]}
                 totalCount={devices.data?.totalElements ?? 0}
                 getRowId={(row) => row.cpuId}
                 sorting={listState.sorting}
@@ -100,14 +101,10 @@ function OverviewTab({ nodeId }: { nodeId: string }) {
  * VM CPU 개요 탭 — RESOURCE-EXPLORER-UI-DESIGN-015.
  * 노드 CPU 개요와 같은 구성(카드 4 + 목록)이되 응답에 `cpuId`·`baseClockGhz`·`lastCollectedAt`이 없어 컬럼을 만들지 않는다.
  */
-function VmOverviewTab({ selection }: { selection: VmCpuCategorySelection }) {
+function VmOverviewTab({ scope }: { scope: CategoryScope }) {
   const listState = useListQueryState(SORT_FIELDS.vmCpu)
-  const scope = useMemo<VmScope>(
-    () => ({ roleName: selection.roleName, nsId: selection.nsId, infraId: selection.infraId, vmId: selection.vmId }),
-    [selection.roleName, selection.nsId, selection.infraId, selection.vmId],
-  )
-  const summary = useWidgetQuery(useVmCpuSummaryQuery(scope, true), explorerErrorMessage)
-  const devices = useWidgetQuery(useVmCpuDevicesQuery(scope, listState.list, true), explorerErrorMessage)
+  const summary = useWidgetQuery(useCpuSummaryQuery(scope, true), explorerErrorMessage)
+  const devices = useWidgetQuery(useCpuDevicesQuery(scope, listState.list, true), explorerErrorMessage)
   const pending = summary.status.isPending
   const s = summary.data
 
@@ -151,7 +148,7 @@ function VmOverviewTab({ selection }: { selection: VmCpuCategorySelection }) {
             <div className="grid h-[604px]">
               <Table
                 columns={columns}
-                data={devices.data?.items ?? []}
+                data={(devices.data?.items ?? []) as VmCpuItemViewModel[]}
                 totalCount={devices.data?.totalElements ?? 0}
                 getRowId={(row) => row.rowId}
                 sorting={listState.sorting}
@@ -170,8 +167,11 @@ function VmOverviewTab({ selection }: { selection: VmCpuCategorySelection }) {
 }
 
 interface CpuOverviewProps {
-  /** 물리 노드 CPU(E1·E2) 또는 VM CPU(DESIGN-015) — 응답 스키마가 달라 개요 탭 내용이 갈린다 */
-  selection: CategorySelection | VmCpuCategorySelection
+  /**
+   * 물리 노드 CPU(E1·E2) 또는 VM CPU(DESIGN-015) — 응답 스키마가 달라 개요 탭 컬럼이 갈린다.
+   * RESOURCE-EXPLORER-UI-DESIGN-020: 조회 자체는 `CategoryScope`로 통일돼 스코프만 다르다.
+   */
+  selection: CategorySelection | Extract<ExplorerSelection, { kind: 'vmCategory' }>
   tab: ExplorerTab
   onChangeTab: (tab: ExplorerTab) => void
   autoRefresh: boolean
@@ -189,6 +189,9 @@ interface CpuOverviewProps {
  */
 export default function CpuOverview({ selection, tab, onChangeTab, autoRefresh, onChangeAutoRefresh, refreshTick }: CpuOverviewProps) {
   const isVm = selection.kind === 'vmCategory'
+  // RESOURCE-EXPLORER-UI-DESIGN-020: 스코프만 다르고 하나의 훅·하나의 metric 표를 쓴다
+  const scope = categoryScopeOf(selection)
+  if (scope === null) return null
   return (
     <ExplorerTabs
       tabs={['overview', 'monitoring']}
@@ -197,14 +200,16 @@ export default function CpuOverview({ selection, tab, onChangeTab, autoRefresh, 
       render={(active) =>
         active === 'overview' ? (
           isVm ? (
-            <VmOverviewTab selection={selection} />
+            <VmOverviewTab scope={scope} />
           ) : (
-            <OverviewTab nodeId={selection.nodeId} />
+            <OverviewTab scope={scope} />
           )
         ) : (
+          // RESOURCE-EXPLORER-API-UI-DIFF-049·050: 노드·VM이 같은 metric 9종·같은 `interval` 계약을 쓴다.
+          //   종전에는 노드만 `from/to/step` + 별도 코드였다(DIFF-019, 폐기).
           <MonitoringTab
-            mode={isVm ? { type: 'interval', scope: selection, category: 'cpu' } : { type: 'fromTo', target: { kind: 'cpu', nodeId: selection.nodeId } }}
-            metrics={isVm ? VM_CPU_TREND_METRICS : CPU_TREND_METRICS}
+            mode={{ type: 'interval', scope, category: 'cpu' }}
+            metrics={CPU_TREND_METRICS}
             autoRefresh={autoRefresh}
             onChangeAutoRefresh={onChangeAutoRefresh}
             refreshTick={refreshTick}

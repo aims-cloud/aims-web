@@ -1,4 +1,5 @@
 import { ApiError } from '../../../shared/api'
+import type { CategoryScope } from './resourceExplorerApi'
 import type { ExplorerSelection } from '../model/explorerSelection'
 import type { IntervalPreset, TrendRange } from '../model/period'
 import type { ListQuery, StatusDistributionKind } from './resourceExplorerApi'
@@ -76,6 +77,21 @@ export const resourceExplorerKeys = {
   },
 }
 
+/**
+ * 카테고리 조회 key — 스코프별 prefix를 그대로 이어붙인다(DESIGN-020).
+ *   노드: ['resource-explorer','node',nodeId, category, part, …]
+ *   VM  : ['resource-explorer','ns',nsId,'infra',infraId,'vm',vmId, category, part, …]
+ * 기존 `selectionKeyPrefix`의 무효화 범위와 그대로 맞물린다.
+ *
+ * **가변 파라미터를 전부 key에 넣는다**(응답 역전 방지, plan R2):
+ *   목록 `list`, trend `metric`·`interval`, Disk I/O `device`, Service Status `state`, 마운트 `mountPath`.
+ */
+export function categoryKey(scope: CategoryScope, category: string, part: string, ...rest: unknown[]): readonly unknown[] {
+  return scope.kind === 'node'
+    ? ['resource-explorer', 'node', scope.nodeId, category, part, ...rest]
+    : ['resource-explorer', 'ns', scope.nsId, 'infra', scope.infraId, 'vm', scope.vmId, category, part, ...rest]
+}
+
 /** 자동 갱신·새로고침 invalidate용 — 현재 선택 자원의 key prefix */
 export function selectionKeyPrefix(selection: ExplorerSelection): readonly unknown[] | null {
   switch (selection.kind) {
@@ -101,6 +117,7 @@ export function selectionKeyPrefix(selection: ExplorerSelection): readonly unkno
       return ['resource-explorer', 'ns', selection.nsId, 'infra', selection.infraId, 'ng', selection.nodeGroupId]
     case 'vm':
     case 'vmCategory':
+    case 'vmFsMount':
       return ['resource-explorer', 'ns', selection.nsId, 'infra', selection.infraId, 'vm', selection.vmId]
     default:
       return null
@@ -160,6 +177,18 @@ export const SORT_FIELDS = {
   vms: { name: 'name', status: 'status', cpu: 'cpuUtilization', memory: 'memoryUtilization', fileSystem: 'fileSystemUtilization' },
   nodeVms: { name: 'name', alias: 'alias', status: 'status', cpu: 'cpuUtilization', memory: 'memoryUtilization', disk: 'diskUtilization' },
   usage: { date: 'date' },
+  /** RESOURCE-EXPLORER-API-UI-DIFF-051·052: 계약 description 열거분만 — 노드·VM 공통 */
+  diskIoDevices: {
+    device: 'device',
+    readBytesPerSec: 'readBytesPerSec',
+    writeBytesPerSec: 'writeBytesPerSec',
+    readIops: 'readIops',
+    writeIops: 'writeIops',
+    readLatencyMs: 'readLatencyMs',
+    writeLatencyMs: 'writeLatencyMs',
+    utilizationPercent: 'utilizationPercent',
+  },
+  serviceUnits: { name: 'name', type: 'type', state: 'state' },
 } satisfies Record<string, Record<string, string>>
 
 /** RESOURCE-EXPLORER-API-UI-DIFF-011: Top 5 지표 탭 → metric enum */
@@ -169,23 +198,30 @@ export const TOP_METRICS: Record<'cpu' | 'memory' | 'fileSystem', string> = {
   fileSystem: 'FILE_SYSTEM',
 }
 
-/**
- * RESOURCE-EXPLORER-API-UI-DIFF-019: 노드 CPU 모니터링 차트 = 계약 enum(READINESS는 물리 노드 미지원 → 제외).
- * Figma 9종(Used·Idle·User·System…)과 다르며, VM CPU(`CPU_USED…` 9종)와도 코드가 다르다 — 대상별 표 분리.
- */
-export const CPU_TREND_METRICS: { code: string; label: string }[] = [
-  { code: 'CPU_USAGE', label: 'CPU Usage' },
-  { code: 'CPU_UTILIZATION', label: 'CPU Utilization' },
-  { code: 'CPU_USAGE_MHZ', label: 'CPU Usage (MHz)' },
-  { code: 'CPU_USAGE_TIME', label: 'CPU Usage Time' },
-  { code: 'CPU_IDLE_TIME', label: 'CPU Idle Time' },
-  { code: 'CPU_WAIT_TIME', label: 'CPU Wait Time' },
-]
-
 export interface TrendMetricDef {
   code: string
   label: string
 }
+
+/**
+ * CPU 모니터링 차트 metric — **노드·VM 공통 9종**.
+ *
+ * RESOURCE-EXPLORER-API-UI-DIFF-049 (~~DIFF-019 폐기~~): 2026-09-17 Swagger에서 노드 CPU enum이
+ *   `CPU_USAGE·CPU_UTILIZATION·CPU_USAGE_MHZ·CPU_USAGE_TIME·CPU_IDLE_TIME·CPU_WAIT_TIME`(+READINESS) **전부 삭제**되고
+ *   VM과 동일한 `CPU_USED…CPU_STEAL` 9종으로 교체됐다. DIFF-019의 "노드와 VM은 코드가 다르다"는 전제가 소멸해 표를 통합한다.
+ *   구 코드로 요청하면 서버가 받지 못한다(과도기 호환 여부는 백엔드 확인 B-6).
+ */
+export const CPU_TREND_METRICS: TrendMetricDef[] = [
+  { code: 'CPU_USED', label: 'CPU Used' },
+  { code: 'CPU_IDLE', label: 'CPU Idle' },
+  { code: 'CPU_USER', label: 'CPU User' },
+  { code: 'CPU_SYSTEM', label: 'CPU System' },
+  { code: 'CPU_IO_WAIT', label: 'CPU I/O Wait' },
+  { code: 'CPU_NICE', label: 'CPU Nice' },
+  { code: 'CPU_IRQ', label: 'CPU IRQ' },
+  { code: 'CPU_SOFT_IRQ', label: 'CPU Soft IRQ' },
+  { code: 'CPU_STEAL', label: 'CPU Steal' },
+]
 
 /**
  * Phase 3 모니터링 탭 metric 표 (DESIGN-008·009·005). API별 계약 enum 그대로 — 표에 없는 응답 metric은 카드를 만들지 않는다.
@@ -230,18 +266,11 @@ export const GPU_TREND_METRICS: TrendMetricDef[] = [
   { code: 'FAN_SPEED', label: 'Fan Speed' },
 ]
 
-/** VM 계열(interval) — 노드 CPU 코드와 다름(DESIGN-005) */
-export const VM_CPU_TREND_METRICS: TrendMetricDef[] = [
-  { code: 'CPU_USED', label: 'CPU Used' },
-  { code: 'CPU_IDLE', label: 'CPU Idle' },
-  { code: 'CPU_USER', label: 'CPU User' },
-  { code: 'CPU_SYSTEM', label: 'CPU System' },
-  { code: 'CPU_IO_WAIT', label: 'CPU I/O Wait' },
-  { code: 'CPU_NICE', label: 'CPU Nice' },
-  { code: 'CPU_IRQ', label: 'CPU IRQ' },
-  { code: 'CPU_SOFT_IRQ', label: 'CPU Soft IRQ' },
-  { code: 'CPU_STEAL', label: 'CPU Steal' },
-]
+/**
+ * RESOURCE-EXPLORER-API-UI-DIFF-049: 노드 CPU enum이 VM과 같아져 `CPU_TREND_METRICS`로 **통합**됐다.
+ * 기존 호출부 호환을 위해 별칭만 남긴다 — 값을 따로 두면 다음 변경에서 한쪽만 갱신된다.
+ */
+export const VM_CPU_TREND_METRICS = CPU_TREND_METRICS
 
 export const VM_MEMORY_TREND_METRICS: TrendMetricDef[] = [
   { code: 'MEMORY_USED', label: 'Memory Used' },
@@ -257,6 +286,52 @@ export const VM_MEMORY_TREND_METRICS: TrendMetricDef[] = [
 ]
 
 export const VM_NETWORK_TREND_METRICS: TrendMetricDef[] = NETWORK_TREND_METRICS.filter((metric) => metric.code !== 'NETWORK_TOTAL')
+
+/**
+ * 신규 카테고리 metric 표 5종 — RESOURCE-EXPLORER-API-UI-DIFF-051(노드)·052(VM).
+ * RESOURCE-EXPLORER-API-UI-DIFF-055: 노드와 VM의 enum이 **동일**하므로 표를 하나만 둔다(Memory·Network만 예외).
+ * 계약 description에 열거된 코드만 쓴다 — 추측 금지.
+ */
+export const DISK_IO_TREND_METRICS: TrendMetricDef[] = [
+  { code: 'DISK_READ_BYTES', label: 'Disk Read' },
+  { code: 'DISK_WRITE_BYTES', label: 'Disk Write' },
+  { code: 'DISK_READ_IOPS', label: 'Read IOPS' },
+  { code: 'DISK_WRITE_IOPS', label: 'Write IOPS' },
+  { code: 'DISK_READ_LATENCY', label: 'Read Latency' },
+  { code: 'DISK_WRITE_LATENCY', label: 'Write Latency' },
+  { code: 'DISK_UTILIZATION', label: 'Disk Utilization' },
+]
+
+export const PROCESS_TREND_METRICS: TrendMetricDef[] = [
+  { code: 'PROCS_RUNNING', label: 'Running Processes' },
+  { code: 'PROCS_BLOCKED', label: 'Blocked Processes' },
+  { code: 'PROCESSES_TOTAL', label: 'Total Processes' },
+  { code: 'THREADS', label: 'Threads' },
+  { code: 'FORKS_RATE', label: 'Forks Rate' },
+]
+
+export const SERVICE_STATUS_TREND_METRICS: TrendMetricDef[] = [
+  { code: 'ACTIVE_UNITS', label: 'Active Units' },
+  { code: 'FAILED_UNITS', label: 'Failed Units' },
+  { code: 'INACTIVE_UNITS', label: 'Inactive Units' },
+]
+
+export const SWAP_TREND_METRICS: TrendMetricDef[] = [
+  { code: 'SWAP_USED', label: 'Swap Used' },
+  { code: 'SWAP_USED_PERCENT', label: 'Swap Used (%)' },
+  { code: 'SWAP_FREE', label: 'Swap Free' },
+  { code: 'SWAP_TOTAL', label: 'Swap Total' },
+  { code: 'SWAP_IN', label: 'Swap In' },
+  { code: 'SWAP_OUT', label: 'Swap Out' },
+]
+
+export const SYSTEM_TREND_METRICS: TrendMetricDef[] = [
+  { code: 'LOAD_1', label: 'Load 1m' },
+  { code: 'LOAD_5', label: 'Load 5m' },
+  { code: 'LOAD_15', label: 'Load 15m' },
+  { code: 'CONTEXT_SWITCHES', label: 'Context Switches' },
+  { code: 'INTERRUPTS', label: 'Interrupts' },
+]
 
 /** RESOURCE-EXPLORER-API-UI-DIFF-020: 자동 갱신 주기 — Clarify 2026-09-15 60초. 페이지 타이머 1곳에서만 사용. */
 export const AUTO_REFRESH_INTERVAL_MS = 60_000

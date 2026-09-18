@@ -110,7 +110,7 @@ export default function GpuDetail({ selection, tab, onChangeTab, onOpenPanel, au
           (
           // RESOURCE-EXPLORER-UI-DESIGN-009: GPU 장치 모니터링(`gpuId` = 트리 resourceId)
           <MonitoringTab
-            mode={{ type: 'fromTo', target: { kind: 'gpuDevice', nodeId: selection.nodeId, gpuId: selection.gpuId } }}
+            mode={{ type: 'range', target: { kind: 'gpuDevice', nodeId: selection.nodeId, gpuId: selection.gpuId } }}
             metrics={GPU_TREND_METRICS}
             autoRefresh={autoRefresh}
             onChangeAutoRefresh={onChangeAutoRefresh}

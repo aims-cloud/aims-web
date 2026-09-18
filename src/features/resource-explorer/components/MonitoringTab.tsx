@@ -2,9 +2,9 @@ import { useMemo, useState } from 'react'
 import { DateField, DropdownMenu, IconButton, Select, Switch, type DateValue } from '@innogrid/ui'
 import { useQueryClient } from '@tanstack/react-query'
 import { useWidgetQuery } from '../../../shared/hooks/useWidgetQuery'
-import type { VmCategory, VmScope } from '../api/resourceExplorerApi'
+import type { CategoryKey, CategoryScope } from '../api/resourceExplorerApi'
 import { explorerErrorMessage, isUnsupportedError, type TrendMetricDef } from '../api/resourceExplorerQueries'
-import { useTrendQuery, useVmCategoryTrendQuery, type TrendTarget } from '../hooks/useResourceExplorerQueries'
+import { useCategoryTrendQuery, useMountTrendQuery, useTrendQuery, type TrendTarget } from '../hooks/useResourceExplorerQueries'
 import {
   DEFAULT_INTERVAL,
   INTERVAL_OPTIONS,
@@ -20,11 +20,17 @@ import SeriesChart from './SeriesChart'
 import { WidgetError, WidgetMessage } from './WidgetStateNotice'
 
 /**
- * 모니터링 탭 대상 — 두 기간 계열을 서로 대체하지 않는다(FR-033·FR-047).
- * - `fromTo`: 노드 하위(CPU·Memory·Network·FS·마운트·GPU·장치) `from/to/step`, 프리셋 + 직접 지정
- * - `interval`: VM 계열 `interval` 6종만(DateField 없음, DIFF-014 준용)
+ * 모니터링 탭 대상 — 기간 모드 두 가지를 서로 대체하지 않는다(FR-033·047·059·060).
+ *
+ * RESOURCE-EXPLORER-API-UI-DIFF-050: 2026-09-17 계약에서 노드 CPU·Memory·Network·File system까지 `interval`로 바뀜다.
+ *   - `range`   : `from/to/step` — **노드 GPU(그룹·장치) 2종뿐**. 프리셋 + DateField 직접 지정
+ *   - `interval`: 노드·VM 전 카테고리. 프리셋 Select만 — **DateField를 렌더하지 않는다**(동작하지 않는 UI 금지)
+ *   - `mount`   : 마운트 trend(노드·VM 공용, DESIGN-026) — `interval`
  */
-export type MonitoringMode = { type: 'fromTo'; target: TrendTarget } | { type: 'interval'; scope: VmScope; category: VmCategory }
+export type MonitoringMode =
+  | { type: 'range'; target: TrendTarget }
+  | { type: 'interval'; scope: CategoryScope; category: CategoryKey; device?: string | null }
+  | { type: 'mount'; scope: CategoryScope; mountPath: string }
 
 interface CardFrameProps {
   label: string
@@ -70,9 +76,36 @@ function RangeChartCard({ target, metric, range }: { target: TrendTarget; metric
   return <SeriesChart series={data} spanSeconds={range === null ? 0 : rangeSpanSeconds(range)} headerRight={menu} />
 }
 
-/** interval 카드(VM 계열) — RESOURCE-EXPLORER-UI-DESIGN-005 */
-function IntervalChartCard({ scope, category, metric, interval }: { scope: VmScope; category: VmCategory; metric: TrendMetricDef; interval: IntervalPreset }) {
-  const query = useVmCategoryTrendQuery(scope, category, metric.code, metric.label, interval, true)
+/** interval 카드 — 노드·VM 공용(DESIGN-020). `device`는 Disk I/O 전용이며 query key에 포함된다 */
+function IntervalChartCard({
+  scope,
+  category,
+  metric,
+  interval,
+  device,
+}: {
+  scope: CategoryScope
+  category: CategoryKey
+  metric: TrendMetricDef
+  interval: IntervalPreset
+  device: string | null
+}) {
+  const query = useCategoryTrendQuery(scope, category, metric.code, metric.label, interval, true, device)
+  const { data, status } = useWidgetQuery(query, explorerErrorMessage)
+  const menu = cardMenu(metric.label)
+  if (data === undefined) {
+    return (
+      <CardFrame label={metric.label} menu={menu}>
+        {status.isPending ? <WidgetMessage>불러오는 중</WidgetMessage> : <WidgetError status={status} fill retryable={!isUnsupportedError(query.error)} />}
+      </CardFrame>
+    )
+  }
+  return <SeriesChart series={data} spanSeconds={intervalSpanSeconds(interval)} headerRight={menu} />
+}
+
+/** 마운트 interval 카드 — RESOURCE-EXPLORER-UI-DESIGN-026(노드·VM 공용) */
+function MountChartCard({ scope, mountPath, metric, interval }: { scope: CategoryScope; mountPath: string; metric: TrendMetricDef; interval: IntervalPreset }) {
+  const query = useMountTrendQuery(scope, mountPath, metric.code, metric.label, interval, true)
   const { data, status } = useWidgetQuery(query, explorerErrorMessage)
   const menu = cardMenu(metric.label)
   if (data === undefined) {
@@ -120,25 +153,29 @@ export default function MonitoringTab({ mode, metrics, autoRefresh, onChangeAuto
 
   const presetOption = TREND_PRESET_OPTIONS.find((option) => option.value === preset) ?? null
   const intervalOption = INTERVAL_OPTIONS.find((option) => option.value === interval) ?? null
-  const invalidCustom = mode.type === 'fromTo' && preset === 'custom' && customStart !== null && customEnd !== null && range === null
+  // RESOURCE-EXPLORER-API-UI-DIFF-050 / FR-060: 기간 직접 지정은 `range` 모드(노드 GPU)에서만 의미가 있다
+  const isRangeMode = mode.type === 'range'
+  const invalidCustom = isRangeMode && preset === 'custom' && customStart !== null && customEnd !== null && range === null
 
   const handleRefresh = () => {
     setLocalTick((tick) => tick + 1)
     // custom 기간·interval 모드는 key가 같아 재계산만으로 재조회되지 않으므로 명시 invalidate(활성 카드만)
-    const prefix =
-      mode.type === 'fromTo'
-        ? ['resource-explorer', 'node', mode.target.nodeId]
-        : ['resource-explorer', 'ns', mode.scope.nsId, 'infra', mode.scope.infraId, 'vm', mode.scope.vmId, mode.category]
+    // 현재 모드의 스코프 prefix만 무효화한다(활성 카드 한정 — plan R1)
+    const prefix = isRangeMode
+      ? ['resource-explorer', 'node', mode.target.nodeId]
+      : mode.scope.kind === 'node'
+        ? ['resource-explorer', 'node', mode.scope.nodeId]
+        : ['resource-explorer', 'ns', mode.scope.nsId, 'infra', mode.scope.infraId, 'vm', mode.scope.vmId]
     void queryClient.invalidateQueries({ queryKey: prefix, refetchType: 'active' })
   }
 
-  const showEmptyRange = mode.type === 'fromTo' && range === null && !invalidCustom
+  const showEmptyRange = isRangeMode && range === null && !invalidCustom
 
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-start justify-between">
         <div className="flex items-start gap-1.5">
-          {mode.type === 'fromTo' ? (
+          {isRangeMode ? (
             <>
               <Select
                 label="기간"
@@ -191,13 +228,21 @@ export default function MonitoringTab({ mode, metrics, autoRefresh, onChangeAuto
         <WidgetMessage>기간을 선택해주세요</WidgetMessage>
       ) : (
         <div className="grid grid-cols-3 gap-3">
-          {metrics.map((metric) =>
-            mode.type === 'fromTo' ? (
-              <RangeChartCard key={metric.code} target={mode.target} metric={metric} range={range} />
-            ) : (
-              <IntervalChartCard key={`${metric.code}:${refreshTick}`} scope={mode.scope} category={mode.category} metric={metric} interval={interval} />
-            ),
-          )}
+          {metrics.map((metric) => {
+            if (mode.type === 'range') return <RangeChartCard key={metric.code} target={mode.target} metric={metric} range={range} />
+            if (mode.type === 'mount')
+              return <MountChartCard key={`${metric.code}:${refreshTick}`} scope={mode.scope} mountPath={mode.mountPath} metric={metric} interval={interval} />
+            return (
+              <IntervalChartCard
+                key={`${metric.code}:${refreshTick}`}
+                scope={mode.scope}
+                category={mode.category}
+                metric={metric}
+                interval={interval}
+                device={mode.device ?? null}
+              />
+            )
+          })}
         </div>
       )}
     </div>

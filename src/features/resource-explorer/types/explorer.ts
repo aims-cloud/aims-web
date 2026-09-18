@@ -31,10 +31,15 @@ export interface ExplorerTreeItem {
   resourceId: string | null
   roleName: string | null
   mdcId: string | null
-  /** RESOURCE-EXPLORER-API-UI-DIFF-031: 계약에는 아직 없는 optional 필드 — 서버가 제공하면 그대로 사용, 없으면 식별자 미제공 */
+  /**
+   * RESOURCE-EXPLORER-API-UI-DIFF-048(←031): 2026-09-17 계약에서 `ResourceTreeNodeResponse`에 4 필드가 **추가**됐다(B-1 충족).
+   * `vmId`는 `vm/*` API에 그대로 넘기는 **순수 id**로 기대하지만 **값 형식이 문서에 없다**(A-12) —
+   * 확인 전까지 `explorerIdentity.parseTreeId` fallback을 남긴다(DESIGN-030).
+   */
   nsId: string | null
   infraId: string | null
   nodeGroupId: string | null
+  vmId: string | null
   provider: string | null
   status: string | null
   monitoringStatus: string | null
@@ -584,4 +589,101 @@ export interface XidSummaryViewModel {
   totalCount: number
   lastOccurredText: string
   entries: XidErrorEntryViewModel[]
+}
+
+
+// ── Phase 6 — 신규 카테고리 ViewModel (RESOURCE-EXPLORER-API-UI-DIFF-051·052·055) ──
+//
+// 노드·VM이 **같은 모델을 공유**한다. `null`은 미수집이며 표시 계층에서 `-`로 보인다(FR-066).
+// 값 0과 null을 섞지 않는다 — mapper가 null을 0으로 바꾸지 않는다.
+
+export interface DiskIoSummaryViewModel {
+  deviceCount: number | null
+  readBytesPerSec: number | null
+  writeBytesPerSec: number | null
+  readIops: number | null
+  writeIops: number | null
+  readLatencyMs: number | null
+  writeLatencyMs: number | null
+  utilizationPercent: number | null
+}
+
+export interface DiskIoDeviceViewModel {
+  id: string
+  device: string
+  readBytesPerSec: number | null
+  writeBytesPerSec: number | null
+  readIops: number | null
+  writeIops: number | null
+  readLatencyMs: number | null
+  writeLatencyMs: number | null
+  utilizationPercent: number | null
+}
+
+export interface ProcessStateCountViewModel {
+  /** 서버 코드 원값(R/S/D/Z/T…) — 한글 라벨 매핑을 만들지 않는다(research D-67) */
+  state: string
+  count: number | null
+}
+
+export interface ProcessSummaryViewModel {
+  runningCount: number | null
+  blockedCount: number | null
+  processCount: number | null
+  threadCount: number | null
+  forksPerSec: number | null
+  byState: ProcessStateCountViewModel[]
+  /** `--collector.processes` 미탑재 추정 — 전체·스레드·상태별이 모두 비어 있을 때(계약 설명) */
+  processCollectorMissing: boolean
+}
+
+export interface ServiceStatusSummaryViewModel {
+  totalCount: number | null
+  activeCount: number | null
+  inactiveCount: number | null
+  failedCount: number | null
+  activatingCount: number | null
+  deactivatingCount: number | null
+  /** `--collector.systemd` 미탑재 — 계약상 전 필드 null */
+  systemdMissing: boolean
+}
+
+export interface ServiceUnitViewModel {
+  id: string
+  name: string
+  type: string
+  /** systemd 표준 용어 원값 — 번역하지 않는다 */
+  state: string
+}
+
+export interface SwapSummaryViewModel {
+  totalGb: number | null
+  usedGb: number | null
+  freeGb: number | null
+  usedPercent: number | null
+  swapInPerSec: number | null
+  swapOutPerSec: number | null
+  /** 스왈 미구성 — 용량 0 + 사용률 null(계약 설명). 미수집과 구분한다 */
+  swapAbsent: boolean
+}
+
+export interface SystemSummaryViewModel {
+  uptimeSeconds: number | null
+  load1: number | null
+  load5: number | null
+  load15: number | null
+  coreCount: number | null
+  contextSwitchesPerSec: number | null
+  interruptsPerSec: number | null
+}
+
+export interface SystemInfoViewModel {
+  hostname: string | null
+  osName: string | null
+  osVersion: string | null
+  kernelRelease: string | null
+  architecture: string | null
+  bootTime: string | null
+  collectStatus: string | null
+  lastCollectedAt: string | null
 }

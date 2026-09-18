@@ -49,6 +49,14 @@ import type {
   ClocksEventViewModel,
   XidSummaryViewModel,
   XidErrorEntryViewModel,
+  DiskIoSummaryViewModel,
+  DiskIoDeviceViewModel,
+  ProcessSummaryViewModel,
+  ServiceStatusSummaryViewModel,
+  ServiceUnitViewModel,
+  SwapSummaryViewModel,
+  SystemSummaryViewModel,
+  SystemInfoViewModel,
 } from '../types/explorer'
 import type {
   CollectServiceDto,
@@ -98,6 +106,14 @@ import type {
   GpuPcieReplayDto,
   GpuClocksEventsDto,
   GpuXidErrorsDto,
+  DiskIoDeviceListItemDto,
+  DiskIoSummaryDto,
+  ProcessSummaryDto,
+  ServiceStatusSummaryDto,
+  ServiceUnitListItemDto,
+  SwapSummaryDto,
+  SystemInfoDto,
+  SystemSummaryDto,
 } from './resourceExplorerApi'
 
 /**
@@ -181,6 +197,8 @@ export function flattenTree(root: ResourceTreeNodeDto | null | undefined): Explo
         nsId: str(node.nsId),
         infraId: str(node.infraId),
         nodeGroupId: str(node.nodeGroupId),
+        // RESOURCE-EXPLORER-API-UI-DIFF-048: 신규 필드 — 값 형식 미확인(A-12)이라 파싱 fallback을 함께 유지한다
+        vmId: str(node.vmId),
         provider: str(node.provider),
         status: str(node.status),
         monitoringStatus: str(node.monitoringStatus),
@@ -952,4 +970,121 @@ export function mapGpuXidErrors(dto: GpuXidErrorsDto | null | undefined): XidSum
     }
   })
   return { totalCount: num(s.totalCount) ?? entries.length, lastOccurredText: timeText(str(s.lastOccurredAt)), entries }
+}
+
+
+// ── Phase 6 — 신규 카테고리 mapper (RESOURCE-EXPLORER-API-UI-DIFF-051·052·055) ──
+//
+// 공통 규칙: `null`을 0으로 바꾸지 않는다. 서버가 주지 않은 값을 만들지 않는다(FR-066·SC-011).
+
+export function mapDiskIoSummary(dto: DiskIoSummaryDto | null | undefined): DiskIoSummaryViewModel {
+  const s = requireObject(dto, 'disk-io/summary')
+  return {
+    deviceCount: num(s.deviceCount),
+    readBytesPerSec: num(s.readBytesPerSec),
+    writeBytesPerSec: num(s.writeBytesPerSec),
+    readIops: num(s.readIops),
+    writeIops: num(s.writeIops),
+    readLatencyMs: num(s.readLatencyMs),
+    writeLatencyMs: num(s.writeLatencyMs),
+    utilizationPercent: num(s.utilizationPercent),
+  }
+}
+
+export function mapDiskIoDevice(dto: DiskIoDeviceListItemDto, index: number): DiskIoDeviceViewModel {
+  const device = str(dto.device) ?? ''
+  return {
+    id: device !== '' ? device : `disk-io-${index}`,
+    device,
+    readBytesPerSec: num(dto.readBytesPerSec),
+    writeBytesPerSec: num(dto.writeBytesPerSec),
+    readIops: num(dto.readIops),
+    writeIops: num(dto.writeIops),
+    // 구간에 I/O가 없으면 null — 0과 다른 의미라 그대로 보존한다
+    readLatencyMs: num(dto.readLatencyMs),
+    writeLatencyMs: num(dto.writeLatencyMs),
+    utilizationPercent: num(dto.utilizationPercent),
+  }
+}
+
+export function mapProcessSummary(dto: ProcessSummaryDto | null | undefined): ProcessSummaryViewModel {
+  const s = requireObject(dto, 'process/summary')
+  const byState = (s.processesByState ?? [])
+    .map((entry) => ({ state: str(entry.state) ?? '', count: num(entry.count) }))
+    .filter((entry) => entry.state !== '')
+  const processCount = num(s.processCount)
+  const threadCount = num(s.threadCount)
+  return {
+    runningCount: num(s.runningCount),
+    blockedCount: num(s.blockedCount),
+    processCount,
+    threadCount,
+    forksPerSec: num(s.forksPerSec),
+    byState,
+    // 계약: 전체·스레드·상태별은 `--collector.processes` 있는 VM에서만 값이 있다
+    processCollectorMissing: processCount === null && threadCount === null && byState.length === 0,
+  }
+}
+
+export function mapServiceStatusSummary(dto: ServiceStatusSummaryDto | null | undefined): ServiceStatusSummaryViewModel {
+  const s = requireObject(dto, 'service-status/summary')
+  const counts = [s.totalCount, s.activeCount, s.inactiveCount, s.failedCount, s.activatingCount, s.deactivatingCount].map(num)
+  return {
+    totalCount: counts[0],
+    activeCount: counts[1],
+    inactiveCount: counts[2],
+    failedCount: counts[3],
+    activatingCount: counts[4],
+    deactivatingCount: counts[5],
+    // 계약: `--collector.systemd` 없는 VM은 **전 필드 null**
+    systemdMissing: counts.every((value) => value === null),
+  }
+}
+
+export function mapServiceUnit(dto: ServiceUnitListItemDto, index: number): ServiceUnitViewModel {
+  const name = str(dto.name) ?? ''
+  return { id: name !== '' ? name : `unit-${index}`, name, type: str(dto.type) ?? '', state: str(dto.state) ?? '' }
+}
+
+export function mapSwapSummary(dto: SwapSummaryDto | null | undefined): SwapSummaryViewModel {
+  const s = requireObject(dto, 'swap/summary')
+  const totalGb = num(s.totalGb)
+  const usedPercent = num(s.usedPercent)
+  return {
+    totalGb,
+    usedGb: num(s.usedGb),
+    freeGb: num(s.freeGb),
+    usedPercent,
+    swapInPerSec: num(s.swapInPerSec),
+    swapOutPerSec: num(s.swapOutPerSec),
+    // 계약: 스왈이 없는 VM은 용량 0 + 사용률 null. 전체 미수집(totalGb null)과 구분한다
+    swapAbsent: totalGb === 0 && usedPercent === null,
+  }
+}
+
+export function mapSystemSummary(dto: SystemSummaryDto | null | undefined): SystemSummaryViewModel {
+  const s = requireObject(dto, 'system/summary')
+  return {
+    uptimeSeconds: num(s.uptimeSeconds),
+    load1: num(s.load1),
+    load5: num(s.load5),
+    load15: num(s.load15),
+    coreCount: num(s.coreCount),
+    contextSwitchesPerSec: num(s.contextSwitchesPerSec),
+    interruptsPerSec: num(s.interruptsPerSec),
+  }
+}
+
+export function mapSystemInfo(dto: SystemInfoDto | null | undefined): SystemInfoViewModel {
+  const s = requireObject(dto, 'system/info')
+  return {
+    hostname: str(s.hostname),
+    osName: str(s.osName),
+    osVersion: str(s.osVersion),
+    kernelRelease: str(s.kernelRelease),
+    architecture: str(s.architecture),
+    bootTime: str(s.bootTime),
+    collectStatus: str(s.collectStatus),
+    lastCollectedAt: str(s.lastCollectedAt),
+  }
 }

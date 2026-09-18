@@ -8,11 +8,10 @@ import CpuOverview from '../../features/resource-explorer/components/CpuOverview
 import ExplorerTabs from '../../features/resource-explorer/components/ExplorerTabs'
 import ExplorerTreePanel from '../../features/resource-explorer/components/ExplorerTreePanel'
 import FileSystemDetail from '../../features/resource-explorer/components/FileSystemDetail'
-import FileSystemOverview from '../../features/resource-explorer/components/FileSystemOverview'
 import GpuDetail from '../../features/resource-explorer/components/GpuDetail'
+import FileSystemOverview from '../../features/resource-explorer/components/FileSystemOverview'
 import GpuHealthPanels from '../../features/resource-explorer/components/GpuHealthPanels'
 import GpuOverview from '../../features/resource-explorer/components/GpuOverview'
-import GroupRootNotice from '../../features/resource-explorer/components/GroupRootNotice'
 import InfraOverview from '../../features/resource-explorer/components/InfraOverview'
 import MonitoringTab from '../../features/resource-explorer/components/MonitoringTab'
 import NamespaceOverview from '../../features/resource-explorer/components/NamespaceOverview'
@@ -20,7 +19,14 @@ import NodeGroupOverview from '../../features/resource-explorer/components/NodeG
 import NodeGroupVmOverview from '../../features/resource-explorer/components/NodeGroupVmOverview'
 import NodeOverview from '../../features/resource-explorer/components/NodeOverview'
 import RoleOverview from '../../features/resource-explorer/components/RoleOverview'
+import GroupRootNotice from '../../features/resource-explorer/components/GroupRootNotice'
 import UnsupportedNotice from '../../features/resource-explorer/components/UnsupportedNotice'
+import DiskIoOverview from '../../features/resource-explorer/components/DiskIoOverview'
+import ProcessOverview from '../../features/resource-explorer/components/ProcessOverview'
+import ServiceStatusOverview from '../../features/resource-explorer/components/ServiceStatusOverview'
+import SwapOverview from '../../features/resource-explorer/components/SwapOverview'
+import SystemOverview from '../../features/resource-explorer/components/SystemOverview'
+import { categoryScopeOf } from '../../features/resource-explorer/model/categoryScope'
 import VmOverview from '../../features/resource-explorer/components/VmOverview'
 import {
   AUTO_REFRESH_INTERVAL_MS,
@@ -39,7 +45,6 @@ import {
   headerPathFor,
   indexTree,
   isExplorerTab,
-  isVmCpuCategory,
   resolveSelection,
   tabsFor,
   type ExplorerSelection,
@@ -279,42 +284,79 @@ function ExplorerContent({
         </>
       )
     case 'physicalHost':
-      return <NodeOverview selection={selection} tab={tab ?? 'overview'} onChangeTab={onChangeTab} treeId={selectedId} onNavigate={onNavigate} />
-    case 'nodeCategory':
-      if (selection.category === 'cpu') {
-        return <CpuOverview selection={selection} tab={tab ?? 'overview'} onChangeTab={onChangeTab} {...monitoring} />
-      }
-      if (selection.category === 'fileSystem') {
-        return <FileSystemOverview selection={selection} tab={tab ?? 'overview'} onChangeTab={onChangeTab} treeItems={treeItems} onSelectTreeId={onSelectTreeId} {...monitoring} />
-      }
-      if (selection.category === 'gpu') {
-        return (
-          <GpuOverview
-            selection={selection}
-            tab={tab ?? 'overview'}
-            onChangeTab={onChangeTab}
-            treeItems={treeItems}
-            onSelectTreeId={onSelectTreeId}
-            onOpenPanel={(kind) => onOpenPanel(selection.nodeId, kind, { type: 'category' })}
-            {...monitoring}
-          />
-        )
-      }
-      // RESOURCE-EXPLORER-UI-DESIGN-008: Memory·Network 카테고리 — 요약 API 없음 → 모니터링 탭만(from/to/step)
       return (
-        <ExplorerTabs
-          tabs={['monitoring']}
-          value="monitoring"
-          onChange={onChangeTab}
-          render={() => (
-            <MonitoringTab
-              mode={{ type: 'fromTo', target: { kind: selection.category === 'memory' ? 'memory' : 'network', nodeId: selection.nodeId } }}
-              metrics={selection.category === 'memory' ? MEMORY_TREND_METRICS : NETWORK_TREND_METRICS}
-              {...monitoring}
-            />
-          )}
+        <NodeOverview
+          selection={selection}
+          tab={tab ?? 'overview'}
+          onChangeTab={onChangeTab}
+          treeId={selectedId}
+          onNavigate={onNavigate}
+          treeItems={treeItems}
+          onSelectTreeId={onSelectTreeId}
         />
       )
+    case 'nodeCategory': {
+      // RESOURCE-EXPLORER-API-UI-DIFF-051: Disk I/O·Process·Service Status·Swap·System 5종이 신규 지원됐다.
+      //   종전의 if/else + catch-all 구조는 유니온을 넓힐 때 새 카테고리를 **조용히 Memory·Network 차트로 오염**시켰다.
+      //   exhaustive `switch` + `never`로 바꿔 다음 확장을 **컴파일 타임에** 잡는다(api-query-contract §11-2-1).
+      const categoryScope = categoryScopeOf(selection)
+      if (categoryScope === null) return <UnsupportedNotice kind="missing-identifier" detail={`트리 type: ${selection.category}`} />
+      switch (selection.category) {
+        case 'cpu':
+          return <CpuOverview selection={selection} tab={tab ?? 'overview'} onChangeTab={onChangeTab} {...monitoring} />
+        case 'file-system':
+          return (
+            <FileSystemOverview selection={selection} tab={tab ?? 'overview'} onChangeTab={onChangeTab} treeItems={treeItems} onSelectTreeId={onSelectTreeId} {...monitoring} />
+          )
+        case 'gpu':
+          return (
+            <GpuOverview
+              selection={selection}
+              tab={tab ?? 'overview'}
+              onChangeTab={onChangeTab}
+              treeItems={treeItems}
+              onSelectTreeId={onSelectTreeId}
+              onOpenPanel={(kind) => onOpenPanel(selection.nodeId, kind, { type: 'category' })}
+              {...monitoring}
+            />
+          )
+        case 'disk-io':
+          return <DiskIoOverview scope={categoryScope} tab={tab ?? 'overview'} onChangeTab={onChangeTab} {...monitoring} />
+        case 'process':
+          return <ProcessOverview scope={categoryScope} tab={tab ?? 'overview'} onChangeTab={onChangeTab} {...monitoring} />
+        case 'service-status':
+          return <ServiceStatusOverview scope={categoryScope} tab={tab ?? 'overview'} onChangeTab={onChangeTab} {...monitoring} />
+        case 'swap':
+          return <SwapOverview scope={categoryScope} tab={tab ?? 'overview'} onChangeTab={onChangeTab} {...monitoring} />
+        case 'system':
+          return <SystemOverview scope={categoryScope} tab={tab ?? 'overview'} onChangeTab={onChangeTab} {...monitoring} />
+        // RESOURCE-EXPLORER-UI-DESIGN-008 유지: Memory·Network만 요약 API가 없어 모니터링 단독
+        case 'memory':
+        case 'network': {
+          const category = selection.category
+          return (
+            <ExplorerTabs
+              tabs={tabsFor(selection)}
+              value="monitoring"
+              onChange={onChangeTab}
+              render={() => (
+                <MonitoringTab
+                  mode={{ type: 'interval', scope: categoryScope, category }}
+                  metrics={category === 'memory' ? MEMORY_TREND_METRICS : NETWORK_TREND_METRICS}
+                  {...monitoring}
+                />
+              )}
+            />
+          )
+        }
+        default: {
+          // 카테고리를 추가하고 여기를 빼먹으면 **컴파일 오류**로 드러난다
+          // 모든 카테고리를 처리했으므로 여기서 selection은 never다 — 카테고리 추가 시 컴파일 오류로 드러난다
+          const exhaustive: never = selection
+          return <UnsupportedNotice kind="no-api" detail={String(exhaustive)} />
+        }
+      }
+    }
     case 'fsMount':
       return <FileSystemDetail selection={selection} tab={tab ?? 'overview'} onChangeTab={onChangeTab} {...monitoring} />
     case 'gpuDevice':
@@ -356,28 +398,59 @@ function ExplorerContent({
           }}
         />
       )
-    case 'vmCategory':
-      // RESOURCE-EXPLORER-UI-DESIGN-015 · RESOURCE-EXPLORER-API-UI-DIFF-039: CPU는 개요(요약 4 + 목록) + 모니터링,
-      //   Memory·Network는 요약 API가 없어 모니터링만(DESIGN-008). CPU 화면은 노드 CPU와 같은 컴포넌트를 스코프로 분기해 재사용한다.
-      if (isVmCpuCategory(selection)) {
-        return <CpuOverview selection={selection} tab={tab ?? 'overview'} onChangeTab={onChangeTab} {...monitoring} />
-      }
-      return (
-        <ExplorerTabs
-          tabs={['monitoring']}
-          value="monitoring"
-          onChange={onChangeTab}
-          render={() => (
-            <MonitoringTab
-              mode={{ type: 'interval', scope: selection, category: selection.category }}
-              metrics={selection.category === 'memory' ? VM_MEMORY_TREND_METRICS : VM_NETWORK_TREND_METRICS}
-              {...monitoring}
+    case 'vmCategory': {
+      // RESOURCE-EXPLORER-API-UI-DIFF-052: CPU에 이어 Disk I/O·File system·Process·Service Status·Swap·System이 신규 지원됐다
+      //   (DIFF-045 "VM 하위 미지원" 판정의 부분 정정). 노드와 응답 schema가 같아 같은 컴포넌트를 쓴다(DIFF-055·DESIGN-020).
+      //   탭은 `tabsFor(selection)` 결과를 그대로 따른다 — 종전의 `tabs={['monitoring']}` 하드코딩은 탭 표를 무력화시켰다.
+      const categoryScope = categoryScopeOf(selection)
+      if (categoryScope === null) return <UnsupportedNotice kind="missing-identifier" detail={`트리 type: ${selection.category}`} />
+      switch (selection.category) {
+        case 'cpu':
+          return <CpuOverview selection={selection} tab={tab ?? 'overview'} onChangeTab={onChangeTab} {...monitoring} />
+        case 'file-system':
+          return (
+            <FileSystemOverview selection={selection} tab={tab ?? 'overview'} onChangeTab={onChangeTab} treeItems={treeItems} onSelectTreeId={onSelectTreeId} {...monitoring} />
+          )
+        case 'disk-io':
+          return <DiskIoOverview scope={categoryScope} tab={tab ?? 'overview'} onChangeTab={onChangeTab} {...monitoring} />
+        case 'process':
+          return <ProcessOverview scope={categoryScope} tab={tab ?? 'overview'} onChangeTab={onChangeTab} {...monitoring} />
+        case 'service-status':
+          return <ServiceStatusOverview scope={categoryScope} tab={tab ?? 'overview'} onChangeTab={onChangeTab} {...monitoring} />
+        case 'swap':
+          return <SwapOverview scope={categoryScope} tab={tab ?? 'overview'} onChangeTab={onChangeTab} {...monitoring} />
+        case 'system':
+          return <SystemOverview scope={categoryScope} tab={tab ?? 'overview'} onChangeTab={onChangeTab} {...monitoring} />
+        case 'memory':
+        case 'network': {
+          const category = selection.category
+          return (
+            <ExplorerTabs
+              tabs={tabsFor(selection)}
+              value="monitoring"
+              onChange={onChangeTab}
+              render={() => (
+                <MonitoringTab
+                  mode={{ type: 'interval', scope: categoryScope, category }}
+                  metrics={category === 'memory' ? VM_MEMORY_TREND_METRICS : VM_NETWORK_TREND_METRICS}
+                  {...monitoring}
+                />
+              )}
             />
-          )}
-        />
-      )
+          )
+        }
+        default: {
+          // 모든 카테고리를 처리했으므로 여기서 selection은 never다 — 카테고리 추가 시 컴파일 오류로 드러난다
+          const exhaustive: never = selection
+          return <UnsupportedNotice kind="no-api" detail={String(exhaustive)} />
+        }
+      }
+    }
+    case 'vmFsMount':
+      // RESOURCE-EXPLORER-UI-DESIGN-026: VM 마운트 — 노드 마운트 화면을 그대로 재사용(신규 컴포넌트 0)
+      return <FileSystemDetail selection={selection} tab={tab ?? 'overview'} onChangeTab={onChangeTab} {...monitoring} />
     case 'vmGpu':
-      // RESOURCE-EXPLORER-API-UI-DIFF-030·044 · DESIGN-014: vm GPU **8 operation**(6종 아님) — 문서 "구현 전(501)",
+      // RESOURCE-EXPLORER-API-UI-DIFF-053(←044 재정정): vm GPU는 **7 operation**이다(8종이 아님). 문서 명시 "구현 전(501)",
       //   실측 403(빈 본문) = 이 서버의 미매핑 라우트 응답(UnsupportedNotice 주석의 대조 실험). 요청 0건, 표시용 데이터 금지.
       return (
         <UnsupportedNotice

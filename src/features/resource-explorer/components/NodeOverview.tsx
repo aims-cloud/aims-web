@@ -6,6 +6,7 @@ import AlarmHistoryPanel from '../../alarm/components/AlarmHistoryPanel'
 import { explorerErrorMessage } from '../api/resourceExplorerQueries'
 import { useNodeInfoQuery, useNodeSummaryQuery, useNodeTrendsQuery } from '../hooks/useResourceExplorerQueries'
 import type { ExplorerSelection, ExplorerTab } from '../model/explorerSelection'
+import type { ExplorerTreeItem } from '../types/explorer'
 import { EMPTY_VALUE, displayNumber, displayText, formatBytesPerSec, formatDateTime, formatGb, formatPercent } from '../model/explorerFormat'
 import { DEFAULT_INTERVAL, INTERVAL_OPTIONS, intervalSpanSeconds, type IntervalPreset } from '../model/period'
 import iconNetwork from '../assets/card-network.svg'
@@ -163,6 +164,9 @@ interface NodeOverviewProps {
   /** 트리 노드 id — 위저드 복귀 URL */
   treeId: string
   onNavigate: (path: string) => void
+  /** RESOURCE-EXPLORER-API-UI-DIFF-048: 가상머신 탭 이름 링크(트리 `vmId` 필드 대응) */
+  treeItems: readonly ExplorerTreeItem[]
+  onSelectTreeId: (treeId: string) => void
 }
 
 /**
@@ -171,7 +175,7 @@ interface NodeOverviewProps {
  * RESOURCE-EXPLORER-API-UI-DIFF-017: 알람 탭 = 010 패널(`resourceType=node&resourceId=nodeId`).
  * RESOURCE-EXPLORER-API-UI-DIFF-018: "로그/트레이스" 탭 = 수집 서비스 목록 + 추가·편집·삭제(DESIGN-013).
  */
-export default function NodeOverview({ selection, tab, onChangeTab, treeId, onNavigate }: NodeOverviewProps) {
+export default function NodeOverview({ selection, tab, onChangeTab, treeId, onNavigate, treeItems, onSelectTreeId }: NodeOverviewProps) {
   return (
     <ExplorerTabs
       tabs={['overview', 'vms', 'usage', 'alarm', 'logs']}
@@ -182,7 +186,7 @@ export default function NodeOverview({ selection, tab, onChangeTab, treeId, onNa
           case 'overview':
             return <OverviewTab selection={selection} />
           case 'vms':
-            return <NodeVmListTab nodeId={selection.nodeId} />
+            return <NodeVmListTab nodeId={selection.nodeId} treeItems={treeItems} onSelectTreeId={onSelectTreeId} />
           case 'usage':
             return <NodeUsageTab nodeId={selection.nodeId} />
           case 'alarm':

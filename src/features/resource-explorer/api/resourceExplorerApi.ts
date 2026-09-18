@@ -35,10 +35,14 @@ export interface ResourceTreeNodeDto {
   resourceId?: string | null
   roleName?: string | null
   mdcId?: string | null
-  /** RESOURCE-EXPLORER-API-UI-DIFF-031: 계약 미기재 optional — 백엔드 제공 시 사용(B-1) */
+  /**
+   * RESOURCE-EXPLORER-API-UI-DIFF-048(←031): 2026-09-17 계약에서 4 필드가 정식 추가됐다(B-1 충족).
+   * `vmId`는 `vm/*` API에 그대로 넘길 **순수 id**로 기대하나 **값 형식이 문서에 없다**(A-12).
+   */
   nsId?: string | null
   infraId?: string | null
   nodeGroupId?: string | null
+  vmId?: string | null
   provider?: string | null
   status?: string | null
   monitoringStatus?: string | null
@@ -465,52 +469,129 @@ export function fetchNodeServices(nodeId: string, list: ListQuery, signal?: Abor
   })
 }
 
+// ── E. 카테고리 공용 (RESOURCE-EXPLORER-UI-DESIGN-020) ──
+
+/**
+ * 카테고리 조회 스코프 — 물리 노드와 VM의 **유일한 차이**.
+ *
+ * RESOURCE-EXPLORER-API-UI-DIFF-055: 신규 6 카테고리의 응답 schema·metric enum이 노드와 VM에서 동일 타입이라
+ *   화면 컴포넌트를 공유한다. 화면은 이 타입만 알고 `nodeId`·`nsId`·`vmId` 같은 스코프 필드명을 몰라야 한다(DESIGN-020).
+ * 어댑터로 흡수하지 않는 차이 3종은 타입·표로 따로 드러낸다:
+ *   ① `cpu/devices` 정렬 필드(노드 9 / VM 5) ② Memory·Network metric enum ③ 기간 모드(DIFF-050, model/period.ts)
+ */
+export type CategoryScope = { kind: 'node'; nodeId: string } | { kind: 'vm'; roleName: string; nsId: string; infraId: string; vmId: string }
+
+/** API path 세그먼트 = 계약 경로 그대로. 노드·VM이 같은 문자열을 쓴다(api-contract §14-1·§14-2). */
+export type CategoryKey = 'cpu' | 'memory' | 'network' | 'file-system' | 'disk-io' | 'process' | 'service-status' | 'swap' | 'system'
+
+/**
+ * 카테고리 endpoint의 URL·파라미터를 만드는 **유일한 지점**.
+ * RESOURCE-EXPLORER-API-UI-DIFF-047: VM 스코프는 `vmId`를 보낸다(구 `nodeId`). 노드는 path에 `nodeId`를 유지한다.
+ */
+function categoryRequest(scope: CategoryScope, category: CategoryKey, suffix: string): { url: string; params: QueryParams } {
+  return scope.kind === 'node'
+    ? { url: `${nodePath(scope.nodeId)}/${category}/${suffix}`, params: {} }
+    : { url: `${BASE}/vm/${category}/${suffix}`, params: { roleName: scope.roleName, nsId: scope.nsId, infraId: scope.infraId, vmId: scope.vmId } }
+}
+
+/** 카테고리 개요 KPI — 응답 타입은 카테고리별로 호출부가 지정한다(schema는 노드·VM 공용) */
+export function fetchCategorySummary<T>(scope: CategoryScope, category: CategoryKey, signal?: AbortSignal) {
+  const { url, params } = categoryRequest(scope, category, 'summary')
+  return apiClient.get<T>(url, { params, signal })
+}
+
+/** 카테고리 모니터링 차트 — RESOURCE-EXPLORER-API-UI-DIFF-050: 기간은 `interval`, `step`을 보내지 않는다 */
+export function fetchCategoryTrend(scope: CategoryScope, category: CategoryKey, metric: string, interval: string, signal?: AbortSignal) {
+  const { url, params } = categoryRequest(scope, category, 'metrics/trend')
+  return apiClient.get<MetricTrendDto>(url, { params: { ...params, metric, interval }, signal })
+}
+
+/** 카테고리 목록(장치·마운트·유닛) — 서버 정렬·페이징. `extra`는 카테고리별 필터(state 등) */
+export function fetchCategoryList<T>(scope: CategoryScope, category: CategoryKey, suffix: string, list: ListQuery, extra: QueryParams = {}, signal?: AbortSignal) {
+  const { url, params } = categoryRequest(scope, category, suffix)
+  return apiClient.get<PageResponse<T>>(url, { params: { ...params, ...extra, ...toListParams(list) }, signal })
+}
+
 // ── E. CPU ──
 
-export function fetchCpuSummary(nodeId: string, signal?: AbortSignal) {
-  return apiClient.get<CpuSummaryDto>(`${nodePath(nodeId)}/cpu/summary`, { signal })
+export function fetchCpuSummary(scope: CategoryScope, signal?: AbortSignal) {
+  return fetchCategorySummary<CpuSummaryDto>(scope, 'cpu', signal)
 }
 
-export function fetchCpuDevices(nodeId: string, list: ListQuery, signal?: AbortSignal) {
-  return apiClient.get<PageResponse<CpuDeviceListItemDto>>(`${nodePath(nodeId)}/cpu/devices`, {
-    params: toListParams(list),
-    signal,
-  })
+/** RESOURCE-EXPLORER-API-UI-DIFF-055: 노드는 9 정렬필드, VM은 5 — 응답 폭이 다르다(sortFields 표로 분리) */
+export function fetchCpuDevices(scope: CategoryScope, list: ListQuery, signal?: AbortSignal) {
+  return fetchCategoryList<CpuDeviceListItemDto>(scope, 'cpu', 'devices', list, {}, signal)
 }
 
-/** RESOURCE-EXPLORER-API-UI-DIFF-019: 1 metric = 1 요청, `from/to/step` */
-export function fetchCpuTrend(nodeId: string, metric: string, range: TrendRangeParams, signal?: AbortSignal) {
-  return apiClient.get<MetricTrendDto>(`${nodePath(nodeId)}/cpu/metrics/trend`, {
-    params: { metric, ...range },
-    signal,
-  })
+/** RESOURCE-EXPLORER-API-UI-DIFF-049·050: metric 9종(노드·VM 공통) + `interval` */
+export function fetchCpuTrend(scope: CategoryScope, metric: string, interval: string, signal?: AbortSignal) {
+  return fetchCategoryTrend(scope, 'cpu', metric, interval, signal)
+}
+
+// ── E. Disk I/O (RESOURCE-EXPLORER-API-UI-DIFF-051·052 — 신규) ──
+
+export function fetchDiskIoSummary(scope: CategoryScope, signal?: AbortSignal) {
+  return fetchCategorySummary<DiskIoSummaryDto>(scope, 'disk-io', signal)
+}
+
+export function fetchDiskIoDevices(scope: CategoryScope, list: ListQuery, signal?: AbortSignal) {
+  return fetchCategoryList<DiskIoDeviceListItemDto>(scope, 'disk-io', 'devices', list, {}, signal)
+}
+
+/** `device` 생략 시 전체 합산(지연은 IOPS 가중, 사용률은 평균 — 계약 설명) */
+export function fetchDiskIoTrend(scope: CategoryScope, metric: string, interval: string, device: string | null, signal?: AbortSignal) {
+  const { url, params } = categoryRequest(scope, 'disk-io', 'metrics/trend')
+  return apiClient.get<MetricTrendDto>(url, { params: { ...params, metric, interval, device: device ?? undefined }, signal })
+}
+
+// ── E. Process · Service Status · Swap · System (신규) ──
+
+export function fetchProcessSummary(scope: CategoryScope, signal?: AbortSignal) {
+  return fetchCategorySummary<ProcessSummaryDto>(scope, 'process', signal)
+}
+
+export function fetchServiceStatusSummary(scope: CategoryScope, signal?: AbortSignal) {
+  return fetchCategorySummary<ServiceStatusSummaryDto>(scope, 'service-status', signal)
+}
+
+/** 서버 `state` 필터(5종)·`keyword`(유닛명 부분일치) — 계약 열거값만 */
+export function fetchServiceUnits(scope: CategoryScope, list: ListQuery, state: string | null, signal?: AbortSignal) {
+  return fetchCategoryList<ServiceUnitListItemDto>(scope, 'service-status', 'units', list, { state: state ?? undefined }, signal)
+}
+
+export function fetchSwapSummary(scope: CategoryScope, signal?: AbortSignal) {
+  return fetchCategorySummary<SwapSummaryDto>(scope, 'swap', signal)
+}
+
+export function fetchSystemSummary(scope: CategoryScope, signal?: AbortSignal) {
+  return fetchCategorySummary<SystemSummaryDto>(scope, 'system', signal)
+}
+
+/** 게스트 OS 실측 정보 — Tumblebug 사양·이미지는 `vm/info`(별개, 계약 명시) */
+export function fetchSystemInfo(scope: CategoryScope, signal?: AbortSignal) {
+  const { url, params } = categoryRequest(scope, 'system', 'info')
+  return apiClient.get<SystemInfoDto>(url, { params, signal })
 }
 
 // ── E. File system ──
 
-export function fetchFsSummary(nodeId: string, signal?: AbortSignal) {
-  return apiClient.get<FileSystemGroupSummaryDto>(`${nodePath(nodeId)}/file-system/summary`, { signal })
+export function fetchFsSummary(scope: CategoryScope, signal?: AbortSignal) {
+  return fetchCategorySummary<FileSystemGroupSummaryDto>(scope, 'file-system', signal)
 }
 
-export function fetchFsMounts(nodeId: string, list: ListQuery, signal?: AbortSignal) {
-  return apiClient.get<PageResponse<FileSystemMountListItemDto>>(`${nodePath(nodeId)}/file-system/mounts`, {
-    params: toListParams(list),
-    signal,
-  })
+export function fetchFsMounts(scope: CategoryScope, list: ListQuery, signal?: AbortSignal) {
+  return fetchCategoryList<FileSystemMountListItemDto>(scope, 'file-system', 'mounts', list, {}, signal)
 }
 
-export function fetchFsMountSummary(nodeId: string, mountPath: string, signal?: AbortSignal) {
-  return apiClient.get<FileSystemMountSummaryDto>(`${nodePath(nodeId)}/file-system/mount/summary`, {
-    params: { mountPath },
-    signal,
-  })
+/** 표본 없는 마운트는 **404** — 오류가 아니라 "표본 없음" 빈 상태로 처리한다(FR-068) */
+export function fetchFsMountSummary(scope: CategoryScope, mountPath: string, signal?: AbortSignal) {
+  const { url, params } = categoryRequest(scope, 'file-system', 'mount/summary')
+  return apiClient.get<FileSystemMountSummaryDto>(url, { params: { ...params, mountPath }, signal })
 }
 
-export function fetchFsMountInfo(nodeId: string, mountPath: string, signal?: AbortSignal) {
-  return apiClient.get<FileSystemMountInfoDto>(`${nodePath(nodeId)}/file-system/mount/info`, {
-    params: { mountPath },
-    signal,
-  })
+export function fetchFsMountInfo(scope: CategoryScope, mountPath: string, signal?: AbortSignal) {
+  const { url, params } = categoryRequest(scope, 'file-system', 'mount/info')
+  return apiClient.get<FileSystemMountInfoDto>(url, { params: { ...params, mountPath }, signal })
 }
 
 // ── E. GPU ──
@@ -781,6 +862,101 @@ export interface GpuXidErrorsDto {
     | null
 }
 
+
+// ── E. 신규 카테고리 DTO (RESOURCE-EXPLORER-API-UI-DIFF-051·052·055) ──
+//
+// 노드·VM이 **같은 schema를 공유**한다(DIFF-055). 전 필드 optional — mapper가 null을 보존해
+// "미수집(null)"과 "값 0"을 서로 다르게 표시한다(FR-066).
+
+export interface DiskIoSummaryDto {
+  deviceCount?: number | null
+  readBytesPerSec?: number | null
+  writeBytesPerSec?: number | null
+  readIops?: number | null
+  writeIops?: number | null
+  readLatencyMs?: number | null
+  writeLatencyMs?: number | null
+  utilizationPercent?: number | null
+}
+
+export interface DiskIoDeviceListItemDto {
+  device?: string | null
+  readBytesPerSec?: number | null
+  writeBytesPerSec?: number | null
+  readIops?: number | null
+  writeIops?: number | null
+  /** 구간에 I/O가 없는 장치의 지연은 null — 0으로 표기하지 않는다 */
+  readLatencyMs?: number | null
+  writeLatencyMs?: number | null
+  utilizationPercent?: number | null
+}
+
+export interface StateCountDto {
+  state?: string | null
+  count?: number | null
+}
+
+export interface ProcessSummaryDto {
+  runningCount?: number | null
+  blockedCount?: number | null
+  /** `--collector.processes` 없으면 null */
+  processCount?: number | null
+  threadCount?: number | null
+  forksPerSec?: number | null
+  /** 서버 코드 원값(R/S/D/Z/T…) — 한글 매핑을 만들지 않는다(research D-67) */
+  processesByState?: StateCountDto[] | null
+}
+
+export interface ServiceStatusSummaryDto {
+  /** `--collector.systemd` 없으면 **전 필드 null** */
+  totalCount?: number | null
+  activeCount?: number | null
+  inactiveCount?: number | null
+  failedCount?: number | null
+  activatingCount?: number | null
+  deactivatingCount?: number | null
+}
+
+export interface ServiceUnitListItemDto {
+  name?: string | null
+  type?: string | null
+  /** ACTIVE|INACTIVE|FAILED|ACTIVATING|DEACTIVATING — systemd 표준 용어라 번역하지 않는다 */
+  state?: string | null
+}
+
+export interface SwapSummaryDto {
+  totalGb?: number | null
+  usedGb?: number | null
+  freeGb?: number | null
+  /** 스왈이 없는 VM은 용량 0 + 사용률 null */
+  usedPercent?: number | null
+  swapInPerSec?: number | null
+  swapOutPerSec?: number | null
+}
+
+export interface SystemSummaryDto {
+  /** **초** — 일·시간 표기는 프론트(explorerFormat.formatUptime). 노드 정보의 `uptimeDays`와 다른 필드 */
+  uptimeSeconds?: number | null
+  load1?: number | null
+  load5?: number | null
+  load15?: number | null
+  coreCount?: number | null
+  contextSwitchesPerSec?: number | null
+  interruptsPerSec?: number | null
+}
+
+export interface SystemInfoDto {
+  hostname?: string | null
+  osName?: string | null
+  osVersion?: string | null
+  kernelRelease?: string | null
+  architecture?: string | null
+  bootTime?: string | null
+  /** 표본 없으면 UNAVAILABLE */
+  collectStatus?: string | null
+  lastCollectedAt?: string | null
+}
+
 // ── 스코프 ──
 
 /** 가상머신 계열 공통 스코프 — 값은 트리 필드(nsId·infraId·nodeGroupId)에서만(DIFF-031) */
@@ -796,11 +972,16 @@ export interface NodeGroupScope extends InfraScope {
   nodeGroupId: string
 }
 export interface VmScope extends InfraScope {
-  /** VM id — 계약 파라미터명은 nodeId */
+  /**
+   * VM id — RESOURCE-EXPLORER-API-UI-DIFF-047: 계약 파라미터명이 `nodeId` → **`vmId`**로 개명됐다(2026-09-17 Swagger).
+   * 값 체계는 그대로다: **순수 id**(`openstack-nodegroup-01-1`). 트리 `resourceId` 원형(`TB:ns/infra/vm`)을 넣으면 404(api-contract §13).
+   * 물리 노드(`node/{nodeId}/**`)는 여전히 `nodeId`이므로 **문자열 전체 치환 금지**(api-contract §14-1 유지 예외 목록).
+   */
   vmId: string
 }
 
-const vmParams = (scope: VmScope): QueryParams => ({ roleName: scope.roleName, nsId: scope.nsId, infraId: scope.infraId, nodeId: scope.vmId })
+const vmParams = (scope: VmScope): QueryParams => ({ roleName: scope.roleName, nsId: scope.nsId, infraId: scope.infraId, vmId: scope.vmId })
+
 
 // ── C. Namespace · Infra · NodeGroup (DESIGN-002~004) ──
 
@@ -846,23 +1027,28 @@ export function fetchNodeUsage(nodeId: string, interval: string, list: ListQuery
 
 // ── E. Memory · Network · FS · GPU 모니터링 trend (DESIGN-008·009) — 전부 `from/to/step`, 1 metric = 1 요청 ──
 
-export function fetchMemoryTrend(nodeId: string, metric: string, range: TrendRangeParams, signal?: AbortSignal) {
-  return apiClient.get<MetricTrendDto>(`${nodePath(nodeId)}/memory/metrics/trend`, { params: { metric, ...range }, signal })
+export function fetchMemoryTrend(scope: CategoryScope, metric: string, interval: string, signal?: AbortSignal) {
+  return fetchCategoryTrend(scope, 'memory', metric, interval, signal)
 }
 
-export function fetchNetworkTrend(nodeId: string, metric: string, range: TrendRangeParams, signal?: AbortSignal) {
-  return apiClient.get<MetricTrendDto>(`${nodePath(nodeId)}/network/metrics/trend`, { params: { metric, ...range }, signal })
+export function fetchNetworkTrend(scope: CategoryScope, metric: string, interval: string, signal?: AbortSignal) {
+  return fetchCategoryTrend(scope, 'network', metric, interval, signal)
 }
 
-export function fetchFsTrend(nodeId: string, metric: string, range: TrendRangeParams, signal?: AbortSignal) {
-  return apiClient.get<MetricTrendDto>(`${nodePath(nodeId)}/file-system/metrics/trend`, { params: { metric, ...range }, signal })
+export function fetchFsTrend(scope: CategoryScope, metric: string, interval: string, signal?: AbortSignal) {
+  return fetchCategoryTrend(scope, 'file-system', metric, interval, signal)
 }
 
-export function fetchFsMountTrend(nodeId: string, mountPath: string, metric: string, range: TrendRangeParams, signal?: AbortSignal) {
-  return apiClient.get<MetricTrendDto>(`${nodePath(nodeId)}/file-system/mount/metrics/trend`, { params: { mountPath, metric, ...range }, signal })
+export function fetchFsMountTrend(scope: CategoryScope, mountPath: string, metric: string, interval: string, signal?: AbortSignal) {
+  const { url, params } = categoryRequest(scope, 'file-system', 'mount/metrics/trend')
+  return apiClient.get<MetricTrendDto>(url, { params: { ...params, mountPath, metric, interval }, signal })
 }
 
-/** RESOURCE-EXPLORER-API-UI-DIFF-033: GPU별 분해 시리즈 — 지표 세트는 계약이 "변경 가능" 명시 */
+/**
+ * RESOURCE-EXPLORER-API-UI-DIFF-033: GPU별 분해 시리즈 — 지표 세트는 계약이 "변경 가능" 명시.
+ * RESOURCE-EXPLORER-API-UI-DIFF-050: 노드 GPU(그룹·장치) **2종만** `from/to/step`을 유지한다.
+ *   나머지 노드·VM trend는 전부 `interval`로 바뀌었다 — 이 비대칭이 `TrendPeriod` 유니언의 존재 이유다(model/period.ts).
+ */
 export function fetchGpuTrend(nodeId: string, metric: string, range: TrendRangeParams, signal?: AbortSignal) {
   return apiClient.get<MetricTrendDto>(`${nodePath(nodeId)}/gpu/metrics/trend`, { params: { metric, ...range }, signal })
 }
