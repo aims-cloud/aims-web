@@ -57,6 +57,11 @@ import type {
   SwapSummaryViewModel,
   SystemSummaryViewModel,
   SystemInfoViewModel,
+  ResourceStatusSummaryViewModel,
+  PhysicalRootSummaryViewModel,
+  PhysicalRootMdcViewModel,
+  VmRootSummaryViewModel,
+  VmRootNamespaceViewModel,
 } from '../types/explorer'
 import type {
   CollectServiceDto,
@@ -108,12 +113,17 @@ import type {
   GpuXidErrorsDto,
   DiskIoDeviceListItemDto,
   DiskIoSummaryDto,
+  PhysicalRootMdcListItemDto,
+  PhysicalRootSummaryDto,
   ProcessSummaryDto,
+  ResourceStatusSummaryDto,
   ServiceStatusSummaryDto,
   ServiceUnitListItemDto,
   SwapSummaryDto,
   SystemInfoDto,
   SystemSummaryDto,
+  VmRootNamespaceListItemDto,
+  VmRootSummaryDto,
 } from './resourceExplorerApi'
 
 /**
@@ -1086,5 +1096,70 @@ export function mapSystemInfo(dto: SystemInfoDto | null | undefined): SystemInfo
     bootTime: str(s.bootTime),
     collectStatus: str(s.collectStatus),
     lastCollectedAt: str(s.lastCollectedAt),
+  }
+}
+
+// ── Phase 6 — 그룹 루트 mapper (RESOURCE-EXPLORER-API-UI-DIFF-056·057·058) ──
+
+function mapResourceStatusSummary(dto: ResourceStatusSummaryDto | null | undefined): ResourceStatusSummaryViewModel {
+  return {
+    total: num(dto?.total),
+    running: num(dto?.running),
+    error: num(dto?.error),
+    pending: num(dto?.pending),
+    stop: num(dto?.stop),
+  }
+}
+
+export function mapPhysicalRootSummary(dto: PhysicalRootSummaryDto | null | undefined): PhysicalRootSummaryViewModel {
+  const s = requireObject(dto, 'physical-root/summary')
+  return {
+    mdcCount: num(s.mdcCount),
+    nodeCount: num(s.nodeCount),
+    vmCount: num(s.vmCount),
+    runningCount: num(s.runningCount),
+    pendingCount: num(s.pendingCount),
+    stopCount: num(s.stopCount),
+    errorCount: num(s.errorCount),
+  }
+}
+
+export function mapPhysicalRootMdc(dto: PhysicalRootMdcListItemDto, index: number): PhysicalRootMdcViewModel {
+  const mdcId = str(dto.mdcId) ?? ''
+  return {
+    id: mdcId !== '' ? mdcId : `mdc-${index}`,
+    mdcId,
+    name: str(dto.name) ?? mdcId,
+    nodeCount: num(dto.nodeCount),
+    nodeStatus: mapResourceStatusSummary(dto.nodeStatus),
+    vmCount: num(dto.vmCount),
+    vmStatus: mapResourceStatusSummary(dto.vmStatus),
+  }
+}
+
+export function mapVmRootSummary(dto: VmRootSummaryDto | null | undefined): VmRootSummaryViewModel {
+  const s = requireObject(dto, 'vm-root/summary')
+  return {
+    namespaceCount: num(s.namespaceCount),
+    infraCount: num(s.infraCount),
+    vmCount: num(s.vmCount),
+    runningCount: num(s.runningCount),
+    pendingCount: num(s.pendingCount),
+    stopCount: num(s.stopCount),
+    errorCount: num(s.errorCount),
+    tumblebugUnavailable: s.tumblebugUnavailable === true,
+  }
+}
+
+export function mapVmRootNamespace(dto: VmRootNamespaceListItemDto, index: number): VmRootNamespaceViewModel {
+  const nsId = str(dto.nsId) ?? ''
+  return {
+    id: nsId !== '' ? nsId : `ns-${index}`,
+    nsId,
+    name: str(dto.name) ?? nsId,
+    infraCount: num(dto.infraCount),
+    vmCount: num(dto.vmCount),
+    vmStatus: mapResourceStatusSummary(dto.vmStatus),
+    tumblebugUnavailable: dto.tumblebugUnavailable === true,
   }
 }

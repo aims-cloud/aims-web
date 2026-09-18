@@ -31,6 +31,16 @@ export const resourceExplorerKeys = {
       ['resource-explorer', 'mdc', roleName, mdcId, 'top', metric, interval] as const,
     nodes: (roleName: string, mdcId: string, list: ListQuery) => ['resource-explorer', 'mdc', roleName, mdcId, 'nodes', list] as const,
   },
+  /**
+   * 그룹 루트 — RESOURCE-EXPLORER-UI-DESIGN-031.
+   * 둘 다 `roleName`만으로 식별되므로 **계층 리터럴(`physical-root`/`vm-root`)이 유일한 구분자**다.
+   * 리터럴 없이 `['resource-explorer','role',roleName]`만 쓰면 역할·물리·가상 3화면이 같은 키로 충돌해
+   * 물리 KPI 자리에 가상 KPI가 표시될 수 있다.
+   */
+  physicalRoot: (roleName: string, part: string, ...rest: unknown[]) =>
+    ['resource-explorer', 'role', roleName, 'physical-root', part, ...rest] as const,
+  vmRoot: (roleName: string, part: string, ...rest: unknown[]) =>
+    ['resource-explorer', 'role', roleName, 'vm-root', part, ...rest] as const,
   node: {
     summary: (nodeId: string) => ['resource-explorer', 'node', nodeId, 'summary'] as const,
     trends: (nodeId: string, interval: IntervalPreset) => ['resource-explorer', 'node', nodeId, 'trends', interval] as const,
@@ -106,9 +116,11 @@ export function selectionKeyPrefix(selection: ExplorerSelection): readonly unkno
     case 'fsMount':
     case 'gpuDevice':
       return ['resource-explorer', 'node', selection.nodeId]
+    // RESOURCE-EXPLORER-UI-DESIGN-031: 계층 리터럴까지 포함해야 자동 갱신이 세 화면을 함께 재요청하지 않는다
     case 'physicalRoot':
+      return ['resource-explorer', 'role', selection.roleName, 'physical-root']
     case 'vmRoot':
-      return ['resource-explorer', 'role', selection.roleName, 'areas']
+      return ['resource-explorer', 'role', selection.roleName, 'vm-root']
     case 'namespace':
       return ['resource-explorer', 'ns', selection.nsId]
     case 'infra':
@@ -189,6 +201,9 @@ export const SORT_FIELDS = {
     utilizationPercent: 'utilizationPercent',
   },
   serviceUnits: { name: 'name', type: 'type', state: 'state' },
+  /** RESOURCE-EXPLORER-API-UI-DIFF-056·057: 그룹 루트 목록 */
+  physicalRootMdcs: { name: 'name', nodeCount: 'nodeCount', vmCount: 'vmCount' },
+  vmRootNamespaces: { name: 'name', infraCount: 'infraCount', vmCount: 'vmCount' },
 } satisfies Record<string, Record<string, string>>
 
 /** RESOURCE-EXPLORER-API-UI-DIFF-011: Top 5 지표 탭 → metric enum */
@@ -368,6 +383,25 @@ const DEFAULT_MESSAGES: Record<ExplorerErrorKind, string> = {
   network: '네트워크 오류가 발생했습니다.',
   contract: '응답 형식을 해석할 수 없습니다.',
   server: '자원 정보를 불러오지 못했습니다.',
+}
+
+/**
+ * 그룹 루트 전용 오류 문구 — RESOURCE-EXPLORER-API-UI-DIFF-059 / FR-075.
+ *
+ * 계약: `physical-root/summary`·`vm-root/summary`는 "`roleName` 이 현재 사용자 토큰의 역할이 아니면 **404**".
+ * 404를 **"권한 없음"으로 단정하지 않고** "역할 범위 밖"으로 표시한다 — 권한 규칙 자체는 계약에 없고 추측하지 않는다(Q-12 미해소).
+ * 재시도해도 결과가 같으므로 재시도 버튼을 붙이지 않는다(`isUnsupportedError`와 같은 취급).
+ */
+export function groupRootErrorMessage(error: unknown): string {
+  if (error instanceof ApiError && error.status === 404) {
+    return '현재 사용자 역할의 범위를 벗어난 대상입니다.'
+  }
+  return explorerErrorMessage(error)
+}
+
+/** 그룹 루트 404는 재시도가 무의미하다(값이 아니라 범위 문제) — DIFF-059 */
+export function isRoleOutOfScopeError(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 404
 }
 
 export function explorerErrorMessage(error: unknown): string {

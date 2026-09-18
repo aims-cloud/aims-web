@@ -71,6 +71,12 @@ import {
   fetchSwapSummary,
   fetchSystemSummary,
   fetchSystemInfo,
+  fetchPhysicalRootSummary,
+  fetchPhysicalRootNodeStatus,
+  fetchPhysicalRootMdcs,
+  fetchVmRootSummary,
+  fetchVmRootVmStatus,
+  fetchVmRootNamespaces,
 } from '../api/resourceExplorerApi'
 import {
   flattenTree,
@@ -125,6 +131,10 @@ import {
   mapSwapSummary,
   mapSystemSummary,
   mapSystemInfo,
+  mapPhysicalRootSummary,
+  mapPhysicalRootMdc,
+  mapVmRootSummary,
+  mapVmRootNamespace,
 } from '../api/resourceExplorerMapper'
 import { categoryKey, resourceExplorerKeys, shouldRetry } from '../api/resourceExplorerQueries'
 
@@ -483,6 +493,68 @@ export function useMountTrendQuery(scope: CategoryScope, mountPath: string, metr
   return useQuery({
     queryKey: categoryKey(scope, 'file-system', 'mount', mountPath, 'trend', metric, interval),
     queryFn: ({ signal }) => fetchFsMountTrend(scope, mountPath, metric, interval, signal).then((dto) => mapMetricTrend(dto, label)),
+    enabled,
+    staleTime: 0,
+    ...COMMON,
+  })
+}
+
+// ── 그룹 루트 (RESOURCE-EXPLORER-API-UI-DIFF-056·057 — DESIGN-027·028·031) ──
+
+export function usePhysicalRootSummaryQuery(roleName: string, enabled: boolean) {
+  return useQuery({
+    queryKey: resourceExplorerKeys.physicalRoot(roleName, 'summary'),
+    queryFn: ({ signal }) => fetchPhysicalRootSummary(roleName, signal).then(mapPhysicalRootSummary),
+    enabled,
+    staleTime: 0,
+    ...COMMON,
+  })
+}
+
+export function usePhysicalRootNodeStatusQuery(roleName: string, enabled: boolean) {
+  return useQuery({
+    queryKey: resourceExplorerKeys.physicalRoot(roleName, 'node-status'),
+    queryFn: ({ signal }) => fetchPhysicalRootNodeStatus(roleName, signal).then(mapResourceStatusDistribution),
+    enabled,
+    staleTime: 0,
+    ...COMMON,
+  })
+}
+
+export function usePhysicalRootMdcsQuery(roleName: string, list: ListQuery, enabled: boolean) {
+  return useQuery({
+    queryKey: resourceExplorerKeys.physicalRoot(roleName, 'mdcs', list),
+    queryFn: ({ signal }) => fetchPhysicalRootMdcs(roleName, list, signal).then((page) => mapPage(page, pageFallback(list), mapPhysicalRootMdc)),
+    enabled,
+    staleTime: 0,
+    ...COMMON,
+  })
+}
+
+export function useVmRootSummaryQuery(roleName: string, enabled: boolean) {
+  return useQuery({
+    queryKey: resourceExplorerKeys.vmRoot(roleName, 'summary'),
+    queryFn: ({ signal }) => fetchVmRootSummary(roleName, signal).then(mapVmRootSummary),
+    enabled,
+    staleTime: 0,
+    ...COMMON,
+  })
+}
+
+export function useVmRootVmStatusQuery(roleName: string, enabled: boolean) {
+  return useQuery({
+    queryKey: resourceExplorerKeys.vmRoot(roleName, 'vm-status'),
+    queryFn: ({ signal }) => fetchVmRootVmStatus(roleName, signal).then(mapResourceStatusDistribution),
+    enabled,
+    staleTime: 0,
+    ...COMMON,
+  })
+}
+
+export function useVmRootNamespacesQuery(roleName: string, list: ListQuery, enabled: boolean) {
+  return useQuery({
+    queryKey: resourceExplorerKeys.vmRoot(roleName, 'namespaces', list),
+    queryFn: ({ signal }) => fetchVmRootNamespaces(roleName, list, signal).then((page) => mapPage(page, pageFallback(list), mapVmRootNamespace)),
     enabled,
     staleTime: 0,
     ...COMMON,

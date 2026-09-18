@@ -687,3 +687,57 @@ export interface SystemInfoViewModel {
   collectStatus: string | null
   lastCollectedAt: string | null
 }
+
+// ── Phase 6 — 그룹 루트 ViewModel (RESOURCE-EXPLORER-API-UI-DIFF-056·057) ──
+
+export interface ResourceStatusSummaryViewModel {
+  total: number | null
+  running: number | null
+  error: number | null
+  pending: number | null
+  stop: number | null
+}
+
+export interface PhysicalRootSummaryViewModel {
+  mdcCount: number | null
+  nodeCount: number | null
+  /** 호스트 위 1세부 **가상자원** 수 — Tumblebug VM과 모수가 다르다(D-72) */
+  vmCount: number | null
+  runningCount: number | null
+  pendingCount: number | null
+  stopCount: number | null
+  errorCount: number | null
+}
+
+export interface PhysicalRootMdcViewModel {
+  id: string
+  mdcId: string
+  name: string
+  nodeCount: number | null
+  nodeStatus: ResourceStatusSummaryViewModel
+  vmCount: number | null
+  vmStatus: ResourceStatusSummaryViewModel
+}
+
+export interface VmRootSummaryViewModel {
+  namespaceCount: number | null
+  infraCount: number | null
+  /** **Tumblebug VM** 수 */
+  vmCount: number | null
+  runningCount: number | null
+  pendingCount: number | null
+  stopCount: number | null
+  errorCount: number | null
+  /** RESOURCE-EXPLORER-API-UI-DIFF-058: 부분 최신성 경고(오류 아님) */
+  tumblebugUnavailable: boolean
+}
+
+export interface VmRootNamespaceViewModel {
+  id: string
+  nsId: string
+  name: string
+  infraCount: number | null
+  vmCount: number | null
+  vmStatus: ResourceStatusSummaryViewModel
+  tumblebugUnavailable: boolean
+}

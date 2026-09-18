@@ -19,13 +19,14 @@ import NodeGroupOverview from '../../features/resource-explorer/components/NodeG
 import NodeGroupVmOverview from '../../features/resource-explorer/components/NodeGroupVmOverview'
 import NodeOverview from '../../features/resource-explorer/components/NodeOverview'
 import RoleOverview from '../../features/resource-explorer/components/RoleOverview'
-import GroupRootNotice from '../../features/resource-explorer/components/GroupRootNotice'
 import UnsupportedNotice from '../../features/resource-explorer/components/UnsupportedNotice'
 import DiskIoOverview from '../../features/resource-explorer/components/DiskIoOverview'
 import ProcessOverview from '../../features/resource-explorer/components/ProcessOverview'
 import ServiceStatusOverview from '../../features/resource-explorer/components/ServiceStatusOverview'
 import SwapOverview from '../../features/resource-explorer/components/SwapOverview'
 import SystemOverview from '../../features/resource-explorer/components/SystemOverview'
+import PhysicalRootOverview from '../../features/resource-explorer/components/PhysicalRootOverview'
+import VmRootOverview from '../../features/resource-explorer/components/VmRootOverview'
 import { categoryScopeOf } from '../../features/resource-explorer/model/categoryScope'
 import VmOverview from '../../features/resource-explorer/components/VmOverview'
 import {
@@ -260,10 +261,12 @@ function ExplorerContent({
       return <RoleOverview variant="root" roleName={null} treeItems={treeItems} onSelectTreeId={onSelectTreeId} />
     case 'role':
       return <RoleOverview variant="role" roleName={selection.roleName} treeItems={treeItems} onSelectTreeId={onSelectTreeId} />
+    // RESOURCE-EXPLORER-API-UI-DIFF-056·057 / DESIGN-027·028: 전용 API 3종씩 신설로 ~~DESIGN-012(안내 + 역할 목록 재표시)~~ 폐지.
+    //   두 그룹은 `roleName`만으로 식별되므로 query key의 계층 리터럴로 캐시를 분리한다(DESIGN-031).
     case 'physicalRoot':
+      return <PhysicalRootOverview roleName={selection.roleName} treeItems={treeItems} onSelectTreeId={onSelectTreeId} />
     case 'vmRoot':
-      // RESOURCE-EXPLORER-UI-DESIGN-012
-      return <GroupRootNotice variant={selection.kind} roleName={selection.roleName} treeItems={treeItems} onSelectTreeId={onSelectTreeId} />
+      return <VmRootOverview roleName={selection.roleName} treeItems={treeItems} onSelectTreeId={onSelectTreeId} />
     case 'mdc':
       return (
         <>

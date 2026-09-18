@@ -242,6 +242,11 @@ export function tabsFor(selection: ExplorerSelection): ExplorerTab[] {
     case 'fsMount':
     case 'gpuDevice':
       return ['overview', 'monitoring']
+    // RESOURCE-EXPLORER-API-UI-DIFF-056·057 / DESIGN-027·028: 전용 API 신설로 ~~DESIGN-012(안내 + 역할 목록 재표시)~~ 폐지.
+    //   알람 스코프에 그룹 단위 값이 없어 알람 탭은 없다(DIFF-036과 같은 이유).
+    case 'physicalRoot':
+    case 'vmRoot':
+      return ['overview']
     case 'namespace':
       // DESIGN-002: 알람 스코프 areaId = NAMESPACE.resourceId(A-1 실측). areaId 없으면 알람 탭 제외
       return selection.areaId === null ? ['overview'] : ['overview', 'alarm']

@@ -957,6 +957,62 @@ export interface SystemInfoDto {
   lastCollectedAt?: string | null
 }
 
+// ── 그룹 루트 DTO (RESOURCE-EXPLORER-API-UI-DIFF-056·057) ──
+
+/** 스택바 4버킷 + 총계 — 자원이 없으면 0/0/0/0 */
+export interface ResourceStatusSummaryDto {
+  total?: number | null
+  running?: number | null
+  error?: number | null
+  pending?: number | null
+  stop?: number | null
+}
+
+export interface PhysicalRootSummaryDto {
+  mdcCount?: number | null
+  nodeCount?: number | null
+  /**
+   * 호스트 위 **1세부 가상자원** 수 — Tumblebug VM이 아니다(research D-72).
+   * 라벨을 "가상머신"으로 쓰면 가상머신 그룹 수치와 어긋난 것처럼 보인다.
+   */
+  vmCount?: number | null
+  runningCount?: number | null
+  pendingCount?: number | null
+  stopCount?: number | null
+  errorCount?: number | null
+}
+
+export interface PhysicalRootMdcListItemDto {
+  mdcId?: string | null
+  name?: string | null
+  nodeCount?: number | null
+  nodeStatus?: ResourceStatusSummaryDto | null
+  vmCount?: number | null
+  vmStatus?: ResourceStatusSummaryDto | null
+}
+
+export interface VmRootSummaryDto {
+  namespaceCount?: number | null
+  infraCount?: number | null
+  /** **Tumblebug VM 수** — 물리 그룹의 vmCount와 모수가 다르다 */
+  vmCount?: number | null
+  runningCount?: number | null
+  pendingCount?: number | null
+  stopCount?: number | null
+  errorCount?: number | null
+  /** RESOURCE-EXPLORER-API-UI-DIFF-058: 부분 최신성 경고 — 오류가 아니다(DESIGN-029) */
+  tumblebugUnavailable?: boolean | null
+}
+
+export interface VmRootNamespaceListItemDto {
+  nsId?: string | null
+  name?: string | null
+  infraCount?: number | null
+  vmCount?: number | null
+  vmStatus?: ResourceStatusSummaryDto | null
+  tumblebugUnavailable?: boolean | null
+}
+
 // ── 스코프 ──
 
 /** 가상머신 계열 공통 스코프 — 값은 트리 필드(nsId·infraId·nodeGroupId)에서만(DIFF-031) */
@@ -982,6 +1038,47 @@ export interface VmScope extends InfraScope {
 
 const vmParams = (scope: VmScope): QueryParams => ({ roleName: scope.roleName, nsId: scope.nsId, infraId: scope.infraId, vmId: scope.vmId })
 
+
+// ── 그룹 루트 (RESOURCE-EXPLORER-API-UI-DIFF-056·057 — DESIGN-027·028) ──
+//
+// **기존 개념과 다른 계층이다**(research D-70):
+//   물리 노드 그룹(PHYSICAL_ROOT) = MDC의 **부모**  ≠  "노드 그룹"(=MDC, US2)
+//   가상머신 그룹(VM_ROOT)      = Namespace의 **부모**  ≠  Tumblebug NodeGroup(Infra 하위)
+// 둘 다 `roleName`만으로 식별되므로 query key에 계층 리터럴을 넣어 캐시를 분리한다(DESIGN-031).
+// `roleName`이 토큰 역할이 아니면 **404** — 권한으로 단정하지 않는다(DIFF-059, Q-12 미해소).
+
+const physicalRootPath = (roleName: string) => `${BASE}/role/${encodeURIComponent(roleName)}/physical-root`
+const vmRootPath = (roleName: string) => `${BASE}/role/${encodeURIComponent(roleName)}/vm-root`
+
+export function fetchPhysicalRootSummary(roleName: string, signal?: AbortSignal) {
+  return apiClient.get<PhysicalRootSummaryDto>(`${physicalRootPath(roleName)}/summary`, { signal })
+}
+
+/**
+ * RESOURCE-EXPLORER-API-UI-DIFF-060: 계약 설명상 역할 패널 `node-status`와 **같은 값**이지만 계층 전용 endpoint를 쓴다.
+ * 두 화면은 독립적으로 열리고 캐시 키가 다르며, 같다는 보장이 계약 설명뿐이라 화면 간 값을 옮겨 쓰지 않는다.
+ * 기존 역할·MDC·Namespace·Infra·NodeGroup 화면은 **어느 것도 대체되지 않는다**(FR-074).
+ */
+export function fetchPhysicalRootNodeStatus(roleName: string, signal?: AbortSignal) {
+  return apiClient.get<ResourceStatusDistributionDto>(`${physicalRootPath(roleName)}/node-status`, { signal })
+}
+
+export function fetchPhysicalRootMdcs(roleName: string, list: ListQuery, signal?: AbortSignal) {
+  return apiClient.get<PageResponse<PhysicalRootMdcListItemDto>>(`${physicalRootPath(roleName)}/mdcs`, { params: toListParams(list), signal })
+}
+
+export function fetchVmRootSummary(roleName: string, signal?: AbortSignal) {
+  return apiClient.get<VmRootSummaryDto>(`${vmRootPath(roleName)}/summary`, { signal })
+}
+
+export function fetchVmRootVmStatus(roleName: string, signal?: AbortSignal) {
+  return apiClient.get<ResourceStatusDistributionDto>(`${vmRootPath(roleName)}/vm-status`, { signal })
+}
+
+/** `keyword`는 **이름·nsId 양쪽**을 검색한다(계약 명시) */
+export function fetchVmRootNamespaces(roleName: string, list: ListQuery, signal?: AbortSignal) {
+  return apiClient.get<PageResponse<VmRootNamespaceListItemDto>>(`${vmRootPath(roleName)}/namespaces`, { params: toListParams(list), signal })
+}
 
 // ── C. Namespace · Infra · NodeGroup (DESIGN-002~004) ──
 
