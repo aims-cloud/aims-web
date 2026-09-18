@@ -33,8 +33,10 @@ export interface ExplorerTreeItem {
   mdcId: string | null
   /**
    * RESOURCE-EXPLORER-API-UI-DIFF-048(←031): 2026-09-17 계약에서 `ResourceTreeNodeResponse`에 4 필드가 **추가**됐다(B-1 충족).
-   * `vmId`는 `vm/*` API에 그대로 넘기는 **순수 id**로 기대하지만 **값 형식이 문서에 없다**(A-12) —
-   * 확인 전까지 `explorerIdentity.parseTreeId` fallback을 남긴다(DESIGN-030).
+   * 2026-09-18 실측으로 네 값 모두 **순수 id**임을 확인했다(quickstart §F A-12) —
+   * `vmId`는 `vm/*` API에 그대로 넘기고, 알람 스코프용 원형은 `resourceId`가 따로 갖는다.
+   * 이에 따라 파싱 fallback을 삭제하고 **필드 단독 해석**으로 단일화했다(DESIGN-030).
+   * **카테고리 노드는 `vmId`가 `null`**이고 `resourceId`만 갖는다 — 조상 체인의 `VIRTUAL_MACHINE`에서 얻는다.
    */
   nsId: string | null
   infraId: string | null
@@ -58,12 +60,6 @@ export interface VmTreeIdentity {
   nodeGroupId: string | null
   vmId: string | null
 }
-
-/**
- * 식별자를 어디서 얻었는지 — 조회 파라미터에는 넣지 않는다(진단·전환 판정용).
- * `'field'` = 서버 응답 필드(B-1 반영 후 기대값) / `'parsed'` = 트리 `id` 파싱(현재 대체 경로).
- */
-export type IdentitySource = 'field' | 'parsed'
 
 /** Running/Error/Pending/Stop 스택바 데이터 (`StatusSummary`) */
 export interface StatusSummaryVM {

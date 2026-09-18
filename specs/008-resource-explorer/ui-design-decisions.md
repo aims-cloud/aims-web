@@ -428,8 +428,26 @@
 | ID | 상태 | 비고 |
 |---|---|---|
 | 012 | **폐지** | 전용 API 신설(DIFF-056·057) → DESIGN-027·028로 대체 |
-| 019 | **축소** | 파싱은 A-12 해소까지의 fallback → DESIGN-030 |
+| 019 | **해소(모듈 삭제)** | 2026-09-18 실측으로 A-12 해소 → `explorerIdentity.ts`·`identitySource` 삭제, 필드 단독 해석으로 단일화(T361~T365) |
 | 020~031 | **명세 확정 · 미구현** | 이번 단계는 소스 구현 없음(사용자 지시). 코드 주석에 **완전 표기**(`RESOURCE-EXPLORER-UI-DESIGN-0NN`)를 남긴다 |
 
 **주석 규약(승계)**: 구현 시 각 결정의 ID를 해당 코드 지점 주석에 **완전 표기**로 남긴다 — 기존 규약(`grep -rn "RESOURCE-EXPLORER-UI-DESIGN" src`)과 동일.
 DIFF ID도 같다(`RESOURCE-EXPLORER-API-UI-DIFF-0NN`). 위치는 api-query-contract §11에 지정한다.
+
+### DESIGN-030 해소 기록 (2026-09-18 — T361~T365)
+
+A-12 실측(quickstart §F)으로 트리가 `nsId`·`infraId`·`nodeGroupId`·`vmId`를 **모두 순수 id 필드**로 제공함이 확인돼
+파싱 fallback을 삭제하고 **필드 단독 해석**으로 단일화했다.
+
+- **삭제**: `model/explorerIdentity.ts`(파일) · `IdentitySource` 타입 · `ExplorerSelection` 5 kind의 `identitySource` 필드 ·
+  `resolveSelection`의 `pick()`·`sources`·`identityOf()`·`source()`
+- **유지**: `vmResourceId`(알람 스코프용 `resourceId` 원형) — 이원화 자체는 폐지 대상이 아니다(DIFF-041).
+  필드 누락 시 `unsupported('missing-identifier')` 방어 경로도 유지한다(트리 응답이 달라지면 조용히 깨지지 않게).
+- **카테고리 노드 주의**: 실측에서 카테고리 노드는 `vmId`가 `null`이고 `resourceId`만 갖는다.
+  그래서 조상 체인의 `VIRTUAL_MACHINE`에서 `vmId`를 얻는 구조가 필수다.
+- **효과**: OpenAPI에 없는 트리 `id` 문법(api-contract §12)에 대한 **코드 의존이 0**이 됐다.
+  §12는 참고 기록으로만 남는다 — 백엔드가 `id` 형식을 바꿔도 화면이 깨지지 않는다.
+
+**검증**(T365): 콘솔에서 VM 계열 5 kind 모두 `identitySource` 키 부재 확인 · 카테고리 노드가 조상에서 `vmId` 취득 ·
+필드를 `null`로 만들면 `missing-identifier`로 안전 실패 · 브라우저에서 Namespace·Infra·NodeGroup·VM·VM CPU·VM Swap 렌더 및
+알람 스코프가 `resourceId` 원형을 전송 · `Disk` 펼침 전용 동작 유지 · TypeScript·ESLint·build 통과.

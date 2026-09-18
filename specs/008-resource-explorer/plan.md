@@ -873,7 +873,7 @@ VIRTUAL_MACHINE
 
 ## 잔여 작업 (Phase 41)
 
-### 41-1. 즉시 가능 — 파싱 모듈 삭제 (tasks T361~T365)
+### 41-1. ~~즉시 가능~~ **완료(2026-09-18)** — 파싱 모듈 삭제 (tasks T361~T365)
 
 **잠금 해제 조건 충족**: A-12 해소로 `explorerIdentity.parseTreeId` fallback이 실서버에서 도달하지 않는다.
 실측 트리에서 `NAMESPACE.nsId` · `INFRA.infraId` · `NODE_GROUP.nodeGroupId` · `VIRTUAL_MACHINE.vmId`가 전부 순수 id로 제공된다.
@@ -924,7 +924,7 @@ PUT /api/v1/dashboards/gpu/thresholds
 
 | 순서 | 작업 | 선행 |
 |---|---|---|
-| 1 | **T361~T365** 파싱 모듈 삭제(필드 단독 전환 → 파일 삭제 → 타입 정리 → 문서 → 검증) | 사용자 승인 |
+| ~~1~~ | **T361~T365 완료** — 필드 단독 전환·`explorerIdentity.ts` 삭제·`IdentitySource` 제거·문서·검증 | ✅ 2026-09-18 |
 | 2 | **T366~T371** 물리 노드 표본 유입 후 검증(6개 병렬) | 표본 |
 | 3 | **T372** 단일 역할 계정으로 Q-12 잔여 확인 | 계정 |
 | 4 | **T373** vmFsMount 경로 · **T374** Q-13 레이아웃 검토 · **T375** 003 GPU 대시보드 인계 | 표본·사용자·003 담당 |
@@ -937,7 +937,7 @@ PUT /api/v1/dashboards/gpu/thresholds
 |---|---|
 | 이번 Phase 코드 변경 | 1곳(`groupRootErrorMessage`) — 실측이 드러낸 개선 |
 | 되돌린 구현 | **없음.** 중단 조건 미발생 |
-| 삭제 예정 | `explorerIdentity.ts` 1파일 + `identitySource` 개념(41-1, 승인 대기) |
+| 삭제 완료 | `explorerIdentity.ts` 1파일 + `IdentitySource` 타입 + `identitySource` 필드 5곳 (2026-09-18) |
 | 신규 패키지 | 0 |
 | 미해소 이월 | A-2(표본) · Q-12 잔여(계정) · Q-13(사용자) · A-10 · Q-7 · B-4 |
 
@@ -947,6 +947,6 @@ PUT /api/v1/dashboards/gpu/thresholds
 |---|---|
 | [quickstart.md](./quickstart.md) §F 실측 기록 | 갱신 — 2026-09-18 실측 전문(대조 실험·A-11~13·B-6·Q-12) |
 | [api-ui-differences.md](./api-ui-differences.md) §K-8 | 갱신 — 판정 확정 표 |
-| [tasks.md](./tasks.md) | Phase 35~40 완료. **Phase 41~44(T361~T375) 미착수** — 41만 지금 가능(승인 대기), 42~44는 외부 조건 대기 |
+| [tasks.md](./tasks.md) | Phase 35~41 **완료**. Phase 42~44(T366~T375)는 전부 외부 조건 대기 |
 | [plan.md](./plan.md) Phase 7 | 본 절 |
 | 소스 | `groupRootErrorMessage` 1곳 수정(커밋 `167f038`) |

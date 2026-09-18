@@ -256,7 +256,7 @@ api-contract §5 참조. 물리 노드 0건 → 노드 그룹·노드·CPU/FS/GP
 | ID | 항목 | 이전 판단 | 최신 계약 | 결정 |
 |---|---|---|---|---|
 | ~~RESOURCE-EXPLORER-API-UI-DIFF-031~~ **(DIFF-048로 해소 진행)** | 트리에 VM 계열 식별자 필드 없음 → 요청 0건 안내 | `resourceId`·`name`만 | 4 필드 추가 | `missing-identifier` 안내 경로는 **유지**(필드 누락 방어)하되 정상 경로에서는 발생하지 않아야 한다 |
-| ~~RESOURCE-EXPLORER-UI-DESIGN-019~~ **(DIFF-048로 축소)** | 트리 `id` 파싱으로 VM 식별자 대체 | 서버 미제공 | 서버 제공 | `parseTreeId`는 **A-12 해소 시 삭제**. 그때까지 fallback |
+| ~~RESOURCE-EXPLORER-UI-DESIGN-019~~ **(2026-09-18 해소·삭제)** | 트리 `id` 파싱으로 VM 식별자 대체 | 서버 미제공 | 서버 제공 + **값이 순수 id임을 실측 확인**(§K-8 A-12) | `parseTreeId`·`identitySource` **삭제 완료**(T361~T365). 계약에 없는 `id` 문법에 대한 코드 의존 0 |
 
 ### K-3. 노드(물리) 계열 계약 변경 — 사용자 요청 범위 밖이나 **현재 코드가 계약과 어긋난다**
 

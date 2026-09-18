@@ -845,11 +845,11 @@ Phase 35만으로도 "노드 CPU 모니터링이 계약에 없는 코드로 요�
 
 **⚠️ 안전망 제거이므로 사용자 승인 후 착수한다.** 근거: 실측 트리에서 `NAMESPACE.nsId`·`INFRA.infraId`·`NODE_GROUP.nodeGroupId`·`VIRTUAL_MACHINE.vmId`가 전부 순수 id로 제공됨(quickstart §F A-12).
 
-- [ ] T361 [US1] 식별자 취득을 **필드 단독**으로 전환 — `resolveSelection`의 `pick()`·`sources`·`identityOf()`·`source()` 제거하고 `nsNode.nsId`·`infraNode.infraId`·`item.nodeGroupId`·`vmNode.vmId`를 직접 읽는다. 필드 부재 시 종전대로 `unsupported('missing-identifier')`(방어 유지). **`vmResourceId`(알람 스코프용 `resourceId` 원형)는 그대로 둔다** — 이원화는 폐지 대상이 아니다(DIFF-041) in `src/features/resource-explorer/model/explorerSelection.ts` (depends on 사용자 승인; DESIGN-030, quickstart §F A-12; 검증 T365)
-- [ ] T362 [US1] `parseTreeId` 파싱 모듈 삭제 — 파일 제거 후 참조 0건 확인(`grep -rn "parseTreeId\|explorerIdentity" src`) in `src/features/resource-explorer/model/explorerIdentity.ts`(삭제) (depends on T361; 검증 T365)
-- [ ] T363 [P] [US1] `IdentitySource` 타입과 `ExplorerSelection` 5 kind(`namespace`·`infra`·`nodeGroup`·`vm`·`vmCategory`)의 `identitySource` 필드 제거 in `src/features/resource-explorer/types/explorer.ts`·`src/features/resource-explorer/model/explorerSelection.ts` (depends on T361; 검증 T365)
-- [ ] T364 [P] [US1] 문서 갱신 — [ui-design-decisions.md](./ui-design-decisions.md) DESIGN-019·030 상태를 "해소(모듈 삭제)"로, [contracts/api-contract.md](./contracts/api-contract.md) §12(트리 `id` 문법)에 "구현 의존 없음 — 참고용 기록" 명시, [api-ui-differences.md](./api-ui-differences.md) §K-2의 DIFF-031·DESIGN-019 행을 "해소"로 갱신 (depends on T361)
-- [ ] T365 [US1] 검증 — 콘솔에서 `resolveSelection`이 VM 계열 6 kind를 필드만으로 해석하는지 확인(`identitySource` 키 부재) + 브라우저에서 Namespace·Infra·NodeGroup·VM·VM CPU·VM 알람 6화면 실데이터 렌더 + `grep -rn "identitySource" src` 0건. TypeScript·ESLint·build 통과 per [quickstart.md](./quickstart.md) §F (depends on T361~T364)
+- [X] T361 [US1] 식별자 취득을 **필드 단독**으로 전환 — `resolveSelection`의 `pick()`·`sources`·`identityOf()`·`source()` 제거하고 `nsNode.nsId`·`infraNode.infraId`·`item.nodeGroupId`·`vmNode.vmId`를 직접 읽는다. 필드 부재 시 종전대로 `unsupported('missing-identifier')`(방어 유지). **`vmResourceId`(알람 스코프용 `resourceId` 원형)는 그대로 둔다** — 이원화는 폐지 대상이 아니다(DIFF-041) in `src/features/resource-explorer/model/explorerSelection.ts` (depends on 사용자 승인; DESIGN-030, quickstart §F A-12; 검증 T365)
+- [X] T362 [US1] `parseTreeId` 파싱 모듈 삭제 — 파일 제거 후 참조 0건 확인(`grep -rn "parseTreeId\|explorerIdentity" src`) in `src/features/resource-explorer/model/explorerIdentity.ts`(삭제) (depends on T361; 검증 T365)
+- [X] T363 [P] [US1] `IdentitySource` 타입과 `ExplorerSelection` 5 kind(`namespace`·`infra`·`nodeGroup`·`vm`·`vmCategory`)의 `identitySource` 필드 제거 in `src/features/resource-explorer/types/explorer.ts`·`src/features/resource-explorer/model/explorerSelection.ts` (depends on T361; 검증 T365)
+- [X] T364 [P] [US1] 문서 갱신 — [ui-design-decisions.md](./ui-design-decisions.md) DESIGN-019·030 상태를 "해소(모듈 삭제)"로, [contracts/api-contract.md](./contracts/api-contract.md) §12(트리 `id` 문법)에 "구현 의존 없음 — 참고용 기록" 명시, [api-ui-differences.md](./api-ui-differences.md) §K-2의 DIFF-031·DESIGN-019 행을 "해소"로 갱신 (depends on T361)
+- [X] T365 [US1] 검증 — 콘솔에서 `resolveSelection`이 VM 계열 6 kind를 필드만으로 해석하는지 확인(`identitySource` 키 부재) + 브라우저에서 Namespace·Infra·NodeGroup·VM·VM CPU·VM 알람 6화면 실데이터 렌더 + `grep -rn "identitySource" src` 0건. TypeScript·ESLint·build 통과 per [quickstart.md](./quickstart.md) §F (depends on T361~T364)
 
 **체크포인트**: 계약에 없는 트리 `id` 문법에 대한 코드 의존이 0이 된다.
 

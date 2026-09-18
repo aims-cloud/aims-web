@@ -1,5 +1,4 @@
-import type { ExplorerTreeItem, IdentitySource } from '../types/explorer'
-import { parseTreeId } from './explorerIdentity'
+import type { ExplorerTreeItem } from '../types/explorer'
 
 /**
  * 선택 문맥 — 트리 노드 `type`별 판별 유니언 (query contract §2·§10, FR-031·FR-042).
@@ -7,15 +6,14 @@ import { parseTreeId } from './explorerIdentity'
  * RESOURCE-EXPLORER-API-UI-DIFF-002: Figma 계층(역할 > 노드/가상머신(배포영역) > …) ↔ API 계층
  *   (ROLE > PHYSICAL_ROOT > MDC > PHYSICAL_HOST > 카테고리 / ROLE > VM_ROOT > NAMESPACE > INFRA > NODE_GROUP > VIRTUAL_MACHINE > 카테고리)
  *   → API 계층을 그대로 쓰고 조상 체인에서 식별자를 얻는다.
- * 식별자는 트리 응답 **필드**(`roleName`·`mdcId`·`resourceId`·`nsId`·`infraId`·`nodeGroupId`)를 1순위로 쓴다.
- *   `name` 문자열은 어떤 경우에도 파싱하지 않는다. `id` 파싱은 가상머신 계열에 한해 **필드가 없을 때만**(DESIGN-019).
- *   그래도 얻지 못하면 `unsupported(missing-identifier)`로 만들고 요청을 보내지 않는다.
- * RESOURCE-EXPLORER-API-UI-DIFF-031 / RESOURCE-EXPLORER-UI-DESIGN-001 → **DESIGN-019로 개정(2026-09-16)**:
- *   가상머신 계열(nsId·infraId·nodeGroupId)은 계약에 아직 없는 필드다. 서버가 제공하면 그 값을 쓰고(필드 우선),
- *   없으면 트리 `id`를 파싱해 대체한다(`explorerIdentity.parseTreeId`, 계약 api-contract §12 — 사용자 결정 D-57).
- *   파싱까지 실패하면 종전대로 "식별자 미제공" 안내(요청 0건). 물리 노드 계열과 `resourceId`는 여전히 파싱하지 않는다.
+ * 식별자는 트리 응답 **필드만** 쓴다(`roleName`·`mdcId`·`resourceId`·`nsId`·`infraId`·`nodeGroupId`·`vmId`).
+ *   `name`·`id` 문자열은 어떤 경우에도 파싱하지 않는다. 필드가 없으면 `unsupported(missing-identifier)`로 만들고 요청을 보내지 않는다.
+ * RESOURCE-EXPLORER-API-UI-DIFF-031 / DESIGN-001 → DESIGN-019(트리 `id` 파싱 대체) → **DESIGN-030으로 해소(2026-09-18)**:
+ *   트리가 `nsId`·`infraId`·`nodeGroupId`·`vmId`를 모두 **순수 id 필드**로 제공한다(B-1 반영, quickstart §F A-12 실측).
+ *   이에 따라 `explorerIdentity.parseTreeId` fallback과 `identitySource` 추적을 **삭제**하고 필드 단독 해석으로 단일화했다.
+ *   계약에 없는 트리 `id` 문법(api-contract §12)에 대한 코드 의존은 이로써 0이 됐다.
  * RESOURCE-EXPLORER-API-UI-DIFF-005: 초기 선택 = 루트(ROOT).
- * RESOURCE-EXPLORER-UI-DESIGN-014: 조회 API가 없는 type(VM Disk·Process 등, HW_*)만 `unsupported(no-api)`.
+ * RESOURCE-EXPLORER-API-UI-DIFF-054: 조회 API가 없는 type(트리 `DISK` 단독·`HW_*` 7종)만 `unsupported(no-api)`.
  */
 /**
  * 카테고리 유니언 — RESOURCE-EXPLORER-API-UI-DIFF-051(노드 신규 5종)·052(VM 신규 6종).
@@ -29,7 +27,10 @@ export type UnsupportedReason = 'no-api' | 'missing-identifier'
 export type ExplorerSelection =
   | { kind: 'root' }
   | { kind: 'role'; roleName: string }
-  /** PHYSICAL_ROOT("노드")·VM_ROOT("가상머신") — 전용 API 없음 → 역할 자원 영역 목록 재표시(DESIGN-012) */
+  /**
+   * PHYSICAL_ROOT("노드")·VM_ROOT("가상머신") — RESOURCE-EXPLORER-API-UI-DIFF-056·057로 전용 API 3종씩 신설돼
+   * ~~DESIGN-012(역할 자원 영역 목록 재표시)~~ 폐지. 전용 화면을 갖는다(DESIGN-027·028).
+   */
   | { kind: 'physicalRoot'; roleName: string }
   | { kind: 'vmRoot'; roleName: string }
   | { kind: 'mdc'; roleName: string; mdcId: string }
@@ -38,12 +39,12 @@ export type ExplorerSelection =
   | { kind: 'fsMount'; roleName: string; nodeId: string; mountPath: string }
   | { kind: 'gpuDevice'; roleName: string; nodeId: string; gpuId: string }
   /** 가상머신 계열 (DESIGN-002~005) — 식별자는 트리 필드 */
-  | { kind: 'namespace'; roleName: string; nsId: string; areaId: string | null; identitySource: IdentitySource }
-  | { kind: 'infra'; roleName: string; nsId: string; infraId: string; identitySource: IdentitySource }
-  | { kind: 'nodeGroup'; roleName: string; nsId: string; infraId: string; nodeGroupId: string; unclassified: boolean; identitySource: IdentitySource }
+  | { kind: 'namespace'; roleName: string; nsId: string; areaId: string | null }
+  | { kind: 'infra'; roleName: string; nsId: string; infraId: string }
+  | { kind: 'nodeGroup'; roleName: string; nsId: string; infraId: string; nodeGroupId: string; unclassified: boolean }
   /** `vmId` = API `nodeId`용 순수 id / `vmResourceId` = 알람 스코프용 트리 resourceId 원형 (섞어 쓰지 않는다) */
-  | { kind: 'vm'; roleName: string; nsId: string; infraId: string; vmId: string; vmResourceId: string | null; identitySource: IdentitySource }
-  | { kind: 'vmCategory'; roleName: string; nsId: string; infraId: string; vmId: string; vmResourceId: string | null; category: VmCategoryKind; identitySource: IdentitySource }
+  | { kind: 'vm'; roleName: string; nsId: string; infraId: string; vmId: string; vmResourceId: string | null }
+  | { kind: 'vmCategory'; roleName: string; nsId: string; infraId: string; vmId: string; vmResourceId: string | null; category: VmCategoryKind }
   /** VM File system 하위 마운트 — RESOURCE-EXPLORER-UI-DESIGN-026(노드 화면 재사용) */
   | { kind: 'vmFsMount'; roleName: string; nsId: string; infraId: string; vmId: string; mountPath: string }
   /** VM GPU(501 구현 전) — 골격만 표시(DESIGN-014) */
@@ -128,45 +129,26 @@ export function resolveSelection(treeId: string, index: TreeIndex): ExplorerSele
   if (item.type === 'VM_ROOT') return { kind: 'vmRoot', roleName }
 
   // ── 가상머신 계열 (VM_ROOT 하위) ──
-  // RESOURCE-EXPLORER-UI-DESIGN-019 / research D-58: **필드 우선 · 파싱 대체**.
-  //   서버 필드(nsId·infraId·nodeGroupId)가 있으면 항상 그 값을 쓰고, 없을 때만 트리 `id`를 파싱한다(explorerIdentity).
-  //   둘 다 없으면 DESIGN-001 그대로 요청 0건 + "식별자 미제공".
+  // RESOURCE-EXPLORER-UI-DESIGN-030: **트리 필드 단독 해석**(파싱 없음).
+  //   2026-09-18 실측에서 `nsId`·`infraId`·`nodeGroupId`·`vmId`가 전부 순수 id 필드로 제공됨을 확인해
+  //   종전의 `parseTreeId` fallback을 제거했다(quickstart §F A-12).
+  //   필드가 없으면 종전대로 요청 0건 + "식별자 미제공" — 방어 경로는 유지한다(트리 응답이 달라지면 조용히 깨지지 않게).
   const nsNode = findType(chain, 'NAMESPACE')
   if (nsNode !== undefined) {
-    const sources: IdentitySource[] = []
-    /** 필드 → 파싱 순으로 값을 고르고 출처를 기록한다. 둘 다 없으면 null. */
-    const pick = (field: string | null, parsed: string | null | undefined): string | null => {
-      if (field !== null) {
-        sources.push('field')
-        return field
-      }
-      if (parsed !== null && parsed !== undefined) {
-        sources.push('parsed')
-        return parsed
-      }
-      return null
-    }
-    const identityOf = (entry: ExplorerTreeItem | undefined) => (entry === undefined ? null : parseTreeId(entry.id))
-    // 파싱은 한 번만 하고 재사용한다(같은 노드를 반복 파싱하지 않게)
-    const nsParsed = identityOf(nsNode)
-
-    const nsId = pick(nsNode.nsId, nsParsed?.nsId)
+    const nsId = nsNode.nsId
     if (nsId === null) return unsupported('missing-identifier')
-    const source = (): IdentitySource => (sources.includes('parsed') ? 'parsed' : 'field')
-    if (item.type === 'NAMESPACE') return { kind: 'namespace', roleName, nsId, areaId: nsNode.resourceId, identitySource: source() }
+    if (item.type === 'NAMESPACE') return { kind: 'namespace', roleName, nsId, areaId: nsNode.resourceId }
 
-    const infraNode = findType(chain, 'INFRA')
-    const infraId = infraNode === undefined ? null : pick(infraNode.infraId, identityOf(infraNode)?.infraId)
+    const infraId = findType(chain, 'INFRA')?.infraId ?? null
     if (infraId === null) return unsupported('missing-identifier')
-    if (item.type === 'INFRA') return { kind: 'infra', roleName, nsId, infraId, identitySource: source() }
+    if (item.type === 'INFRA') return { kind: 'infra', roleName, nsId, infraId }
 
     if (item.type === 'NODE_GROUP' || item.type === 'UNCLASSIFIED') {
-      // 계약 C7: 미분류는 서버 규약값(@unclassified)을 쓴다 — 파싱 대상이 아니다
-      const nodeGroupId =
-        item.type === 'UNCLASSIFIED' ? (item.nodeGroupId ?? UNCLASSIFIED_NODE_GROUP_ID) : pick(item.nodeGroupId, identityOf(item)?.nodeGroupId)
+      // 계약 C7: 미분류는 서버 규약값(@unclassified)을 쓴다
+      const nodeGroupId = item.type === 'UNCLASSIFIED' ? (item.nodeGroupId ?? UNCLASSIFIED_NODE_GROUP_ID) : item.nodeGroupId
       return nodeGroupId === null
         ? unsupported('missing-identifier')
-        : { kind: 'nodeGroup', roleName, nsId, infraId, nodeGroupId, unclassified: item.type === 'UNCLASSIFIED', identitySource: source() }
+        : { kind: 'nodeGroup', roleName, nsId, infraId, nodeGroupId, unclassified: item.type === 'UNCLASSIFIED' }
     }
 
     // VM은 값이 **두 종류**다 — 섞으면 조용히 깨진다(2026-09-16 실측):
@@ -175,18 +157,16 @@ export function resolveSelection(treeId: string, index: TreeIndex): ExplorerSele
     //   · `vmResourceId` = 알람 스코프(`resourceType=vm&resourceId=…`)용 **트리 `resourceId` 원형**. 이쪽은 원형이라야 매칭된다(§10 실측).
     //     이 이원화 자체는 폐지 대상이 아니다(DIFF-041).
     //
-    // RESOURCE-EXPLORER-API-UI-DIFF-048 / RESOURCE-EXPLORER-UI-DESIGN-030: 트리에 `vmId` 필드가 추가돼(B-1 충족)
-    //   종전의 "VM만 파싱 1순위" 예외를 **필드 우선 · 파싱 대체**로 되돌렸다 — nsId·infraId·nodeGroupId와 같은 규칙이 됐다.
-    //   파싱은 A-12(필드 값 형식 실측) 해소 전까지 남기는 안전망이다. 필드값이 `resourceId` 원형으로 확인되면
-    //   전환을 되돌리고 파싱 1순위를 유지해야 한다(plan 중단 조건).
+    // RESOURCE-EXPLORER-API-UI-DIFF-048 / DESIGN-030: 트리 `vmId` 필드를 그대로 쓴다(2026-09-18 실측 확인 — 순수 id).
+    //   **주의**: 카테고리 노드는 `vmId`가 `null`이고 `resourceId`만 갖는다. 그래서 조상 체인의 VIRTUAL_MACHINE에서 얻는다.
     const vmNode = findType(chain, 'VIRTUAL_MACHINE')
-    const vmId = vmNode === undefined ? null : pick(vmNode.vmId, identityOf(vmNode)?.vmId)
+    const vmId = vmNode?.vmId ?? null
     if (vmNode === undefined || vmId === null) return unsupported('missing-identifier')
     const vmResourceId = vmNode.resourceId
-    if (item.type === 'VIRTUAL_MACHINE') return { kind: 'vm', roleName, nsId, infraId, vmId, vmResourceId, identitySource: source() }
+    if (item.type === 'VIRTUAL_MACHINE') return { kind: 'vm', roleName, nsId, infraId, vmId, vmResourceId }
     const vmCategory = VM_CATEGORY_BY_TYPE[item.type]
     if (vmCategory !== undefined) {
-      return { kind: 'vmCategory', roleName, nsId, infraId, vmId, vmResourceId, category: vmCategory, identitySource: source() }
+      return { kind: 'vmCategory', roleName, nsId, infraId, vmId, vmResourceId, category: vmCategory }
     }
     // RESOURCE-EXPLORER-UI-DESIGN-026: File system 하위 leaf = 마운트. 노드와 같은 규칙(`resourceId`만 사용, `name` 파싱 금지).
     //   종전에는 이 검사가 물리 분기에만 있어 VM 경로에서 도달하지 못했다.
