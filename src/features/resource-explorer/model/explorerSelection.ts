@@ -47,8 +47,13 @@ export type ExplorerSelection =
   | { kind: 'vmCategory'; roleName: string; nsId: string; infraId: string; vmId: string; vmResourceId: string | null; category: VmCategoryKind }
   /** VM File system 하위 마운트 — RESOURCE-EXPLORER-UI-DESIGN-026(노드 화면 재사용) */
   | { kind: 'vmFsMount'; roleName: string; nsId: string; infraId: string; vmId: string; mountPath: string }
-  /** VM GPU(501 구현 전) — 골격만 표시(DESIGN-014) */
-  | { kind: 'vmGpu'; treeType: 'GPU_GROUP' | 'GPU_DEVICE' }
+  /**
+   * VM GPU — RESOURCE-EXPLORER-API-UI-DIFF-061 / DESIGN-032.
+   * `vm/gpu/**`는 여전히 미구현(403)이라 **GPU 대시보드 집계 API를 차용**한다(`GPU_GROUP`만).
+   * `GPU_DEVICE`는 VM 스코프 개별 조회 API가 없어 종전대로 "구현 전" 안내다.
+   * 집계 조회에 `vmId`가 필요하므로 VM 스코프를 함께 싣는다.
+   */
+  | { kind: 'vmGpu'; treeType: 'GPU_GROUP' | 'GPU_DEVICE'; roleName: string; nsId: string; infraId: string; vmId: string }
   | { kind: 'unsupported'; treeType: string; reason: UnsupportedReason }
 
 /**
@@ -173,7 +178,7 @@ export function resolveSelection(treeId: string, index: TreeIndex): ExplorerSele
     if (item.parentId !== null && index.get(item.parentId)?.type === 'FILE_SYSTEM') {
       return item.resourceId === null ? unsupported('missing-identifier') : { kind: 'vmFsMount', roleName, nsId, infraId, vmId, mountPath: item.resourceId }
     }
-    if (item.type === 'GPU_GROUP' || item.type === 'GPU_DEVICE') return { kind: 'vmGpu', treeType: item.type }
+    if (item.type === 'GPU_GROUP' || item.type === 'GPU_DEVICE') return { kind: 'vmGpu', treeType: item.type, roleName, nsId, infraId, vmId }
     // RESOURCE-EXPLORER-API-UI-DIFF-054: 이제 트리 `DISK` 단독과 `HW_*` 7종만 남는다
     //   (Disk I/O·Process·Service Status·Swap·System·File system은 DIFF-052로 지원 시작).
     return unsupported('no-api')
@@ -260,6 +265,10 @@ export function tabsFor(selection: ExplorerSelection): ExplorerTab[] {
     case 'vmFsMount':
       // RESOURCE-EXPLORER-UI-DESIGN-026: 노드 마운트(`fsMount`)와 동일 구성
       return ['overview', 'monitoring']
+    case 'vmGpu':
+      // RESOURCE-EXPLORER-API-UI-DIFF-061 / DESIGN-032: GPU 그룹만 대시보드 집계 API 차용으로 탭을 갖는다.
+      //   개별 GPU 장치(`GPU_DEVICE`)는 VM 스코프 조회 API가 없어 탭 없음(구현 전 안내).
+      return selection.treeType === 'GPU_GROUP' ? ['overview', 'monitoring'] : []
     default:
       return []
   }

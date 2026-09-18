@@ -27,6 +27,7 @@ import SwapOverview from '../../features/resource-explorer/components/SwapOvervi
 import SystemOverview from '../../features/resource-explorer/components/SystemOverview'
 import PhysicalRootOverview from '../../features/resource-explorer/components/PhysicalRootOverview'
 import VmRootOverview from '../../features/resource-explorer/components/VmRootOverview'
+import VmGpuAggregateOverview from '../../features/resource-explorer/components/VmGpuAggregateOverview'
 import { categoryScopeOf } from '../../features/resource-explorer/model/categoryScope'
 import VmOverview from '../../features/resource-explorer/components/VmOverview'
 import {
@@ -453,14 +454,19 @@ function ExplorerContent({
       // RESOURCE-EXPLORER-UI-DESIGN-026: VM 마운트 — 노드 마운트 화면을 그대로 재사용(신규 컴포넌트 0)
       return <FileSystemDetail selection={selection} tab={tab ?? 'overview'} onChangeTab={onChangeTab} {...monitoring} />
     case 'vmGpu':
-      // RESOURCE-EXPLORER-API-UI-DIFF-053(←044 재정정): vm GPU는 **7 operation**이다(8종이 아님). 문서 명시 "구현 전(501)",
-      //   실측 403(빈 본문) = 이 서버의 미매핑 라우트 응답(UnsupportedNotice 주석의 대조 실험). 요청 0건, 표시용 데이터 금지.
-      return (
-        <UnsupportedNotice
-          kind="not-implemented"
-          detail={selection.treeType === 'GPU_GROUP' ? 'vm/gpu/summary·instances·metrics/trend' : 'vm/gpu/instances/{id}/summary·allocation·info·metrics/trend'}
-        />
-      )
+      // RESOURCE-EXPLORER-API-UI-DIFF-061 / DESIGN-032: `vm/gpu/**`는 미매핑(403, A-13)이라
+      //   GPU 대시보드 집계 API를 차용해 **GPU 그룹**만 화면을 연다(사용자 결정 Q-14 = 옵션 1).
+      //   `GPU_DEVICE`는 VM 스코프 개별 조회 API가 없어 종전대로 "구현 전" 안내다.
+      if (selection.treeType === 'GPU_GROUP') {
+        return (
+          <VmGpuAggregateOverview
+            scope={{ roleName: selection.roleName, nsId: selection.nsId, infraId: selection.infraId, vmId: selection.vmId }}
+            tab={tab ?? 'overview'}
+            onChangeTab={onChangeTab}
+          />
+        )
+      }
+      return <UnsupportedNotice kind="not-implemented" detail="vm/gpu/instances/{id}/summary·allocation·info·metrics/trend" />
     default:
       return <UnsupportedNotice kind={selection.reason} detail={`트리 type: ${selection.treeType}`} />
   }

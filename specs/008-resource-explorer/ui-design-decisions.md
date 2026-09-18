@@ -451,3 +451,27 @@ A-12 실측(quickstart §F)으로 트리가 `nsId`·`infraId`·`nodeGroupId`·`v
 **검증**(T365): 콘솔에서 VM 계열 5 kind 모두 `identitySource` 키 부재 확인 · 카테고리 노드가 조상에서 `vmId` 취득 ·
 필드를 `null`로 만들면 `missing-identifier`로 안전 실패 · 브라우저에서 Namespace·Infra·NodeGroup·VM·VM CPU·VM Swap 렌더 및
 알람 스코프가 `resourceId` 원형을 전송 · `Disk` 펼침 전용 동작 유지 · TypeScript·ESLint·build 통과.
+
+## RESOURCE-EXPLORER-UI-DESIGN-032 — VM GPU 화면: 대시보드 집계 API 차용 (2026-09-18)
+
+- **배경**: `resource-explorer/vm/gpu/**` 7 operation은 실측에서 **403 = 미매핑**이다(A-13). 그래서 종전에는 "구현 전 API" 안내만 표시했다.
+  사용자 지적으로 전 태그를 재대조한 결과 **`GPU 대시보드` 태그가 `vmId` 필터를 받고 전부 200**임이 확인됐다(DIFF-061).
+- **결정(사용자, Q-14 = 옵션 1)**: 집계 지표라도 지금 화면을 연다. `GPU_GROUP`만 대상이며 `GPU_DEVICE`는 안내를 유지한다
+  (VM 스코프 개별 GPU 조회 API가 없다).
+- **구성** (Figma 미정의 → 기존 카테고리 패턴 이식):
+  - **출처 안내 배너**(상시) — 뒤에 서술한 두 한계를 화면에서 밝힌다.
+  - 개요: 집계 카드 6(할당·유휴·고활용 GPU 수 / VRAM Utilization / VRAM Used·Total / Peak VRAM)
+    + GPU 할당 단위 목록(`rankings/gpus`, 유형·할당 방식·Utilization)
+  - 모니터링: metric 4종(`GPU_UTILIZATION`·`VRAM_UTILIZATION`·`VRAM_USED`·`PEAK_VRAM`) × GPU별 계열
+- **API 재사용**: 003(`features/gpu-dashboard/api/gpuDashboardApi`)의 DTO·fetch 함수를 그대로 쓴다. 같은 endpoint 계약을
+  두 곳에 선언하지 않기 위함이며, 008이 010 알람 패널을 재사용한 선례(DIFF-017)와 같은 방식이다(헌법 III).
+- **화면에 반드시 밝히는 한계 2가지**:
+  1. **집계다** — `vm/gpu/*`가 주려던 *인스턴스별* util·VRAM·타입·할당 정보가 아니다.
+  2. **식별자 미검증(A-14)** — 대시보드 `vmId`가 트리 `vmId`와 같은 체계인지 확인할 표본이 없었다(GPU 장착 VM 0건).
+     값이 다르면 GPU가 있어도 0으로 보이므로, 사용자가 "GPU 없음"과 "식별자 불일치"를 구별할 수 있어야 한다.
+- **계약 주의**: `from`/`to`는 **ISO 8601 필수**(Unix 초는 403). `step`은 받지 않는다 — 노드 GPU의 `from/to/step`과 다른
+  **제3의 기간 모드**라 `MonitoringTab`에 끼우지 않고 화면 안에서 프리셋 Select + `SeriesChart`로 직접 구성했다.
+  VRAM 단위는 **MB**다(`*Mb`) — 노드 GPU의 GB와 섞지 않는다.
+- **교체 예정**: `vm/gpu/*`가 열리면 이 화면은 **대체된다**. 그래서 query key를 `gpu-aggregate`로 분리해 캐시가 섞이지 않게 했다.
+- **구현 중 발견**: innogrid `Table`은 `pagination`/`sorting` 제어 props 없이 렌더하면 `getCanNextPage`에서 런타임 오류가 난다.
+  서버 페이징이 없는 목록(`rankings/gpus`는 `limit`만)에도 제어 상태를 지역으로 제공해야 한다.

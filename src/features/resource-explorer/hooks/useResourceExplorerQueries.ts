@@ -1,5 +1,15 @@
 import { useQuery } from '@tanstack/react-query'
 import type { ExplorerSelection } from '../model/explorerSelection'
+import type { GpuMetric } from '../../gpu-dashboard/api/gpuDashboardApi'
+import {
+  fetchVmGpuAggregate,
+  fetchVmGpuRankings,
+  fetchVmGpuTrends,
+  mapVmGpuTrend,
+  vmGpuMetricUnit,
+  type IsoRange,
+  type VmGpuScope,
+} from '../api/vmGpuAggregateApi'
 import type { IntervalPreset, TrendRange } from '../model/period'
 import {
   fetchCpuDevices,
@@ -853,6 +863,41 @@ export function useNodeServiceDetailsQuery(nodeId: string, list: ListQuery, enab
   return useQuery({
     queryKey: [...resourceExplorerKeys.node.services(nodeId, list), 'detail'] as const,
     queryFn: ({ signal }) => fetchNodeServices(nodeId, list, signal).then((page) => mapPage(page, pageFallback(list), mapServiceDetail)),
+    enabled,
+    staleTime: 0,
+    ...COMMON,
+  })
+}
+
+// ── VM GPU 집계 (RESOURCE-EXPLORER-API-UI-DIFF-061 — DESIGN-032, 003 API 차용) ──
+//
+// `vm/gpu/**`가 미매핑(403)이라 GPU 대시보드 집계 API를 차용한다. 한계·근거는 `api/vmGpuAggregateApi.ts` 참조.
+// query key는 VM prefix 아래 `gpu-aggregate`로 분리해 `vm/gpu/*`가 열렸을 때 캐시가 섞이지 않게 한다.
+
+export function useVmGpuAggregateQuery(scope: VmGpuScope, range: IsoRange, enabled: boolean) {
+  return useQuery({
+    queryKey: resourceExplorerKeys.ns.vm(scope.nsId, scope.infraId, scope.vmId, 'gpu-aggregate', 'summary', range.from, range.to),
+    queryFn: ({ signal }) => fetchVmGpuAggregate(scope, range, signal),
+    enabled,
+    staleTime: 0,
+    ...COMMON,
+  })
+}
+
+export function useVmGpuRankingsQuery(scope: VmGpuScope, range: IsoRange, metric: GpuMetric, enabled: boolean) {
+  return useQuery({
+    queryKey: resourceExplorerKeys.ns.vm(scope.nsId, scope.infraId, scope.vmId, 'gpu-aggregate', 'rankings', metric, range.from, range.to),
+    queryFn: ({ signal }) => fetchVmGpuRankings(scope, range, metric, signal),
+    enabled,
+    staleTime: 0,
+    ...COMMON,
+  })
+}
+
+export function useVmGpuTrendQuery(scope: VmGpuScope, range: IsoRange, metric: GpuMetric, label: string, enabled: boolean) {
+  return useQuery({
+    queryKey: resourceExplorerKeys.ns.vm(scope.nsId, scope.infraId, scope.vmId, 'gpu-aggregate', 'trend', metric, range.from, range.to),
+    queryFn: ({ signal }) => fetchVmGpuTrends(scope, range, metric, signal).then((dtos) => mapVmGpuTrend(dtos, metric, label, vmGpuMetricUnit(metric))),
     enabled,
     staleTime: 0,
     ...COMMON,
