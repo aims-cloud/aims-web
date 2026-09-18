@@ -865,7 +865,7 @@ Phase 35만으로도 "노드 CPU 모니터링이 계약에 없는 코드로 요�
 
 - [ ] T366 [US3] 노드 하위 카테고리 10종 개요·목록 실데이터 — CPU·Memory·Network·File system·GPU + 신규 Disk I/O·Process·Service Status·Swap·System. 카드 수·목록 컬럼이 계약과 일치하는지, 미수집(`-`)·값 0·콜렉터 미탑재 배지가 구분되는지 per [quickstart.md](./quickstart.md) §F F3-1~F3-11 (표본 대기)
 - [ ] T367 [US5] 노드 CPU 모니터링 9차트 + 기간 `interval` — 요청에 `from`/`to`/`step`이 없고 DateField가 렌더되지 않는지. 구 metric(`CPU_USAGE`)이 403임은 확인됨 per [quickstart.md](./quickstart.md) §F F4-1·F4-3 (표본 대기)
-- [ ] T368 [US5] 노드 GPU 모니터링 — `from/to/step` 전송 + **DateField 렌더**(유일한 `range` 모드). 파라미터는 확인됐고 화면은 미확인 per [quickstart.md](./quickstart.md) §F F4-2·F4-4 (GPU 장착 노드 대기)
+- [X] T368 [US5] 노드 GPU 모니터링 — `from/to/step` 전송 + **DateField 렌더**(유일한 `range` 모드). **2026-09-18 대체 응답으로 검증 완료**(quickstart §F-2): 그룹·개별 모두 `?from,metric,step,to` + DateField 렌더, 차트 6종·상태 패널·GPU 목록 정상. Phase 6 `interval` 전환에 휩쓸리지 않음 확인. **실서버 실데이터는 GPU 장착 노드 표본 대기**(T366과 함께) per [quickstart.md](./quickstart.md) §F-2
 - [ ] T369 [US2] MDC 화면 실데이터 — KPI 5·Top 5 지표 탭 전환 재조회·노드 목록 서버 필터/검색/정렬 per [quickstart.md](./quickstart.md) §B (표본 대기)
 - [ ] T370 [US8] 물리 노드 그룹 화면 실데이터 — KPI 3(**"가상자원" 라벨**)·상태 카드 4·노드 도넛·MDC 목록 스택바·이름 클릭 → 트리 `MDC` 이동 per [quickstart.md](./quickstart.md) §F F2-1~F2-4 (표본 대기)
 - [ ] T371 [US3] **A-2 확정** — 노드 조회 식별자가 트리 `PHYSICAL_HOST.resourceId`인지 실측. 마운트 `resourceId`=mountPath, GPU `resourceId`=gpuId 가정도 함께 확인하고 결과를 [contracts/api-contract.md](./contracts/api-contract.md) §6에 기록 (표본 대기)

@@ -511,3 +511,27 @@ NODE_GROUP nodeGroupId=openstack-nodegroup-01  (resourceId 는 `@openstack-nodeg
 - **물리 노드 계열 전체** — 표본 0건. 노드 카테고리 10종·MDC·물리 노드 그룹 화면의 실데이터 렌더는 물리 노드 유입 후 재확인(A-2 승계).
 - **단일 역할 계정의 그룹 루트 404** — Q-12 잔여분.
 - **VM File system 하위 마운트 노드** — 실트리의 `FILE_SYSTEM`에 자식이 없어 `vmFsMount` 경로 미검증.
+
+### §F-2 노드 GPU 경로 검증 (2026-09-18 — 대체 응답, GPU 노드 표본 주입) — T368 부분 완료
+
+**배경**: 실서버 트리에 물리 노드가 0건이라 노드 GPU 화면을 실데이터로 확인할 수 없었다.
+Phase 6에서 기간 모드를 `fromTo` → `range`로 개명하며 **노드 GPU만 `from/to/step`을 유지**했는데(DIFF-050),
+그 경로가 실제로 동작하는지 미검증이었다. `window.fetch` 대체 응답으로 GPU 노드 표본을 주입해 확인했다.
+
+| # | 대상 | 결과 |
+|---|---|---|
+| ① | GPU 그룹 개요 | **통과** — 요청 3건(`gpu/summary`·`gpu/health`·`gpu/devices`). 상태 배너(서버 `anomalyMessage` 원문) + 상태 카드 4종(수집 상태·ECC DBE·PCIe Replay·Clocks Event) + GPU 목록(모델·온도·전력·최근 알람 수) |
+| ② | GPU 그룹 모니터링 | **통과** — `gpu/metrics/trend ?from,metric,step,to` = **`range` 모드 유지 확인**. 차트 6종(GPU_UTILIZATION·VRAM_UTILIZATION·VRAM_USED·GPU_POWER·GPU_TEMPERATURE·FAN_SPEED) 렌더 |
+| ③ | 개별 GPU 개요 | **통과** — 요청 3건(`devices/0/summary`·`/health`·`/info`). 카드 6 + 상태 요약 + GPU 정보 표 |
+| ④ | 개별 GPU 모니터링 | **통과** — `devices/0/metrics/trend ?from,metric,step,to`. 차트 6종 렌더 |
+| ⑤ | **기간 직접 지정(DateField)** | **통과** — `range` 모드에서만 렌더되는 DateField가 GPU 그룹·개별 모두에 표시. 프리셋 기본값 "오늘"(= API 기본) |
+| ⑥ | GPU 상태 사이드 패널 | **통과** — "PCIe Replay Counter" 카드 클릭 시 `gpu/health/pcie-replay` 요청 + 패널 렌더(누적/최근 1시간/최근 24시간·증가 추이) |
+
+**결론**: 노드 GPU 12 operation 경로는 Phase 6 리팩터 후에도 **온전하다**. `interval` 전환에 휩쓸리지 않았고
+`TrendPeriod` 유니언의 `range` 분기가 의도대로 GPU에만 남아 DateField까지 함께 렌더된다.
+
+**주의(검증 과정 기록)**: 최초 시도에서 개별 GPU 차트가 "표시할 데이터가 없습니다"로 보였는데,
+이는 **스텁 순서 오류**였다 — `/gpu/devices/0/metrics/trend`가 목록 핸들러(`includes('/gpu/devices')`)에 먼저 걸려
+페이지 객체를 반환했다. trend 판정을 앞으로 옮기자 정상 렌더됐다. 앱 결함이 아니다.
+
+**여전히 미검증**: 실서버 실데이터(물리 노드·GPU 장착 노드 표본 0건) — T366~T371 대기 유지.
