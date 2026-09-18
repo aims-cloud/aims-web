@@ -228,6 +228,22 @@ export function resolveSelection(treeId: string, index: TreeIndex): ExplorerSele
   return unsupported('no-api')
 }
 
+/**
+ * 클릭해도 우측 컨텍스트를 바꾸지 않고 **펼침/접힘만** 하는 트리 노드 — 사용자 요청(2026-09-18).
+ *
+ * 트리 `DISK`는 하위 노드를 묶는 그룹 노드일 뿐 대응 조회 API가 없다(RESOURCE-EXPLORER-API-UI-DIFF-054).
+ * 선택하면 "조회 API 없음" 안내만 떠서 탐색에 방해가 되므로, 선택 대상에서 빼고 펼침 토글만 수행한다.
+ *
+ * **타입만 보지 않고 해석 결과로 판단한다**: `FILE_SYSTEM` 하위의 마운트도 `DISK` 타입으로 올 수 있는데
+ * 그쪽은 `fsMount`·`vmFsMount`로 해석되는 **조회 가능한 자원**이라 제외해야 한다.
+ */
+export function isExpandOnlyTreeNode(treeId: string, index: TreeIndex): boolean {
+  const item = index.get(treeId)
+  if (item === undefined || item.type !== 'DISK') return false
+  const selection = resolveSelection(treeId, index)
+  return selection !== null && selection.kind === 'unsupported' && selection.reason === 'no-api'
+}
+
 /** kind별 탭 구성(query contract §2·§10). 빈 배열 = 탭 없음. */
 export function tabsFor(selection: ExplorerSelection): ExplorerTab[] {
   switch (selection.kind) {

@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useRef } from 'react'
 import { Button, createTreeAdapter, Tree, type TreeNodeIconProps } from '@innogrid/ui'
 import type { WidgetStatus } from '../../../shared/model/widgetStatus'
-import { iconKeyFor, monitoringStatusMark } from '../model/explorerSelection'
+import { iconKeyFor, indexTree, isExpandOnlyTreeNode, monitoringStatusMark } from '../model/explorerSelection'
 import type { ExplorerTreeItem } from '../types/explorer'
 import iconAll from '../assets/tree-all.svg'
 import iconCpu from '../assets/tree-cpu.svg'
@@ -137,13 +137,21 @@ export default function ExplorerTreePanel({ items, status, selectedId, expandedI
     },
     [onChangeExpanded],
   )
+  const index = useMemo(() => indexTree(items ?? []), [items])
   const handleChangeSelect = useCallback(
     (id: string | null) => {
+      /**
+       * 펼침 전용 노드(트리 `DISK` 그룹)는 우측 컨텍스트를 바꾸지 않고 **펼침/접힘만** 한다 — 사용자 요청(2026-09-18).
+       * 위 취소 로직보다 **먼저** 빠져나가야 한다: `pendingExpandRef`를 비우면 Tree가 올린 펼침 변경까지 취소돼
+       * 클릭이 아무 동작도 하지 않게 된다. 여기서 그냥 반환하면 예약된 펼침이 그대로 적용된다.
+       */
+      if (id !== null && isExpandOnlyTreeNode(id, index)) return
       pendingExpandRef.current = null
       // 재클릭 해제(null)는 무시한다 — 우측 컨텍스트는 항상 선택 대상을 가진다.
-      if (id !== null) onSelect(id)
+      if (id === null) return
+      onSelect(id)
     },
-    [onSelect],
+    [index, onSelect],
   )
   // 화살표 클릭은 Tree를 거치지 않고 제어 상태를 직접 바꾼다(위 취소 로직의 영향을 받지 않는다).
   const handleToggle = useCallback(
