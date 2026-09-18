@@ -393,7 +393,9 @@ const DEFAULT_MESSAGES: Record<ExplorerErrorKind, string> = {
  * 재시도해도 결과가 같으므로 재시도 버튼을 붙이지 않는다(`isUnsupportedError`와 같은 취급).
  */
 export function groupRootErrorMessage(error: unknown): string {
-  if (error instanceof ApiError && error.status === 404) {
+  // 2026-09-18 실측: 서버가 `역할을 찾을 수 없습니다: NOPE` 처럼 더 구체적인 message를 준다.
+  //   일반화된 문구로 덮어쓰지 않고 서버 문구를 우선한다(explorerErrorMessage의 4xx 규칙과 동일).
+  if (error instanceof ApiError && error.status === 404 && error.message.trim() === '') {
     return '현재 사용자 역할의 범위를 벗어난 대상입니다.'
   }
   return explorerErrorMessage(error)

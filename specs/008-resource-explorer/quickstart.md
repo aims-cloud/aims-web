@@ -421,3 +421,93 @@ VM 하위 6종 + 노드 하위 5종(표본 있을 때). 각 카테고리마다:
 `categoryScopeOf` — 노드/VM 양방향 정상. `formatUptime` — `12일 3시간`·`2시간 1분`·`-`(null)·`0분`.
 
 **미해소로 남는 것**: A-11(실응답 200) · A-12(트리 `vmId` 값 형식) · A-13(vm GPU 501) · B-6(노드 CPU 과도기 호환) · Q-12(그룹 404 문구) — 전부 로그인 세션 실측(T359) 대기.
+
+### §F 실측 기록 (2026-09-18 — 로그인 세션 ADMIN · GET만 · 서버 변경 0건) — T359 완료
+
+**환경**: `http://101.79.72.52:8080` 실서버 · ADMIN 토큰(roles `ADMIN,USER`) · GET 전용.
+**표본**: 트리에 **물리 노드가 0건**이다(`PHYSICAL_ROOT` 노드 자체가 없고 `physical-root/summary`도 `mdcCount:0, nodeCount:0`).
+가상머신은 `openstack / openstack-infra-01 / openstack-nodegroup-01-1` 1건.
+
+#### 403 / 404 판정 대조 실험 (이 서버의 라우트 판별 규칙 재확인)
+
+| 요청 | 결과 | 의미 |
+|---|---|---|
+| 매핑된 라우트 + 잘못된 값 (`vm/swap/summary?nsId=nope`) | **404** `{"message":"Namespace 를 찾을 수 없습니다: nope"}` | 라우트 존재 |
+| 존재하지 않는 라우트 (`vm/nonexistent-xyz/summary`) | **403 빈 본문** | 미매핑 |
+| `vm/gpu/summary` (정상 값) | **403 빈 본문** | **미매핑 = 구현 전** |
+
+→ 인증된 세션에서는 §11 규칙이 성립한다. 같은 토큰으로 다른 요청이 200이므로 403은 권한 문제가 아니다.
+
+#### A-12 — 트리 신규 식별자 필드 **해소**
+
+```
+VIRTUAL_MACHINE  id=tbvm:ADMIN:openstack:openstack-infra-01:openstack-nodegroup-01-1
+                 vmId=openstack-nodegroup-01-1                              ← 순수 id ✅
+                 resourceId=TB:openstack/openstack-infra-01/openstack-nodegroup-01-1  ← 원형(알람용)
+NAMESPACE  nsId=openstack        INFRA  infraId=openstack-infra-01
+NODE_GROUP nodeGroupId=openstack-nodegroup-01  (resourceId 는 `@openstack-nodegroup-01` — 접두 `@` 차이 유지)
+```
+
+- **`vmId`는 `vm/*` API에 그대로 넘길 수 있는 순수 id**다. DIFF-048의 "필드 우선" 전환이 옳았고 plan 중단 조건에 해당하지 않는다.
+- **카테고리 노드는 `vmId`가 `null`**이고 `resourceId`만 갖는다 → 조상 체인의 `VIRTUAL_MACHINE`에서 얻는 현재 구현이 맞다.
+- `nsId`·`infraId`·`nodeGroupId`도 전부 순수 id로 제공된다.
+- → **`explorerIdentity.parseTreeId` fallback은 실서버에서 도달하지 않는다. T361(삭제) 조건 충족.**
+
+#### A-13 — VM GPU **해소(구현 전 확정)**
+
+`vm/gpu/summary` · `metrics/trend` · `instances` → **전부 403 빈 본문 = 미매핑**.
+문서의 `(구현 전 — 501)`과 결론이 같다(코드만 501이 아니라 403). → **연동하지 않는 현 상태가 옳다.** DIFF-053 유지.
+
+#### A-11 — 신규 카테고리 **해소(전부 200 + 실데이터)**
+
+| endpoint | 결과 |
+|---|---|
+| `vm/disk-io/summary` | 200 — `deviceCount:1, writeBytesPerSec:10563.37, readLatencyMs:**null**` |
+| `vm/disk-io/devices` | 200 — `vda` |
+| `vm/file-system/summary` · `mounts` | 200 — `totalMountCount:3, maxUsedPercentMountPath:"/boot"` |
+| `vm/process/summary` | 200 — `processCount:93, threadCount:131, processesByState:[{"state":"**I**",…}]` |
+| `vm/service-status/summary` · `units?state=FAILED` | 200 — `totalCount:251, failedCount:**1**`, 실패 유닛 `cloud-final.service` |
+| `vm/swap/summary` | 200 — `totalGb:0.0, usedPercent:**null**` |
+| `vm/system/summary` · `info` | 200 — `uptimeSeconds:957103`, `hostname:"tb8sursfo0ia00o3c8s1"` |
+| 노드 5종 `node/{id}/{disk-io,process,service-status,swap,system}/summary` | **404 + "노드를 찾을 수 없습니다"** = 라우트 매핑 확인(표본 0이라 데이터 미검증) |
+
+**실데이터가 설계 판단 3건을 그대로 검증했다**:
+- `swap`: `totalGb 0 + usedPercent null` = DESIGN-022의 "스왑 미구성" 분기가 실제로 발생하는 조합이다.
+- `disk-io`: `readLatencyMs null`(I/O 없음) ↔ `writeIops 2.11` — `-`와 `0`을 구분해야 하는 근거.
+- `process`: 상태 코드가 **`I`** 다. 사전에 가정했던 `R/S/D/Z/T` 집합에 없는 값으로, **한글 매핑을 만들지 않은 D-67 결정이 옳았다.**
+
+#### B-6 — 노드 CPU metric 과도기 호환 **해소(호환 없음)**
+
+| 요청 | 결과 | 해석 |
+|---|---|---|
+| `node/any/cpu/metrics/trend?metric=**CPU_USED**&interval=LAST_1H` | **404**(노드 없음) | enum·라우트 **수용** |
+| `node/any/cpu/metrics/trend?metric=**CPU_USAGE**&interval=LAST_1H` | **403** | 구 코드 **거부** |
+| `vm/cpu/metrics/trend?metric=**CPU_USED**` | **200** `{"metric":"CPU_USED","unit":"%","step":"5m"}` | 정상 |
+| `vm/cpu/metrics/trend?metric=**CPU_USAGE**` | **403** | 구 코드 **거부** |
+
+→ **과도기 호환이 없다.** DIFF-049 수정을 하지 않았다면 노드 CPU 모니터링 6차트가 전부 실패하고 있었을 것이다.
+`from/to/step`을 보내면 404(노드 없음)까지는 가지만 서버가 무시하고 `interval` 기본값을 쓴다 → DIFF-050 전환이 맞다.
+
+#### Q-12 — 그룹 루트 404 **해소(문구 정정)**
+
+| 요청 | 결과 |
+|---|---|
+| `role/ADMIN/physical-root/summary` · `mdcs` | 200 (데이터 0 — 물리 노드 표본 없음) |
+| `role/ADMIN/vm-root/summary` · `namespaces` | 200 — `namespaceCount:1, vmCount:1` |
+| `role/USER/vm-root/summary` | **200** — 토큰 roles 가 `ADMIN,USER` 라 **본인 역할**이다(404 조건 아님) |
+| `role/NOPE/vm-root/summary` · `physical-root/summary` | **404** `{"message":"역할을 찾을 수 없습니다: NOPE"}` |
+
+→ 서버가 **구체적인 message를 제공**한다. 일반화된 "역할 범위를 벗어났습니다"로 덮어쓰지 않고 서버 문구를 우선하도록 `groupRootErrorMessage`를 수정했다(message 가 빈 경우에만 폴백).
+"토큰 역할이 아닐 때 404"는 이 계정이 두 역할을 모두 가져 재현하지 못했다 — **Q-12 부분 해소**(문구 처리는 확정, 권한 경계 동작은 단일 역할 계정 필요).
+
+#### 부수 확인 — 트리 `DISK`는 그룹 노드다
+
+실서버 트리에서 `DISK`는 **`DISK_IO`와 `FILE_SYSTEM`을 자식으로 갖는 상위 노드**다(leaf 아님).
+`VIRTUAL_MACHINE > DISK > {DISK_IO, FILE_SYSTEM}` 구조이며 `DISK` 자체에는 대응 API가 없다.
+→ 2026-09-18 "Disk 클릭 시 펼침/접힘만" 변경이 실제 트리 구조와 정확히 맞는다. `GPU_GROUP`의 id 접두는 `cat:`이 아니라 **`gpus:`** 다(파싱에 의존하지 않으므로 영향 없음).
+
+#### 남은 미검증
+
+- **물리 노드 계열 전체** — 표본 0건. 노드 카테고리 10종·MDC·물리 노드 그룹 화면의 실데이터 렌더는 물리 노드 유입 후 재확인(A-2 승계).
+- **단일 역할 계정의 그룹 루트 404** — Q-12 잔여분.
+- **VM File system 하위 마운트 노드** — 실트리의 `FILE_SYSTEM`에 자식이 없어 `vmFsMount` 경로 미검증.
