@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react'
-import { createBrowserRouter } from 'react-router-dom'
+import { Navigate, createBrowserRouter } from 'react-router-dom'
 import { flattenLeafItems } from '../features/navigation/model/menuTree'
 import AlarmPage from '../pages/observability/AlarmPage'
 import AlarmPolicyDetailPage from '../pages/observability/AlarmPolicyDetailPage'
@@ -144,7 +144,9 @@ export const router = createBrowserRouter([
       </RequireAuth>
     ),
     children: [
-      { index: true, element: <PlaceholderPage /> },
+      // 루트(/)는 GPU 대시보드로 이동한다 — 로그인 후 기본 페이지(returnTo.ts DEFAULT_PATH='/')에
+      // 진입하면 첫 화면이 GPU 대시보드가 된다. URL도 /dashboard/gpu로 바뀌어 LNB 선택 상태가 맞는다.
+      { index: true, element: <Navigate to="/dashboard/gpu" replace /> },
       ...leafRoutes,
       // 상세는 메뉴 리프가 아니어서 menuTree 파생 대상이 아니다 —
       // 별도 1건만 추가한다(specs/005-network-zone/research.md R-9).
