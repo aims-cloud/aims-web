@@ -91,7 +91,7 @@ export default function NavigationItem({
       : 'text-gray-600 hover:bg-gray-25 hover:text-gray-900 active:text-brand'
 
   const className = [
-    'group flex w-full items-center rounded-[4px] text-left text-[13px] leading-[1.4]',
+    'group flex w-full items-center rounded-[4px] text-left text-[13px] leading-[1.4] cursor-pointer',
     ROW_TRANSITION,
     DEPTH_STYLE[item.depth],
     stateClass,
