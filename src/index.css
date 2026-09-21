@@ -77,3 +77,40 @@ body,
 body {
   font-family: var(--font-sans);
 }
+
+/*
+ * LNB chevron 글리프.
+ * 출처: specs/002-layout-redesign/research.md R-014-4,
+ *       contracts/navigation-motion.md 4
+ *
+ * 단일 SVG를 mask로 깔고 색을 `background-color`로 준다. 그래야 회전과 색을
+ * 둘 다 transition할 수 있다. 회전 각도와 색은 Tailwind 유틸(`rotate-180`,
+ * `bg-gray-500`/`bg-gray-900`)로 주고, 여기서는 Tailwind가 표현하지 못하는
+ * `mask-image: url(...)`와 두 속성의 전환만 선언한다.
+ *
+ * 전환 대상이 `transform`이 아니라 `rotate`인 것은 의도다 — Tailwind 4의
+ * `rotate-180`은 `transform: rotate(...)`가 아니라 독립 속성 `rotate: 180deg`를
+ * 낸다(브라우저 실측). `transform`을 전환하면 각도는 바뀌지만 애니메이션이
+ * 걸리지 않는다.
+ *
+ * 설치본 `@innogrid/ui`의 `Icon`은 prev/next 4종뿐이라 LNB chevron 글리프를
+ * 제공하지 않는다(plan.md 매핑표 「LNB chevron」 행).
+ */
+.nav-chevron {
+  -webkit-mask: url('./shared/assets/icons/chevron-normal.svg') no-repeat center / contain;
+  mask: url('./shared/assets/icons/chevron-normal.svg') no-repeat center / contain;
+  transition:
+    rotate 150ms ease-in-out,
+    background-color 150ms ease-in-out;
+}
+
+/*
+ * 모션 축소 환경에서는 이 증분이 도입한 전환만 끈다(research R-014-7).
+ * 색·배경·회전 각도·펼침 여부의 결과는 그대로 유지되고 전환 시간만 사라진다.
+ * 설치본 컴포넌트의 모션에는 손대지 않는다.
+ */
+@media (prefers-reduced-motion: reduce) {
+  [data-nav-motion] {
+    transition: none;
+  }
+}

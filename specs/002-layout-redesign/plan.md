@@ -137,3 +137,82 @@ src/
 |---|---|---|
 | 레이아웃·Navigation 파일 전면 재작성 (원칙 V보다 넓은 범위) | 명세 FR-019에서 사용자가 전면 재작성으로 확정. 기존 구현은 다른 Figma 파일(TabCloudit)과 0.0.26 설치본을 전제로 하며, 셸·메뉴 구조·선택 색이 모두 바뀌어 부분 수정이 오히려 근거가 섞인 코드를 남긴다 | 부분 수정: 3depth 제거·메뉴 60→22 교체·셸 교체가 모든 파일에 걸쳐 남는 diff가 재작성과 사실상 같고, 이전 Figma 근거 주석이 잔존해 추적이 어려움 |
 | 메뉴 데이터 60 leaf → 22 leaf 축소 | 새 Figma에 나머지 항목의 근거가 없음(R-003) | 기존 항목 보존: Figma에 없는 메뉴를 유지하는 것은 Constitution II의 추측 금지 위반 |
+
+---
+
+# 증분 계획: Navigation 인터랙션 애니메이션
+
+**Date**: 2026-09-21 | **요청**: "좌측 네비게이션 각 메뉴별로 마우스 올렸을 때, 클릭할 때의 애니메이션 추가"
+
+**Phase 0**: [research.md](./research.md) R-014 | **Phase 1**: [contracts/navigation-motion.md](./contracts/navigation-motion.md), [data-model.md](./data-model.md) 6, [quickstart.md](./quickstart.md) 증분 검증
+
+## Summary
+
+002 본구현은 LNB 행에 hover·press 표현을 **의도적으로 만들지 않았다**. Figma 14:179909에 해당 variant가 없어 추측을 금지한 결과다(R-012-6, `NavigationItem.tsx` 주석). 이번 요청은 그 판단을 뒤집는 것이 아니라, 근거의 출처를 **Figma에서 설치본 디자인 시스템의 실측 모션 규약으로 옮겨** 빈칸을 채우는 것이다.
+
+핵심 판단 네 가지.
+
+1. **수치를 발명하지 않는다.** 지속시간·이징·hover 배경·press 표현을 전부 `@innogrid/ui@0.0.54` dist CSS에서 측정해 가져왔다(R-014-2). 신규 디자인 토큰도, 신규 패키지도 없다.
+2. **hover/press는 CSS 의사 클래스로만 만든다.** React state로 올리지 않는다 — 행 30개가 포인터 이동마다 리렌더될 이유가 없다.
+3. **chevron은 `<img>` 2장 교체에서 단일 글리프 mask + `background-color`로 바꾼다.** 두 SVG는 fill 색이 달라(`#666666` vs `#1A1A1A`) 회전만으로 대체할 수 없고, `<img>`는 CSS로 색을 못 바꾼다. 설치본 `Tree`가 쓰는 기법을 그대로 가져오면 회전과 색을 **둘 다** transition할 수 있다(R-014-4).
+4. **그룹 펼침/접힘은 자식을 항상 마운트하고 `grid-template-rows: 0fr ↔ 1fr`로 전환한다.** 현재의 조건부 언마운트로는 접힘 애니메이션이 원리적으로 불가능하다. `max-height`는 상한값 추측을, 애니메이션 라이브러리는 신규 의존성을 요구하므로 기각했다(R-014-6).
+
+## Technical Context
+
+본계획의 Technical Context를 그대로 승계한다. 이 증분이 바꾸는 항목만 적는다.
+
+**Primary Dependencies**: 변경 없음. **신규 패키지 0개** (framer-motion 등 검토 후 기각 — Constitution III)
+
+**Storage**: N/A — 새 상태 없음
+
+**Testing**: 변경 없음. `npm run lint` → `npm run build` → `npm run dev` 육안. 시나리오는 quickstart.md M-1~M-12
+
+**Constraints**: 순수 CSS 전환만 사용. `prefers-reduced-motion: reduce`에서 이 증분이 도입한 전환만 비활성화(R-014-7)
+
+**Scale/Scope**: 소스 파일 3개(`NavigationItem.tsx`, `Navigation.tsx`, `index.css`) + 자산 1개 삭제. 신규 파일 0개
+
+## Constitution Check
+
+*GATE: Phase 0 이전 / Phase 1 이후 — 두 시점 모두 PASS*
+
+| 원칙 | 판정 | 근거 |
+|---|---|---|
+| I. Design System First | PASS | 새 UI 요소를 만들지 않는다. 기존 직접 구현 행(R-008~R-010에서 기각 근거 기록 완료)에 **전환만** 얹는다. 전환 값은 설치본 CSS 실측치이며 Tailwind는 규약 구현 수단으로만 쓴다. `Accordion`/`MultiAccordion` 재검토 후 기존 기각 근거가 유효함을 확인(R-014-6). |
+| II. Spec-Driven Development | PASS | Figma를 재조회해 hover/press variant 부재를 **재확인**했다(R-014-1). 없는 것을 있다고 하지 않고, 값을 지어내는 대신 검증 가능한 2차 출처(설치본 CSS)를 명시했다. 확정 불가 3건은 R-014-8에 디자이너 질의 항목으로 남겼다. |
+| III. Reuse Before Creation | PASS | 신규 패키지·신규 컴포넌트·신규 훅·신규 토큰 0개. 기존 `--color-gray-25`/`--color-gray-900`/`--color-brand` 재사용. 설치본 `Tree`의 mask 기법 차용. |
+| IV. Type Safety / Error Handling | PASS | `NavigationItemProps` 변경 없음. `any`·단언·`@ts-ignore` 없음. 예외 경로 없음. |
+| V. Minimal Change Scope | PASS | 요청 범위(LNB 행 hover·클릭)로 한정. Header·PlatformSelector·메뉴 데이터·라우터·API는 건드리지 않는다. 자식 마운트 규칙 변경은 접힘 애니메이션에 **원리적으로 필수**이며, 동작 등가성은 `inert`로 보존한다. |
+
+**게이트 위반 없음. Complexity Tracking 신규 항목 없음.**
+
+## 사용자 요청 ↔ 002 명세의 관계
+
+| 항목 | 내용 |
+|---|---|
+| FR-015 | "Figma에 정의된 hover·선택 등 상태 표현이 구현되어야 한다" — Figma에 LNB hover 정의가 없어 002 본구현에서는 **충족할 대상이 없었다**. |
+| 이번 요청 | Figma 정의 없이 애니메이션을 추가하라는 지시. 우선순위 1(현재 사용자 요청)이 우선순위 4(외부 문서)를 앞선다. |
+| 처리 | 요청대로 구현하되, 근거를 Figma가 아닌 설치본 규약으로 명시하고 디자이너 확정 대상 3건을 R-014-8에 남긴다. |
+
+명세 문서(spec.md) 자체는 수정하지 않는다. 이 증분은 FR을 바꾸지 않고 구현 표현만 더한다.
+
+## 변경 범위와 검증 방법 (파일 단위)
+
+| 파일 | 변경 | 검증 |
+|---|---|---|
+| `src/features/navigation/components/NavigationItem.tsx` | ① 행 className에 hover/press/transition 유틸 추가 ② chevron `<img>` → mask 기반 `<span>` ③ R-012-6 "hover 만들지 않는다" 주석을 R-014 근거 주석으로 교체 | quickstart M-1~M-4, M-7 |
+| `src/features/navigation/components/Navigation.tsx` | 자식 `<ul>`을 항상 렌더하고 grid 래퍼로 감싼다. 접힘 시 `inert` | quickstart M-5, M-6, M-8, M-9 |
+| `src/index.css` | chevron mask 유틸과 `prefers-reduced-motion` 규칙. Tailwind 유틸로 표현 불가한 부분만 — **신규 토큰 없음** | quickstart M-11 |
+| `src/shared/assets/icons/chevron-open.svg` | **삭제** (참조 소멸) | `npm run build` 통과 |
+| `src/shared/assets/icons/chevron-normal.svg` | 유지. mask 글리프로 재사용 | M-5에서 화살표가 보이는지 |
+
+공통 게이트: `npm run lint` → `npm run build` → `npm run dev` 시나리오 M-1~M-12.
+
+## 남은 결정 (디자이너 확인 필요, R-014-8)
+
+구현을 막지는 않는다. 아래 3건은 설치본 규약으로 채운 값이며 Figma 확정 시 교체 대상이다.
+
+1. hover 배경 `#F2F2F2`(gray-25) — LNB 선택 배경 `gray-50`보다 연한 위계가 의도인지
+2. 선택된 리프 위 hover 표현 — 이번 구현은 선택 상태를 유지하고 hover를 덧입히지 않는다
+3. press 표현의 존재 여부 자체 — Figma에 pressed variant가 없다
+
+이전에 남긴 R-012-6("마우스 오버 시 시각 피드백이 없다는 점을 디자이너 질의 시 전달할 것")은 이 증분으로 **해소**되며, 질의 항목은 위 3건으로 대체된다.

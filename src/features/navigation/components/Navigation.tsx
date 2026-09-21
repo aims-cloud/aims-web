@@ -72,7 +72,36 @@ export default function Navigation() {
             isAncestor={isGroup && ancestorPaths.has(item.path)}
             onToggle={toggleGroup}
           />
-          {isExpanded && item.children ? <ul>{renderItems(item.children)}</ul> : null}
+          {/*
+            자식은 접힌 상태에서도 DOM에 남는다 (research R-014-6).
+            조건부 언마운트로는 접힘(slideUp) 전환을 걸 수 없기 때문이다.
+
+            높이를 미리 알 필요가 없도록 grid `0fr ↔ 1fr`을 전환한다.
+            `max-height`는 임의 상한값을 정해야 하고(추측 금지) 항목 수에 따라
+            체감 속도가 달라지며, 애니메이션 라이브러리는 신규 의존성이라
+            둘 다 기각했다. 지속시간은 설치본 Accordion 규약
+            (펼침 .25s / 접힘 .2s, ease-in-out)을 그대로 쓴다.
+
+            자식 `<ul>`의 `min-h-0`은 필수다 — grid 아이템의 기본
+            `min-height: auto`가 `0fr` 축소를 막는다.
+
+            접힘 상태에는 `inert`를 준다. 자식 링크가 DOM에 남아도 탭 포커스와
+            접근성 트리에 노출되지 않아야 언마운트 시절과 동작이 같다.
+          */}
+          {item.children ? (
+            <div
+              data-nav-motion
+              inert={!isExpanded}
+              className={[
+                'grid overflow-hidden',
+                isExpanded
+                  ? 'grid-rows-[1fr] [transition:grid-template-rows_250ms_ease-in-out]'
+                  : 'grid-rows-[0fr] [transition:grid-template-rows_200ms_ease-in-out]',
+              ].join(' ')}
+            >
+              <ul className="min-h-0">{renderItems(item.children)}</ul>
+            </div>
+          ) : null}
         </li>
       )
     })

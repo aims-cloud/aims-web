@@ -198,3 +198,102 @@ FR-019에 따라 레이아웃·Navigation 구현 파일은 삭제 후 재작성�
 - **R-012-6 (LNB hover)**: hover 표현 없이 구현했다. 마우스 오버 시 시각 피드백이 없다는 점을 디자이너 질의 시 함께 전달할 것.
 - **Figma 자산 서비스 오류**: `imgLnb3`(3fa9b8a7…)와 `imgLnb`(04ba3580…) 두 URL이 모두 `보고서` 아이콘 대신 `대시보드`의 4분할 그리드 글리프를 반환했다. 노드 `1:6609`의 행 전체를 SVG로 내보내(`defaultFormat: svg`) 그 안의 `LNB_메뉴_아이콘 > Group 40816` 벡터를 추출하고 24×24 좌표계로 옮겨 `menu/report.svg`를 만들었다. 경로 데이터는 Figma가 내보낸 값 그대로이며 손으로 그리지 않았다.
 - **검증 수치**: 1depth 행 44px, 2depth 행 40px, 내비 슬롯 248px `overflow-y:auto`(배경 `#F9F9F9`), 헤더 60px, 문서 전체 스크롤 없음, 리프 링크 22개, 그룹 8개, 콘솔 오류 없음.
+
+---
+
+## R-014. Navigation 인터랙션 애니메이션 (증분 요청 2026-09-21)
+
+사용자 요청: "좌측 네비게이션 각 메뉴별로 마우스 올렸을 때, 클릭할 때의 애니메이션 추가".
+
+### R-014-1. Figma는 여전히 근거를 주지 않는다 (재검증)
+
+`get_metadata(14:179909)` 재확인: 자식은 `Property 1=CMP`, `Property 1=Openstack` 둘뿐이다. LNB 행에 `state=hover` / `state=pressed` variant가 없다. `search_design_system("LNB menu item hover pressed state")`도 상태 컴포넌트·모션 변수를 하나도 반환하지 않았다(`variables: []`, `styles: []`).
+
+→ R-012-6은 유효하다. **Figma는 이 증분의 근거가 아니다.**
+
+### R-014-2. 근거는 설치본 `@innogrid/ui@0.0.54`의 실측 모션 규약이다
+
+Constitution I은 "Figma가 최종 UI의 구조·시각 요구의 권위, innogrid-ui MCP가 그것을 코드로 구현하는 권위"라고 규정한다. Figma가 침묵하는 영역에서 임의로 값을 지어내는 대신, 설치본 CSS에 실제로 존재하는 규약을 측정해 따랐다.
+
+`node_modules/@innogrid/ui/dist/assets/*.css` 전수 grep 결과:
+
+| 규약 | 실측값 | 출처 파일 |
+|---|---|---|
+| 목록 항목 hover 배경 | `background-color:#f2f2f2` + `transition:background-color .2s ease-in-out` | `Tree.css`의 `_selectOption_`(Select 메뉴 옵션) |
+| 행 hover 글자색 | `#525252` → `#1a1a1a`, `transition:color .15s` | `Tree.css`의 `_treeNodeTitle_` / `_treeNode_:hover` |
+| 행 hover 아이콘색 | `#525252` → `#1a1a1a`, `transition:background-color .15s` (mask + background-color 기법) | `Tree.css`의 `_treeNodeIcon_` |
+| 펼침 chevron 회전 | `transform:rotate(90deg)` (Tree), `transition:transform .15s ease-in-out` (Switch `_thumb_`) | `Tree.css`, `Switch` CSS |
+| 그룹 펼침/접힘 | `animation:_slideDown_ .25s ease-in-out` / `_slideUp_ .2s ease-in-out` | `AccordionTrigger.css` |
+| press(`:active`) 피드백 | 글자색을 primary(`#06f`)로 전환 | `AccordionTrigger.css`, `_cell_ a:active` |
+| 전체 빈도 1위 | `transition:all .2s ease-in-out` (15회) | 전 컴포넌트 |
+
+**결정**: 지속시간·이징·hover 배경·press 표현을 위 실측값에서만 가져온다. 새 값을 발명하지 않는다.
+
+`#f2f2f2`는 이미 `--color-gray-25`로, `#1a1a1a`는 `--color-gray-900`으로 `src/index.css`에 있다. **신규 토큰이 필요 없다.**
+
+### R-014-3. press 색은 `#06f`가 아니라 `--color-brand`(#268eff)다
+
+설치본의 `:active` 규약은 "글자색을 primary로"다. 다만 설치본이 쓰는 `#06f`는 `tabcloudit` 테마의 primary이고, 이 화면의 선택 색은 Figma 14:180148이 확정한 `cloudit/color/primary/normal` = `#268EFF`(`--color-brand`)다(R-002). 같은 화면에서 선택 상태가 `#268EFF`인데 press만 `#0066FF`가 되면 두 파란색이 충돌한다.
+
+**결정**: 규약(“press = primary 글자색”)은 따르고, 값은 이 화면의 primary인 `--color-brand`를 쓴다.
+
+### R-014-4. chevron 회전을 하려면 아이콘 기법을 바꿔야 한다
+
+현재 `NavigationItem`은 `chevron-normal.svg`(아래, `fill=#666666`)와 `chevron-open.svg`(위, `fill=#1A1A1A`) **두 장을 `<img src>`로 교체**한다.
+
+두 SVG의 path는 기하학적으로 180° 관계지만 **fill 색이 다르다**. 따라서 한 장을 `rotate(180deg)`로 돌리는 것만으로는 펼침 시 `#1A1A1A`가 되는 Figma 규격을 만족할 수 없고, `<img>`는 CSS로 색을 바꿀 수 없다.
+
+**결정**: 설치본 `Tree`가 쓰는 기법을 그대로 가져온다 — `mask-image`로 글리프를 깔고 `background-color`로 색을 준다. 그러면 `transform`(회전)과 `background-color`(색)를 **둘 다 transition**할 수 있다.
+
+- 글리프는 `chevron-normal.svg`(아래 방향) 하나만 쓴다.
+- 접힘 = `rotate(0)` + `--color-gray-500`(#666666), 펼침 = `rotate(180deg)` + `--color-gray-900`(#1A1A1A).
+- `chevron-open.svg`는 참조가 사라지므로 삭제한다.
+
+**대안 기각**: 두 `<img>`를 겹쳐 opacity 크로스페이드 — DOM 노드가 늘고, 회전이라는 실제 동작 대신 페이드로 속이며, 설치본에 그런 규약이 없다.
+
+### R-014-5. 1depth 메뉴 아이콘은 회전 기법 대상이 아니다
+
+1depth의 24px 메뉴 아이콘 8종은 Figma에서 내보낸 다색 글리프다. 단색 mask 기법으로 옮기면 원본 색이 사라진다. **hover 시 색을 바꾸지 않고 그대로 둔다.**
+
+### R-014-6. 그룹 펼침 애니메이션의 구현 제약
+
+현재 `Navigation.tsx`는 `{isExpanded && <ul>…}`로 자식을 **언마운트**한다. 언마운트되는 노드에는 접힘(`slideUp`) 애니메이션을 걸 수 없다.
+
+검토한 선택지:
+
+| 안 | 판정 |
+|---|---|
+| `@innogrid/ui`의 `Accordion`/`MultiAccordion` 채택 | **기각**. R-009/R-010에서 이미 기각된 근거(패널 시각 규격 충돌, `className` 타입 제외, single 펼침)가 그대로 유효하다. |
+| 애니메이션 라이브러리 추가(framer-motion 등) | **기각**. Constitution III — 신규 패키지 금지. |
+| CSS grid `grid-template-rows: 0fr → 1fr` 전환 | **채택**. 자식을 항상 마운트한 채 래퍼만 전환한다. 높이를 미리 알 필요가 없고 JS가 없다. `overflow:hidden` 필요. |
+| `max-height` 전환 | 기각. 임의 상한값을 정해야 하고(=추측), 항목 수에 따라 속도가 달라진다. |
+
+**결정**: `grid-template-rows` 전환. 지속시간은 설치본 Accordion 규약을 따라 **펼침 .25s / 접힘 .2s, ease-in-out**.
+
+접힌 그룹의 자식이 DOM에 남으므로 `aria-hidden`과 링크 포커스 차단이 필요하다 → 접힘 래퍼에 `inert`를 준다.
+
+### R-014-7. `prefers-reduced-motion`
+
+설치본 CSS에는 `prefers-reduced-motion` 쿼리가 **없다**(grep 0건). 명세 002는 접근성을 "디자인 시스템이 기본 제공하는 수준"으로 한정했다(Assumptions).
+
+**결정**: 이번 증분이 새로 도입하는 전환에 한해 `@media (prefers-reduced-motion: reduce)`에서 `transition`/`animation`을 끈다. 설치본 컴포넌트에는 손대지 않는다. 사용자가 OS에서 모션 축소를 켠 경우 상태 표현(색·배경·회전 각도)은 그대로 유지되고 **전환만 즉시** 일어난다.
+
+### R-014-8. 미해결 — 디자이너 확인 필요
+
+1. hover 배경 `#F2F2F2`(gray-25)는 설치본 Select 옵션 규약에서 가져온 값이다. LNB 선택 배경은 `gray-50`(#E8E8E8)이라 hover가 한 단계 연하다. 의도한 위계인지 Figma에 LNB hover variant를 추가해 확정받아야 한다.
+2. 선택된 리프 위에 hover했을 때의 표현이 Figma에 없다. 이번 구현은 **선택 상태를 유지하고 hover 배경을 덧입히지 않는다**(선택이 hover보다 강한 상태). 확정 필요.
+3. press 표현의 존재 자체가 Figma에 없다. R-014-3의 규약 차용으로 구현하되 디자이너 확인 대상이다.
+
+### R-014-9. 구현 중 정정 — chevron 전환 대상은 `transform`이 아니라 `rotate` (2026-09-21 실측)
+
+R-014-4의 초안과 contracts/navigation-motion.md 4는 회전 전환을 `transition: transform 150ms`로 적었다. 브라우저 실측 결과 **동작하지 않았다**.
+
+원인: Tailwind 4의 `rotate-180`은 `transform: rotate(180deg)`가 아니라 독립 CSS 속성 `rotate: 180deg`를 낸다. 실측 computed style은 `rotate: "180deg"`, `transform: "none"`이었다. `transform`을 전환 대상으로 선언하면 각도는 적용되지만 전환은 걸리지 않는다.
+
+조치: `src/index.css`의 `.nav-chevron`을 `transition: rotate 150ms ease-in-out, background-color 150ms ease-in-out`으로 고쳤다. 수정 후 실측에서 `rotate: 180deg → 107.15deg → none`으로 보간됨을 확인했다.
+
+계약 문서(contracts/navigation-motion.md 4)와 `src/index.css` 주석에 같은 내용을 반영했다. 지속시간 150ms는 R-014-2 실측값 그대로이며 바뀌지 않았다.
+
+### R-014-10. R-012-6 해소
+
+R-012-6("LNB hover 표현 없음 — 디자이너 질의 시 전달할 것")은 이 증분으로 해소됐다. 후속 질의 항목은 R-014-8의 3건으로 대체된다.

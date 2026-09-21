@@ -315,3 +315,153 @@ Task: "이전 Figma 잔여 자산 제거 → src/shared/assets/icons/"
 - research R-012의 미해결 6건은 구현 중 임의로 결정하지 않는다. T063에서 관찰 결과만 기록한다.
 - Openstack variant 메뉴는 이번 범위에 없다 — Figma에서 하위 항목이 접혀 있어 확인 불가(R-012-1).
 - 커밋은 작업 단위 또는 Phase 단위로 한다. Phase 체크포인트마다 멈춰 검증할 수 있다.
+
+---
+---
+
+# 증분: Navigation 인터랙션 애니메이션 (2026-09-21)
+
+**Input**: [plan.md](./plan.md) 「증분 계획」, [research.md](./research.md) R-014, [contracts/navigation-motion.md](./contracts/navigation-motion.md), [data-model.md](./data-model.md) 6, [quickstart.md](./quickstart.md) 「증분 검증」
+
+**Tests**: 위와 동일 — 테스트 하네스 없음. 검증은 정적 게이트 + quickstart M-1~M-12 육안 대조.
+
+**Story 매핑**: 이 증분은 spec.md에 새 User Story를 추가하지 않는다. **US2**(레이아웃이 디자인 시스템과 일치한다 / Acceptance Scenario 3 "hover·선택 등 상태가 정의되어 있을 때 상태 표현이 나타난다", FR-015)의 미완 부분을 채운다. 따라서 모든 구현 작업에 `[US2]`를 붙인다.
+
+**독립 테스트 기준**: 002 본구현이 동작하는 상태에서 이 증분만 적용해도, LNB 행의 hover·press·chevron 회전·그룹 펼침 전환이 quickstart M-1~M-12로 단독 검증된다. 라우팅·선택·메뉴 데이터는 건드리지 않으므로 회귀 여부(M-9·M-10·M-12)로 독립성이 확인된다.
+
+**선행 조건**: Phase 5~8(T035~T052) 완료 — LNB 행과 펼침 동작이 이미 동작해야 한다.
+
+---
+
+## Phase 12: 증분 근거 확정 (코드 변경 없음)
+
+**Purpose**: 값을 발명하지 않았음을 작업 착수 전에 고정한다. **이 Phase 통과 전 Phase 13 이후 착수 금지**(Constitution II).
+
+- [X] T064 `specs/002-layout-redesign/research.md` R-014-1의 Figma 재조회 결과(14:179909에 hover/press variant 부재)를 확인하고, 구현 중 Figma를 근거로 인용하지 않을 것을 확정한다
+- [X] T065 [P] `specs/002-layout-redesign/research.md` R-014-2 실측표의 6개 수치를 `node_modules/@innogrid/ui/dist/assets/*.css`에서 각각 재확인한다 — hover 배경 `#f2f2f2`/`.2s ease-in-out`, 글자색 `.15s`, chevron `transform .15s ease-in-out`, 펼침 `.25s`, 접힘 `.2s`, `:active`=primary. 어긋나는 값이 있으면 구현하지 말고 research를 먼저 정정한다
+- [X] T066 [P] `src/index.css`에 `--color-gray-25`(#f2f2f2), `--color-gray-500`(#666666), `--color-gray-900`(#1a1a1a), `--color-brand`(#268eff)가 이미 존재함을 확인한다. **신규 토큰을 추가하지 않는다**(R-014-2)
+- [X] T067 [P] `src/shared/assets/icons/chevron-normal.svg`와 `src/shared/assets/icons/chevron-open.svg`의 fill 값이 각각 `#666666` / `#1A1A1A`로 다름을 확인하고, 단순 회전으로 대체 불가하다는 R-014-4 판단을 확정한다
+
+**Checkpoint**: 모든 전환 수치의 출처가 설치본 CSS로 고정됐다. 발명한 값이 0개다.
+
+---
+
+## Phase 13: chevron 아이콘 기법 전환 (US2)
+
+**Purpose**: `<img>` 2장 교체 → 단일 글리프 mask + `background-color`. 회전과 색을 동시에 transition할 수 있게 만든다(R-014-4, contracts/navigation-motion.md 4).
+
+- [X] T068 [US2] `src/index.css`에 chevron mask 유틸리티 클래스를 추가한다 — `mask`/`-webkit-mask`로 `chevron-normal.svg`를 깔고 `background-color`를 색으로 쓴다. Tailwind 유틸로 `mask-image: url(…)`를 표현할 수 없어 CSS로 둔다(예외 사유를 주석으로 남긴다). **직접 구현 근거: 설치본 `Icon`은 prev/next 4종뿐이라 LNB chevron 글리프가 없다(plan 매핑표 「LNB chevron」 행)**
+- [X] T069 [US2] `src/features/navigation/components/NavigationItem.tsx`에서 chevron `<img src={isExpanded ? chevronOpen : chevronNormal}>`를 T068 클래스를 쓰는 `<span aria-hidden>`으로 교체한다. 접힘 `rotate(0)` + `--color-gray-500`, 펼침 `rotate(180deg)` + `--color-gray-900`, `transition: transform 150ms ease-in-out, background-color 150ms ease-in-out`
+- [X] T070 [US2] `src/features/navigation/components/NavigationItem.tsx`에서 `chevron-open.svg` import 문을 제거한다
+- [X] T071 [US2] `src/shared/assets/icons/chevron-open.svg`를 삭제한다. 다른 참조가 없는지 `chevron-open`으로 전체 검색해 확인한다
+
+**Checkpoint**: 그룹을 펼치고 접을 때 chevron이 **회전하며** 색이 바뀐다. quickstart M-5 전반부, M-6 후반부.
+
+---
+
+## Phase 14: 행 hover / press 전환 (US2)
+
+**Purpose**: LNB 행에 hover·press 시각 피드백을 얹는다. React state를 만들지 않고 CSS 의사 클래스만 쓴다(data-model.md 6).
+
+- [X] T072 [US2] `src/features/navigation/components/NavigationItem.tsx`의 `stateClass` 분기를 contracts/navigation-motion.md 1의 상태 우선순위(active > pressed > hover > ancestor > normal)에 맞춰 재구성한다. **선택된 리프에는 hover 배경을 덧입히지 않는다**(R-014-8-2)
+- [X] T073 [US2] `src/features/navigation/components/NavigationItem.tsx`의 공통 `className`에 hover 표현을 추가한다 — 비선택 행 `hover:bg-gray-25`, `normal` 행 글자색 `hover:text-gray-900`, `ancestor` 그룹은 글자색 변화 없음(이미 gray-900)
+- [X] T074 [US2] `src/features/navigation/components/NavigationItem.tsx`에 press 표현을 추가한다 — `active:text-brand`. 배경은 hover 배경을 유지하고 scale·리플·그림자는 만들지 않는다(설치본에 규약 없음, contracts 3)
+- [X] T075 [US2] `src/features/navigation/components/NavigationItem.tsx`에 전환 선언을 추가한다 — 배경 200ms / 글자색 150ms, 둘 다 `ease-in-out`. duration이 달라 `transition: all`을 쓰지 않는다
+- [X] T076 [US2] `src/features/navigation/components/NavigationItem.tsx`의 1depth 메뉴 아이콘 `<img>`에 색 변화를 **주지 않았는지** 확인한다. 다색 글리프라 mask 기법 대상이 아니다(R-014-5)
+- [X] T077 [US2] `src/features/navigation/components/NavigationItem.tsx` 상단 JSDoc에서 "hover 표현은 만들지 않는다 — 14:179909에 hover variant가 없다(research R-012-6)" 문단을 R-014 근거 문단으로 교체한다. Figma가 아니라 설치본 실측 규약이 출처임을 명시한다
+
+**Checkpoint**: quickstart M-1~M-4, M-7. 비선택 행 hover 시 배경·글자색이 서서히 바뀌고, 선택 행은 hover에도 선택 표현을 유지하며, 누르면 글자가 `#268EFF`가 된다.
+
+---
+
+## Phase 15: 그룹 펼침 / 접힘 애니메이션 (US2)
+
+**Purpose**: 조건부 언마운트를 grid 전환으로 바꿔 접힘에도 애니메이션이 걸리게 한다(R-014-6, contracts 5, data-model.md 6).
+
+- [X] T078 [US2] `src/features/navigation/components/Navigation.tsx`의 `renderItems`에서 자식 `<ul>`을 **항상 렌더**하도록 바꾸고 `display:grid; overflow:hidden` 래퍼로 감싼다. 자식 `<ul>`에 `min-height:0`을 준다(grid 아이템 기본 `min-height:auto`가 `0fr` 축소를 막는다)
+- [X] T079 [US2] `src/features/navigation/components/Navigation.tsx`의 래퍼에 `grid-template-rows`를 펼침 상태와 연결한다 — 펼침 `1fr` / 접힘 `0fr`, 펼침 전환 250ms · 접힘 전환 200ms, 둘 다 `ease-in-out`. duration이 다르므로 상태에 따라 duration을 바꾼다
+- [X] T080 [US2] `src/features/navigation/components/Navigation.tsx`의 접힘 상태 래퍼에 `inert`를 부여한다. 접힌 그룹의 링크가 탭 포커스·접근성 트리에 노출되지 않아야 한다(언마운트 시절과 동작 등가)
+- [X] T081 [US2] `src/features/navigation/components/NavigationItem.tsx`의 그룹 `<button aria-expanded>`가 그대로 유지되는지 확인한다. `inert`는 `aria-expanded`를 대체하지 않는다
+- [X] T082 [US2] `src/features/navigation/components/Navigation.tsx`에서 최초 마운트 시 이미 펼쳐진 조상 그룹이 **애니메이션 없이** 렌더되는지 확인한다. 진입 때 펼쳐지는 연출이 생기면 FR-012의 "자동으로 펼쳐진 상태로 표시"와 어긋난다(quickstart M-10)
+
+**Checkpoint**: quickstart M-5, M-6, M-8, M-9, M-10. 그룹이 부드럽게 펼쳐지고 접히며, 접힌 그룹의 링크에 탭 포커스가 들어가지 않고, 다중 펼침이 유지된다.
+
+---
+
+## Phase 16: prefers-reduced-motion (US2)
+
+**Purpose**: 이번 증분이 도입한 전환만 모션 축소 환경에서 끈다(R-014-7, contracts 6).
+
+- [X] T083 [US2] `src/index.css`에 `@media (prefers-reduced-motion: reduce)` 블록을 추가해 Phase 13~15가 도입한 `transition`/`animation`을 무력화한다. 설치본 컴포넌트의 모션에는 손대지 않는다
+- [X] T084 [US2] 모션 축소 환경에서도 색·배경·chevron 회전 각도·펼침 여부의 **결과가 동일**한지 확인한다. 전환 시간만 사라져야 한다(quickstart M-11)
+
+**Checkpoint**: quickstart M-11.
+
+---
+
+## Phase 17: 증분 검증 및 회귀
+
+- [X] T085 저장소 루트에서 `npm run lint`를 실행해 통과시킨다
+- [X] T086 저장소 루트에서 `npm run build`(= `tsc -b && vite build`)를 실행해 통과시킨다. 삭제한 `src/shared/assets/icons/chevron-open.svg` 참조가 남아 있으면 여기서 걸린다
+- [X] T087 `npm run dev` 실행 후 `specs/002-layout-redesign/quickstart.md` 「증분 검증」 M-1~M-12를 순서대로 수행하고 결과를 같은 파일에 기록한다
+- [X] T088 [P] 회귀 확인 — 문서 전체 스크롤바 없음, 1depth 44px / 2depth 40px 행 높이 유지, 리프 링크 22개 · 그룹 8개, 콘솔 오류 0건(mask 미지원 경고 포함)
+- [X] T089 [P] DevTools Computed에서 전환 수치를 실측해 `specs/002-layout-redesign/contracts/navigation-motion.md` 표와 대조한다 — 배경 0.2s, 글자색 0.15s, chevron 0.15s, 펼침 0.25s, 접힘 0.2s
+- [X] T090 `specs/002-layout-redesign/research.md` R-014-8의 디자이너 확인 3건을 실행 화면 스크린샷과 함께 정리한다. R-012-6이 이 증분으로 해소됐음을 같은 파일에 명시한다
+
+**Checkpoint**: 증분 완료. 게이트 9(lint/build)와 게이트 10(시각 대조)의 증분판이 통과됐다.
+
+---
+
+## 증분 Dependencies
+
+```text
+Phase 12 (근거 확정)
+   ↓  ← 이 게이트 통과 전 구현 금지
+Phase 13 (chevron 기법)   ─┐
+Phase 14 (hover/press)    ─┤  13 → 14 는 같은 파일이라 순차
+Phase 15 (펼침 애니메이션) ─┤  15 는 다른 파일이라 병렬 가능
+                           ↓
+Phase 16 (reduced-motion)  ← 13~15가 도입한 전환을 대상으로 하므로 뒤에 온다
+   ↓
+Phase 17 (검증)
+```
+
+**파일 단위 충돌**: Phase 13·14는 둘 다 `NavigationItem.tsx`를 고친다 → **순차**. Phase 15는 주로 `Navigation.tsx`를 고친다 → Phase 13·14와 **병렬 가능**(단 T081은 `NavigationItem.tsx` 확인 작업이라 Phase 14 뒤에 둔다).
+
+## 증분 Parallel Execution
+
+```text
+# Phase 12 — 근거 확정
+T064 → 이후 T065, T066, T067 동시 실행
+
+# Phase 13~15 — 파일이 갈리는 지점
+흐름 A: T068 → T069 → T070 → T071 → T072 → T073 → T074 → T075 → T076 → T077
+흐름 B: T078 → T079 → T080 → T082        (흐름 A와 병렬)
+합류 후: T081
+
+# Phase 17 — 검증
+T087 → 이후 T088, T089 동시 실행
+```
+
+## 증분 Implementation Strategy
+
+### MVP (Phase 12~14)
+
+Phase 12~14까지만 해도 사용자가 체감하는 핵심(마우스를 올렸을 때·눌렀을 때의 피드백)이 완성된다. quickstart M-1~M-4, M-7로 단독 검증 가능하다.
+
+### Incremental Delivery
+
+1. Phase 12 → 근거 고정 (코드 0줄)
+2. Phase 13 → chevron 회전. 여기서 멈춰도 "클릭 시 화살표가 돈다"는 산출물이 나온다
+3. Phase 14 → hover·press. **요청의 핵심이 여기서 충족된다**
+4. Phase 15 → 펼침·접힘 전환. 가장 침습적(마운트 규칙 변경)이라 마지막에 둔다
+5. Phase 16~17 → 접근성 보정과 검증
+
+### 증분 Notes
+
+- **신규 패키지 0개**. framer-motion 등 애니메이션 라이브러리는 R-014-6에서 기각됐다(Constitution III).
+- **신규 디자인 토큰 0개**. 모든 색이 `src/index.css`에 이미 있다(T066에서 확인).
+- **hover/press를 React state로 올리지 않는다.** CSS 의사 클래스로 충분하며, state로 만들면 행 30개가 포인터 이동마다 리렌더된다(data-model.md 6).
+- **T077은 선택 작업이 아니다.** 기존 주석이 "hover를 만들지 않는다"고 명시하고 있어 고치지 않으면 코드와 구현이 모순된다.
+- Phase 15는 접힌 자식을 DOM에 남긴다. `inert`(T080)를 빠뜨리면 접힌 메뉴가 탭 포커스에 노출되는 접근성 회귀가 된다 — 이 증분에서 가장 놓치기 쉬운 지점이다.
+- R-014-8의 3건(hover 배경 위계, 선택+hover 표현, press 존재 여부)은 구현 중 임의로 바꾸지 않는다. T090에서 질의 자료만 정리한다.

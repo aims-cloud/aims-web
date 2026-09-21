@@ -87,3 +87,32 @@ Figma에 hover·focus·disabled 상태 정의가 없어 만들지 않는다(rese
 
 주의: 선행 명세 001의 R-004에는 LNB hover(`gray/50` 배경)가 있으나, 그것은 이전 Figma
 파일(TabCloudit `K3qRxU9stf6u004snUry8c`)의 근거이며 이 명세로 이월하지 않는다.
+
+---
+
+## 6. NavigationItem 인터랙션 상태 (증분 R-014)
+
+새 엔티티도, 새 저장 상태도 만들지 않는다. hover와 press는 **CSS 의사 클래스(`:hover` / `:active`)로만** 표현하며 React state로 올리지 않는다.
+
+| 상태 | 출처 | 저장 위치 |
+|---|---|---|
+| `active` | `useMenuActivation().activePath` | 파생 (기존) |
+| `ancestor` | `useMenuActivation().ancestorPaths` | 파생 (기존) |
+| `expanded` | `Navigation`의 `expandedGroups` | 지역 state (기존) |
+| `hover` | 브라우저 `:hover` | **없음** |
+| `pressed` | 브라우저 `:active` | **없음** |
+
+`useState`로 hover를 추적하면 행 22+8개가 포인터 이동마다 리렌더된다. CSS로 충분한 표현에 상태를 만들지 않는다(Constitution III·V).
+
+`NavigationItemProps`는 변경되지 않는다.
+
+### 그룹 자식의 마운트 규칙 변경
+
+접힘 애니메이션을 위해 자식 `<ul>`은 접힌 상태에서도 DOM에 남는다(R-014-6). 접근성 등가성은 래퍼의 `inert`로 유지한다.
+
+| | 변경 전 | 변경 후 |
+|---|---|---|
+| 접힌 그룹의 자식 | 언마운트 | 마운트 + `inert` + `grid-template-rows:0fr` |
+| 탭 포커스 도달 | 불가 | 불가 (`inert`) |
+| 접근성 트리 노출 | 안 됨 | 안 됨 (`inert`) |
+
