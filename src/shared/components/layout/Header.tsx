@@ -37,10 +37,10 @@ import logo from '../../assets/icons/logo.svg'
  * 이름만 보고 대체하지 않는다.
  */
 const ACTION_ICONS = [
-  { src: settingIcon, label: '설정' },
-  { src: alarmIcon, label: '알림' },
+  // { src: settingIcon, label: '설정' },
+  // { src: alarmIcon, label: '알림' },
   { src: logoutIcon, label: '로그아웃' },
-  { src: moreIcon, label: '더보기' },
+  // { src: moreIcon, label: '더보기' },
 ] as const
 
 interface HeaderProps {
@@ -121,7 +121,7 @@ export default function Header({ onLogout }: HeaderProps) {
               key={icon.label}
               type="button"
               aria-label={icon.label}
-              className="flex size-[32px] items-center justify-center"
+              className="flex size-[32px] items-center justify-center cursor-pointer"
               onClick={icon.label === '로그아웃' ? onLogout : undefined}
             >
               <img src={icon.src} alt="" aria-hidden className="size-[32px]" />
