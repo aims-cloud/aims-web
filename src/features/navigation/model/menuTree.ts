@@ -1,10 +1,8 @@
 import assetIcon from '../../../shared/assets/icons/menu/asset.svg'
-import billingIcon from '../../../shared/assets/icons/menu/billing.svg'
 import dashboardIcon from '../../../shared/assets/icons/menu/dashboard.svg'
 import diagnosticsIcon from '../../../shared/assets/icons/menu/diagnostics.svg'
 import networkIcon from '../../../shared/assets/icons/menu/network.svg'
 import observabilityIcon from '../../../shared/assets/icons/menu/observability.svg'
-import reportIcon from '../../../shared/assets/icons/menu/report.svg'
 import topologyIcon from '../../../shared/assets/icons/menu/topology.svg'
 import type { MenuItem } from '../types/menu'
 
@@ -66,27 +64,27 @@ export const menuTree: MenuItem[] = [
       { path: '/observability/log', label: '로그 관리', depth: 2 },
     ],
   },
-  {
-    path: '/report',
-    label: '보고서',
-    depth: 1,
-    icon: reportIcon,
-    children: [
-      { path: '/report/integrated', label: '통합 보고서', depth: 2 },
-      { path: '/report/resource-usage', label: '리소스 사용률', depth: 2 },
-    ],
-  },
-  {
-    path: '/billing',
-    label: '미터링/빌링',
-    depth: 1,
-    icon: billingIcon,
-    children: [
-      { path: '/billing/price-policy', label: '가격 정책', depth: 2 },
-      { path: '/billing/charge', label: '청구 금액', depth: 2 },
-      { path: '/billing/usage-amount', label: '이용 금액 현황', depth: 2 },
-    ],
-  },
+  // {
+  //   path: '/report',
+  //   label: '보고서',
+  //   depth: 1,
+  //   icon: reportIcon,
+  //   children: [
+  //     { path: '/report/integrated', label: '통합 보고서', depth: 2 },
+  //     { path: '/report/resource-usage', label: '리소스 사용률', depth: 2 },
+  //   ],
+  // },
+  // {
+  //   path: '/billing',
+  //   label: '미터링/빌링',
+  //   depth: 1,
+  //   icon: billingIcon,
+  //   children: [
+  //     { path: '/billing/price-policy', label: '가격 정책', depth: 2 },
+  //     { path: '/billing/charge', label: '청구 금액', depth: 2 },
+  //     { path: '/billing/usage-amount', label: '이용 금액 현황', depth: 2 },
+  //   ],
+  // },
   {
     path: '/diagnostics',
     label: '지능형 예측 진단',
