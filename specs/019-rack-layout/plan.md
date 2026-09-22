@@ -269,3 +269,216 @@ quickstart S8~S12 (브라우저, 실 백엔드) + `npx tsc --noEmit -p tsconfig.
 |-----------|------------|-------------------------------------|
 | layout 입장 큐 + IntersectionObserver 직접 구현(`useRackLayoutQueries`) | TanStack Query v5 에 동시 실행 제한·가시 영역 연동 기능이 없고, 사용자 지시가 무제한 병렬을 금지 | ① 전부 `enabled` → 랙 수만큼 동시 요청(지시 위반) ② 동시성 라이브러리 설치 → 헌장 III·FR-022 위반. 브라우저 내장 API + 상태 큐로 충분 |
 | 검색 시 전수 보강 모드 | 가시 영역 조회만으로는 장비명 검색이 확정되지 않음(Clarification 2026-09-17 과 충돌) | 장비명 검색 포기(기능 축소) 또는 부분 결과를 전체처럼 표시(사용자 지시 위반) |
+
+
+---
+
+# L. 3D 확장 — 계획 개요 (2026-09-22, 명세·조사 갱신 단계 — 구현 전)
+
+이 절은 범위 확장의 기술 방향만 고정한다. 상세 설계(컴포넌트 트리·자산 파이프라인·태스크)는 후속 `/speckit-plan` 재실행 또는 별도 증분 계획에서 확정한다. 기존 A~K 절과 T001~T044 는 보존한다.
+
+## L-1. Technical Context (변경분)
+
+- **신규 의존성(승인 후 설치)**: `three@0.186`, `@react-three/fiber@9.7`, `@react-three/drei@10.7`, `@types/three`(dev). 선택: `@react-three/postprocessing`+`postprocessing`, `gltfjsx`·`@gltf-transform/cli`(dev, 자산 파이프라인). 근거 research R-9·R-10.
+- **렌더러**: WebGLRenderer(WebGL2 필수, 사전 검사). WebGPU 미채택.
+- **자산**: `public/3d/{hdri,models,textures,decoders}/` 셀프호스팅. 출처·라이선스는 research R-12, 매니페스트 data-model §21.
+- **번들**: 3D 패널 `React.lazy` 청크. 2D 초기 번들 불변(SC-015).
+- **Testing**: 자동화 하네스 없음 — quickstart 확장(ui-contract §11.7) + 브라우저 실측(프레임 시간·Network 총량). 다중 랙은 재현 데이터.
+
+## L-2. Constitution Check (재점검)
+
+| 원칙 | 판정 | 근거 |
+|---|---|---|
+| I. Design System First | PASS(부재 판정) | innogrid 에 3D/캔버스 컴포넌트 없음(46종 목록·exports). 탭은 기존 tablist 유지(R-14-1). 3D 위 오버레이 문구·버튼은 innogrid `Loading`·`Button`·`Tooltip` 사용, 캔버스 내부 렌더만 라이브러리 |
+| II. Spec-Driven | PASS | API 재확인으로 기하 정보 부재를 실측(R-8·DIFF-026~030), 추측 대신 표현용 기본값 + 표기. 라이브러리·자산 근거는 공식 문서·registry·라이선스 원문 |
+| III. Reuse Before Creation | **조건부** | 새 패키지 3~4개 — 사용자가 도입을 허용했고(범위 변경), 설치 전 승인을 받는다(FR-040). 데이터·좌표계·Modal·필터는 전부 재사용 |
+| IV. Type Safety | PASS | `@types/three`, 파생 타입 §16~§21 명시. 자산 매니페스트 타입 |
+| V. Minimal Scope | PASS | 3D 조회·탐색만. 편집·전원·PDF·뒷면·배선·층 평면 제외 |
+
+**Complexity Tracking(추가)**
+
+| Violation | Why Needed | Simpler Alternative Rejected Because |
+|---|---|---|
+| 3D 렌더링 라이브러리 3종 도입 | 사진급 PBR·IBL·glTF·인스턴싱·피킹을 직접 WebGL 로 구현하는 것은 비현실적 | CSS 3D transform/SVG 아이소메트릭 — PBR·그림자·모델 불가, "튜토리얼 수준" 에 해당해 FR-030 위반 |
+| 자산 파이프라인(Draco/KTX2) | 용량 예산 15MB(FR-039) 충족 | 비압축 GLB/PNG — 모델 1종 수 MB, 텍스처 수십 MB 로 초과 |
+
+## L-3. 별도 과제 분리 (사용자 지시)
+
+| 과제 | 산출물 | 의존 |
+|---|---|---|
+| A. 라이브러리 도입 | 승인 → 설치 → 3D 청크 스켈레톤(Canvas·조명·카메라·폴백) | R-10 |
+| B. 고품질 자산 확보 | 랙 프레임 1 + 범용 장비 6종 GLB(Draco/Meshopt·KTX2), HDRI 1k, 매니페스트. **모델별 라이선스 확인 필수, 유료 승인 필요** | R-12 — A 와 병행 가능(개발 중 임시 박스 허용, 최종 표현 불가) |
+| C. 장면 조립 | `buildRack3dScene`·`placeRacks`·`modelKeyForDevice`·`Rack3D`·`Device3D`·툴팁·범례·Modal 연결 | A, B |
+| D. 검증 | ui-contract §11.7, SC-012~018 | C |
+
+## L-4. 구조(예정 — 파일은 후속 단계에서 생성)
+
+```text
+src/features/rack-layout/
+├── model/rack3dDefaults.ts            # [신규] 표현용 기본값(EIA-310)
+├── model/rackLayoutGeometry.ts        # [확장] unitToLocalY·unitsToHeight
+├── model/rackPresentation.ts          # [확장] modelKeyForDevice
+├── model/rack3dScene.ts               # [신규] buildRack3dScene·placeRacks (순수)
+├── components/RackLayoutTabs.tsx      # [개정] value/onChange, 3D 활성
+├── components/three/                  # [신규, lazy 청크]
+│   ├── Rack3dPanel.tsx                #   Canvas·조명·컨트롤·폴백·범례
+│   ├── Rack3d.tsx / Device3d.tsx      #   인스턴스·LOD·hover/click
+│   └── Asset3dLoader.ts               #   useGLTF 경로·디코더 설정
+└── hooks/useWebGLSupport.ts           # [신규]
+public/3d/{hdri,models,textures,decoders}/ + manifest.json
+```
+
+
+---
+
+# M. 3D 확장 상세 계획 (2026-09-22 — clarify 5건 반영, 구현 전)
+
+**Spec**: [spec.md](./spec.md) 「2026-09-22 범위 확장」 + Clarifications Session 2026-09-22(clarify) | **Research**: R-8~R-17 | **Data Model**: §16~§21 | **Contracts**: [contracts/3d-view-contract.md](./contracts/3d-view-contract.md), [contracts/ui-contract.md](./contracts/ui-contract.md) §11 | **Quickstart**: S14~S22
+
+L 절(개요)은 유지하고 이 절이 실행 계획이다. 기존 A~K 절·T001~T044 는 보존한다.
+
+## M-1. Summary
+
+3D 탭을 활성화하고, 2D 와 같은 `RackLayout[]` 입력에서 파생한 `Rack3dScene` 을 **three.js + React Three Fiber + drei** 로 렌더한다. 단일 장면 + 포커스 모드, 360° 카메라, High/Standard 2단계 품질, 유형별 범용 glTF 모델(전·후면 형상 포함), EIA-310 표현용 기본값, CC0/CC-BY 자산 셀프호스팅. 편집·전원·PDF·케이블·로고·LED 는 만들지 않는다.
+
+핵심 설계 판단 6가지:
+
+1. **3D 는 lazy 청크 1개**(`components/three/`). 2D 초기 번들은 바이트 단위로 불변(SC-015).
+2. **좌표계는 순수 함수 1곳**(`rackLayoutGeometry` 확장) — 2D 세그먼트와 3D 월드 좌표가 같은 `startUnit`·`unitSize` 를 읽는다(FR-031·047).
+3. **표현용 기본값은 `rack3dDefaults.ts` 한 파일**, 데이터 타입에 섞지 않는다(FR-033, data-model §16).
+4. **범용 모델 키는 `rackPresentation.modelKeyForDevice`** — `colorKeyForAssetType` 옆에 두어 유형 집합을 한 곳에서 관리(FR-032, §18).
+5. **카메라는 drei `CameraControls`**(camera-controls v3) — `fitToBox(mesh, true)`·`setLookAt(…, true)` 로 포커스 모드 전환(≤1초, `smoothTime`), `min/maxDistance`·`maxPolarAngle` 로 범위 제한(FR-035). `OrbitControls` 대신 선택한 이유는 부드러운 전환 API 내장.
+6. **품질 2단계는 상태 1개(`qualityTier`)로 전 씬 파생** — `useDetectGPU`(초기값) + `PerformanceMonitor`(하향 폴백) + 수동 토글. 그림자·dpr·LOD 거리를 이 값에서만 읽는다(FR-037, SC-024).
+
+## M-2. Technical Context (변경분)
+
+- **신규 패키지(설치 승인 필요, Constitution III)**: `three@^0.186`, `@react-three/fiber@^9.7`, `@react-three/drei@^10.7`, `@types/three`(dev). **후처리는 1차 제외**. 자산 파이프라인 도구(dev, 선택): `@gltf-transform/cli`(Draco/Meshopt/KTX2/prune), `gltfjsx`.
+- **peer 확인**: fiber `react >=19 <19.3` ↔ 설치 19.2.8 ✅. React 19.3 업그레이드 시 fiber 릴리스 확인(R-15-2).
+- **렌더러**: `WebGLRenderer`(R3F 기본), `toneMapping: ACESFilmic`, `outputColorSpace: srgb`. WebGL2 사전 검사 `three/addons/capabilities/WebGL.js`.
+- **자산 호스팅**: `public/3d/{hdri,models,textures,decoders}/` + `public/3d/manifest.json`. Draco/Basis 디코더는 `node_modules/three/examples/jsm/libs/{draco/gltf,basis}` 복사(설치 후 수행). 외부 CDN 0(FR-038).
+- **성능 측정**: Chrome Performance 패널 + `PerformanceMonitor` `fps` 로그(개발 모드 한정). 기준 장면은 개발용 다중 랙 응답 재현(T044 와 동일 제약).
+- **Storage**: 없음. `qualityTier` 수동 선택은 세션 내 지역 state(영속 요구 없음 — spec 미정의라 저장하지 않음).
+
+## M-3. Constitution Check (재점검 — Phase 1 후 PASS)
+
+| 원칙 | 판정 | 근거 |
+|---|---|---|
+| I. Design System First | PASS(부재 판정) | innogrid 46종·exports 에 3D/캔버스 없음. 캔버스 **바깥** UI(탭·범례 패널·품질 토글·폴백 안내·로딩)는 innogrid `Tabs`(재검토 R-14-1 → 카드형 불일치로 기존 tablist 유지), `Button`, `Tooltip`, `Loading`, `Badge`(품질 단계 표시) 사용. 캔버스 **안** 오버레이(랙 상태·툴팁)만 drei `Html` — 내용은 Tailwind 텍스트. 세그먼트 토글은 innogrid `RadioGroupButton`/`SelectButton` 후보 → 구현 시 d.ts 확인 후 확정(미검증 사용 금지) |
+| II. Spec-Driven | PASS | API 기하 정보 부재 실측(R-8), 기본값·범용 모델·범례 규칙(DIFF-026~030), 라이브러리 API 는 공식 문서·소스로 검증(R-17). 시각 기준 FR-042~048 이 자산 채택 기준 |
+| III. Reuse Before Creation | 조건부 PASS | 새 패키지 3(+1 dev) — 사용자 범위 변경으로 허용, **설치 전 승인**(FR-040). 데이터·훅·좌표계·Modal·필터·상태 분기 전부 재사용 |
+| IV. Type Safety | PASS | `@types/three`, §16~§21 타입, 매니페스트 스키마. `any` 없음. 모델 로딩 실패는 `isFallback` 상태로 노출(빈 catch 금지) |
+| V. Minimal Scope | PASS | 3D 조회·탐색만. 편집·전원·PDF·케이블·로고·LED·뒷면 실장·층 평면 제외. 2D 코드 변경은 탭 상태·페이지 배선 2곳 |
+
+**Complexity Tracking(추가)** — L-2 표 유지 + 1건: `CameraControls`(camera-controls) 채택 — `OrbitControls` 는 부드러운 fit/lookAt 전환 API 가 없어 포커스 모드(≤1초 애니메이션)를 직접 보간해야 함 → 라이브러리 내장 전환 사용이 더 단순.
+
+## M-4. 라이브러리 API ↔ 요구 매핑 (R-17 검증 완료)
+
+| 요구 | API | 검증 |
+|---|---|---|
+| 포커스 모드(FR-035, SC-023) | `CameraControls` ref `.fitToBox(rackMesh, true, {padding})` / `.setLookAt(px,py,pz,tx,ty,tz,true)`, `smoothTime` 0.25s 기본 → ≤1초 | drei docs + camera-controls README |
+| 카메라 범위(FR-035) | `minDistance`·`maxDistance`·`maxPolarAngle`(<π/2 로 바닥 아래 금지)·`setBoundary(box3)` props/메서드 | 동일 |
+| 360°(FR-033·044) | `minAzimuthAngle/maxAzimuthAngle` 미설정 | 동일 |
+| GPU 티어 초기값(FR-037) | `useDetectGPU()`(Suspense, Canvas 밖 사용 가능) → `tier 0~1 또는 isMobile` = Standard, `tier ≥2` = High | drei docs |
+| 성능 폴백(FR-037) | `<PerformanceMonitor onDecline flipflops={3} onFallback>` → Standard 로 하향(자동 상향은 하지 않음 — 깜빡임 방지) | drei docs |
+| 카메라 이동 중 dpr 축소 | `<AdaptiveDpr />` + `CameraControls regress` | drei docs |
+| hover 하이라이트(FR-035) | 인스턴스 mesh 자식 `<Outlines>`(`<instancedMesh>` 지원 명시) 또는 emissive 강조. 후처리 없음 | drei docs |
+| 장비 인스턴싱(FR-037) | `Instances`/`Instance`(per-instance `onPointerOver`·`onClick`·`color` 지원) 또는 `Merged`(GLTF 노드) — 모델 키 6종 × 각 1 draw call | drei docs |
+| LOD(FR-037) | `<Detailed distances>` — **`Instances` 내부 동작은 미검증** → LOD 는 랙 단위(랙 전체를 고/저폴리 2세트로 `Detailed`)로 적용, 장비 인스턴스는 거리별 `range` 조정 | drei docs(제한 기록) |
+| 모델 로딩(FR-038) | `useGLTF(path, '/3d/decoders/draco/', true, loader => loader.setKTX2Loader(ktx2))`, `useGLTF.preload` | drei docs |
+| HDRI(FR-030·046) | `<Environment files="/3d/hdri/studio_small_03_1k.hdr" background={false} />` | drei docs(preset 금지) |
+| 그림자(FR-046) | High: `directionalLight castShadow` + `ContactShadows frames={1}` / Standard: `ContactShadows` 만 | drei docs |
+| 로딩 진행(US9-12) | `useProgress()` → 캔버스 밖 innogrid `Loading` + 퍼센트 | drei docs |
+| 오버레이(랙 상태·툴팁) | `<Html center distanceFactor>` | drei docs |
+| WebGL2 검사(SC-018) | `WebGL.isWebGL2Available()` | three docs |
+
+## M-5. 컴포넌트·모듈 설계
+
+```text
+RackLayoutPage
+├── RackLayoutTabs value={'2d'|'3d'} onChange          # [개정] 3D 활성, tablist 유지
+├── RackLayoutToolbar (변경 없음)
+├── RackViewport (2D, 변경 없음)          ← value==='2d' 일 때 표시(언마운트 대신 hidden — 스크롤 유지)
+└── <Suspense fallback={<Rack3dLoading/>}>
+    └── Rack3dPanel (React.lazy)          ← value==='3d' 일 때 마운트. 최초 1회 이후 hidden 으로 유지(카메라 보존)
+        ├── useWebGLSupport() → unsupported → Rack3dUnsupported (innogrid Button "2D 로 보기")
+        ├── useQualityTier() = useDetectGPU 초기값 + 수동 override + PerformanceMonitor 폴백
+        ├── Rack3dLegend (범례 문구 4종 + 품질 토글 + attributions)
+        └── <Canvas shadows={tier==='high'} dpr={tier==='high'?[1,2]:[0.75,1]} gl={{toneMapping:ACES}}>
+            ├── <Environment files> / <directionalLight castShadow={high}> / <ContactShadows frames={1}>
+            ├── <CameraControls ref makeDefault minDistance maxDistance maxPolarAngle regress>
+            ├── <AdaptiveDpr/> <PerformanceMonitor …/>
+            ├── <Bvh> 
+            │   └── scene.racks.map → <Rack3d placement layout focused dimmed onFocus>
+            │       ├── <Detailed distances=[0, farLod]> RackFrame(high) / RackFrame(low)
+            │       ├── devices.map → <Device3d>(Instance of modelKey) hover→Outlines, click→onSelectDevice
+            │       └── <Html> 랙 상태(로딩·오류·재시도·excludedUnitCount 경고)
+            └── <Preload all/>
+```
+
+- **모델 계층**(순수 함수, React 밖): `rack3dDefaults.ts`(§16), `rack3dScene.ts`(`placeRacks`·`buildRack3dScene`, §17·§19), `rackLayoutGeometry.ts` 확장(`unitToLocalY`·`unitsToHeight`), `rackPresentation.ts` 확장(`modelKeyForDevice`, §18).
+- **자산 계층**: `components/three/assets.ts` — 모델 키 → 경로, `useGLTF.setDecoderPath`, KTX2 로더 1회 생성, `manifest.json` 타입(§21).
+- **상태**: `activeTab`(페이지), `focusedRackId`·`hoveredUnitId`·`qualityTier`·`renderSupport`(3D 패널 지역, §20). `selectedUnit` 은 기존 페이지 state 공유.
+
+## M-6. 자산 과제 B — 확보·파이프라인·수용 기준
+
+| 단계 | 내용 | 산출 |
+|---|---|---|
+| B-1 후보 조사 | Sketchfab "server rack"/"rack server" **CC0 우선, CC-BY 차선**, Downloadable. 후보별 라이선스·폴리 수·텍스처 수/해상도·로고/LED 포함 여부·전후면 형상 유무를 검토표에 기록 | `research.md` R-12-5 검토표 |
+| B-2 수용 판정 | FR-042(구조)·043(전면)·044(후면)·045(재질 3종 PBR 맵)·048(로고·LED 없음 또는 제거 가능) 체크. 미달 항목은 자체 수정(텍스처 중립화) 가능 여부 판단 | 채택/기각 + 사유 |
+| B-3 폴백 제작 | 적합 모델 없는 키는 **파라메트릭 제작** — EIA-310 치수 박스 + ambientCG `Metal0xx`/`SheetMetal00x`/`Plastic0xx` 재질, 전면 베이·이어·통풍 타공은 노멀/알베도 텍스처로 표현 | GLB |
+| B-4 최적화 | `gltf-transform`: `prune`·`dedup`·`weld`·`draco`(또는 `meshopt`)·`resize 1024`·`ktx2`(UASTC/ETC1S). 모델 1종 ≤ 2MB, 총 ≤ 15MB | 압축 GLB + KTX2 |
+| B-5 등록 | `public/3d/manifest.json`(경로·kind·source·license·attribution·bytes) 갱신, R-12 표 동기화 | SC-017 |
+| B-6 승인 안건 | 무료 범위에서 SC-013·019~022 미달이 확인될 때만 유료 후보를 정리해 **별도 승인 요청**. 승인 전 구매·사용 없음 | 안건 문서 |
+
+**자산 목록(목표)**: `rack-frame-42u`(고/저폴리 2세트), `server-1u`·`server-2u`·`server-4u`·`switch-1u`·`storage-4u`·`blank`(각 전후면 형상), HDRI `studio_small_03_1k.hdr`, 재질 텍스처 KTX2, 디코더 wasm.
+
+## M-7. 품질 단계 매트릭스 (FR-037·SC-024)
+
+| 항목 | High | Standard |
+|---|---|---|
+| 초기 선택 | `useDetectGPU` tier ≥ 2 & !isMobile | tier ≤ 1 또는 isMobile 또는 `PerformanceMonitor` 폴백 |
+| 그림자 | `directionalLight castShadow`(shadow map 2048) + `ContactShadows` | `ContactShadows` 만 |
+| dpr | `[1, 2]` + `AdaptiveDpr` | `[0.75, 1]` + `AdaptiveDpr` |
+| LOD 거리 | `Detailed distances=[0, 12m]` | `[0, 6m]` |
+| HDRI | 1k, 반사 전체 | 1k, `environmentIntensity` 동일(반사 유지 — 재질 구분 SC-022 필요) |
+| 후처리 | 없음(1차) | 없음 |
+| 목표 | p95 ≤ 16.7ms | p95 ≤ 33ms |
+
+전환 시 `Canvas` 재마운트 금지 — `shadows`·`dpr` 은 props 변경으로 반영, 카메라·선택 유지(SC-024).
+
+## M-8. 검증 계획 (quickstart S14~S22 요약)
+
+| 시나리오 | 검증 |
+|---|---|
+| S14 탭 전환·상태 유지 | 3D↔2D 전환 시 필터·검색·선택·스크롤·카메라 유지 |
+| S15 좌표 일치 | 랙별 장비 `startUnit`·`unitSize` 2D/3D 대조표 100%(SC-012) |
+| S16 시각 품질 | 클로즈업 스크린샷 검토표 — 구조·전면·후면·재질·반사·그림자(SC-013·019~022) |
+| S17 포커스 모드 | 20회 클릭 → 이동 ≤1초·복귀 100%(SC-023) |
+| S18 성능 | 기준 장면(재현 데이터) High/Standard p95, 첫 프레임 ≤3초(100Mbps 스로틀), Network 총량 ≤15MB·동일 출처만(SC-014·FR-038) |
+| S19 품질 토글 | 자동 선택 표시, 수동 전환 시 상태 유지(SC-024) |
+| S20 폴백 | WebGL 비활성 Chrome 플래그 → 안내 + 2D 복귀(SC-018) |
+| S21 금지 항목 | 케이블·로고·모델명·점등 LED·"재현" 문구 0건(SC-016·FR-048) |
+| S22 자산 매니페스트 | `public/3d/**` 파일 ↔ manifest ↔ R-12 표 1:1, 2D 초기 번들 크기 비교(SC-015·017) |
+
+정적 게이트: `npm run lint` → `npm run build`(3D 청크 분리 확인) → 위 시나리오.
+
+## M-9. 위험·완화
+
+| 위험 | 완화 |
+|---|---|
+| 무료 모델이 품질 기준(FR-043~045) 미달 | B-3 파라메트릭 폴백 → 그래도 미달이면 B-6 승인 안건 |
+| `Detailed` 와 `Instances` 조합 미검증 | LOD 를 랙 프레임 단위로 한정, 장비는 `range`/거리 컬링 |
+| fiber `react <19.3` | 업그레이드 전 fiber 릴리스 확인 |
+| 다중 랙 실데이터 없음 | 재현 응답으로 성능 측정, 실데이터 확보 시 재검증(T044 연계) |
+| 자산 총량 초과 | KTX2 해상도 512 하향, 저폴리 세트 공유 |
+| CC-BY 표기 누락 | 매니페스트 `attribution` 필수 필드 → 범례 자동 렌더 |
+
+## M-10. 단계(태스크 분해는 `/speckit-tasks`)
+
+1. **승인·설치** — 패키지 4종 승인 → 설치 → 디코더 복사 → WebGL 검사·빈 Canvas·폴백(청크 분리 확인)
+2. **모델 계층** — defaults·geometry 확장·modelKey·scene 순수 함수
+3. **탭·페이지 배선** — tablist 활성, 3D lazy 마운트·hidden 유지
+4. **자산 과제 B** — B-1~B-5 (2·3 과 병행, 임시 박스 허용)
+5. **장면 조립** — 조명·HDRI·카메라·Rack3d·Device3d·hover/click·Html 상태·범례
+6. **품질 2단계·성능** — tier 파생, PerformanceMonitor, LOD, Preload
+7. **검증** — S14~S22, R-12·manifest 동기화, 문서 갱신

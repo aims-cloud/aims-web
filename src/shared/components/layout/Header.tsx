@@ -1,9 +1,6 @@
-import alarmIcon from '../../assets/icons/gnb-alarm.svg'
 import appIcon from '../../assets/icons/gnb-app.svg'
 import logoutIcon from '../../assets/icons/gnb-logout.svg'
-import moreIcon from '../../assets/icons/gnb-more.svg'
 import profileIcon from '../../assets/icons/gnb-profile.svg'
-import settingIcon from '../../assets/icons/gnb-setting.svg'
 import logo from '../../assets/icons/logo.svg'
 
 /**

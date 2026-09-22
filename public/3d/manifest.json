@@ -1,0 +1,23 @@
+{
+  "generatedAt": "2026-09-22",
+  "note": "3D 랙 실장도 자산 목록 (specs/019-rack-layout FR-041, SC-017). 랙·장비 모델은 외부 파일이 아니라 코드로 생성한 파라메트릭 형상(clarify Q3=A)이라 여기에 모델 항목이 없다. 텍스처·HDRI 만 외부 CC0 자산이다.",
+  "assets": [
+    { "path": "/3d/hdri/studio_small_03_1k.hdr", "kind": "hdri", "source": "https://polyhaven.com/a/studio_small_03", "license": "CC0", "attribution": null, "bytes": 1686299 },
+    { "path": "/3d/textures/painted-metal/color.jpg", "kind": "texture", "source": "https://ambientcg.com/a/Metal032", "license": "CC0", "attribution": null, "bytes": 701900 },
+    { "path": "/3d/textures/painted-metal/normal.jpg", "kind": "texture", "source": "https://ambientcg.com/a/Metal032", "license": "CC0", "attribution": null, "bytes": 341948 },
+    { "path": "/3d/textures/painted-metal/roughness.jpg", "kind": "texture", "source": "https://ambientcg.com/a/Metal032", "license": "CC0", "attribution": null, "bytes": 404875 },
+    { "path": "/3d/textures/painted-metal/metalness.jpg", "kind": "texture", "source": "https://ambientcg.com/a/Metal032", "license": "CC0", "attribution": null, "bytes": 4257 },
+    { "path": "/3d/textures/brushed-metal/color.jpg", "kind": "texture", "source": "https://ambientcg.com/a/Metal049A", "license": "CC0", "attribution": null, "bytes": 455982 },
+    { "path": "/3d/textures/brushed-metal/normal.jpg", "kind": "texture", "source": "https://ambientcg.com/a/Metal049A", "license": "CC0", "attribution": null, "bytes": 331693 },
+    { "path": "/3d/textures/brushed-metal/roughness.jpg", "kind": "texture", "source": "https://ambientcg.com/a/Metal049A", "license": "CC0", "attribution": null, "bytes": 295377 },
+    { "path": "/3d/textures/brushed-metal/metalness.jpg", "kind": "texture", "source": "https://ambientcg.com/a/Metal049A", "license": "CC0", "attribution": null, "bytes": 5839 },
+    { "path": "/3d/textures/perforated/color.jpg", "kind": "texture", "source": "https://ambientcg.com/a/SheetMetal002", "license": "CC0", "attribution": null, "bytes": 579285 },
+    { "path": "/3d/textures/perforated/normal.jpg", "kind": "texture", "source": "https://ambientcg.com/a/SheetMetal002", "license": "CC0", "attribution": null, "bytes": 1262211 },
+    { "path": "/3d/textures/perforated/roughness.jpg", "kind": "texture", "source": "https://ambientcg.com/a/SheetMetal002", "license": "CC0", "attribution": null, "bytes": 570243 },
+    { "path": "/3d/textures/perforated/metalness.jpg", "kind": "texture", "source": "https://ambientcg.com/a/SheetMetal002", "license": "CC0", "attribution": null, "bytes": 4257 },
+    { "path": "/3d/textures/perforated/opacity.jpg", "kind": "texture", "source": "https://ambientcg.com/a/SheetMetal002", "license": "CC0", "attribution": null, "bytes": 414441 },
+    { "path": "/3d/textures/plastic/color.jpg", "kind": "texture", "source": "https://ambientcg.com/a/Plastic010", "license": "CC0", "attribution": null, "bytes": 140856 },
+    { "path": "/3d/textures/plastic/normal.jpg", "kind": "texture", "source": "https://ambientcg.com/a/Plastic010", "license": "CC0", "attribution": null, "bytes": 540914 },
+    { "path": "/3d/textures/plastic/roughness.jpg", "kind": "texture", "source": "https://ambientcg.com/a/Plastic010", "license": "CC0", "attribution": null, "bytes": 502558 }
+  ]
+}
