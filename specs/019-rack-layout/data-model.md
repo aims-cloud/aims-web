@@ -1,6 +1,6 @@
 # Data Model: 랙실장도 UI (019-rack-layout)
 
-**Date**: 2026-09-04 | **Updated**: 2026-09-17 (API 연동) | **Source**: spec.md Key Entities + research.md + [contracts/api-contract.md](./contracts/api-contract.md)
+**Date**: 2026-09-04 | **Updated**: 2026-09-22 (3D 표현 모델 §16~§21) · 2026-09-17 (API 연동) | **Source**: spec.md Key Entities + research.md + [contracts/api-contract.md](./contracts/api-contract.md)
 
 > **§1~§8 은 fixture 단계(2026-09-04) 모델이다.** API 연동 후 유효한 모델은 **§9 이후**이며, 충돌 시 §9 이후가 기준이다. §4(좌표계·치수)·§5(검증)는 변경 없이 유지된다.
 
@@ -298,3 +298,117 @@ export const LOCATION_FILTER_ORDER = ['location', 'floorNo', 'zoneName', 'rowNo'
 
 - `repository/rackLayoutRepository.ts`, `repository/fixtureRackLayoutRepository.ts` (FR-021 폐기)
 - `RackLayoutPage` 의 저장소 주입 1줄과 관련 주석
+
+
+---
+
+# 3D 표현 모델 (2026-09-22 — 명세 갱신, 미구현)
+
+§9~§14 의 API·도메인 모델은 **변경 없이** 3D 의 입력이다. 아래는 3D 뷰가 추가로 갖는 **파생·표현 계층**이며, 데이터 사실과 표현용 기본값을 타입 수준에서 분리한다(FR-033·034).
+
+## 16. Rack3dDefaults — 표현용 기본값 (model/rack3dDefaults.ts, 신설 예정)
+
+```ts
+/**
+ * 표현용 기본값 — API 에 없는 물리 치수·배치 규칙. 데이터 사실이 아니다(FR-033).
+ * 근거: EIA-310 19인치 랙 규격. 실제 랙이 다를 수 있음을 범례에 표기한다.
+ */
+export const RACK_3D_DEFAULTS = {
+  unitHeightM: 0.04445,      // 1U = 44.45mm
+  rackWidthM: 0.6,           // 외폭(600mm 캐비닛 기본)
+  rackDepthM: 1.0,           // 깊이(1000mm 기본)
+  railInnerWidthM: 0.4826,   // 19인치 = 482.6mm
+  baseHeightM: 0.1,          // 하단 베이스/캐스터 여유
+  topHeightM: 0.05,
+  rackGapM: 0.15,            // 랙 간 간격(표현용)
+  deviceDepthM: 0.7,         // 범용 장비 깊이(표현용)
+} as const
+```
+
+- 값을 데이터에서 읽지 않는다. 백엔드가 치수 필드를 추가하면 이 상수 대신 데이터 값을 쓰도록 교체 지점을 한 곳(`rackToWorld`)으로 한정한다.
+
+## 17. RackWorldPlacement — 랙 배치(파생)
+
+```ts
+/** 필터·검색 결과 목록 순서(index)에서 파생 — placement 문자열을 좌표로 해석하지 않는다(DIFF-021·027). */
+export interface RackWorldPlacement {
+  rackId: number
+  index: number          // filteredRacks 순서
+  position: [x: number, y: number, z: number]   // x = index × (rackWidthM + rackGapM), y = 0, z = 0
+  rotationY: number      // 0 — 앞면이 카메라 초기 방향을 향함. 카메라는 360° 회전 허용(clarify Q3), 장비는 전부 앞면 실장(DIFF-024)
+}
+```
+
+- `placeRacks(racks: RackSummary[]): RackWorldPlacement[]` 순수 함수. 열·통로·층은 만들지 않는다.
+
+## 18. DeviceModelKey · Device3dPlacement — 장비 외형·위치(파생)
+
+```ts
+/** 유형별 범용 모델 키 — 실제 제조사·모델 외형이 아니다(FR-032·034). */
+export type DeviceModelKey =
+  | 'server-1u' | 'server-2u' | 'server-4u'
+  | 'switch-1u'
+  | 'storage-4u'
+  | 'blank'          // 매핑 밖 유형·모델 로딩 실패 대체
+
+export interface Device3dPlacement {
+  unitId: number
+  modelKey: DeviceModelKey
+  /** 대체 모델을 썼는지 — 툴팁·범례 "대체 표현" 표기(US9-6) */
+  isFallback: boolean
+  /** 랙 로컬 좌표: y = baseHeightM + (startUnit − 1) × unitHeightM, 높이 = unitSize × unitHeightM */
+  localY: number
+  heightM: number
+  device: RackDevice     // 원본 그대로(unitId·name·type·startUnit·unitSize·colorKey·bmcEndpointId)
+}
+```
+
+- `modelKeyForDevice(device: RackDevice): { key: DeviceModelKey; isFallback: boolean }` — `rackPresentation` 에 두어 `colorKeyForAssetType` 과 같은 자리에서 관리한다. 규칙 초안: `assetType ∈ {SERVER, GPU_SERVER}` → `unitSize ≤ 1 ? server-1u : ≤ 2 ? server-2u : server-4u`; `{SWITCH, SAN_SWITCH, FIREWALL}` → `switch-1u`; `{STORAGE, NAS}` → `storage-4u`; 그 외 → `blank`(isFallback=true). 유형 집합은 §12 색 매핑과 동일하게 유지한다.
+- `unitToLocalY(startUnit, defaults)`·`unitsToHeight(unitSize, defaults)` 는 `rackLayoutGeometry` 에 추가하는 순수 함수 — 2D `buildRackSegments` 와 같은 입력(FR-031).
+- **형상 템플릿 vs 실제 높이(tasks T070 메모)**: `DeviceModelKey` 의 U 표기(`server-4u`·`storage-4u`)는 **형상 템플릿**일 뿐이며 렌더 높이는 항상 `unitsToHeight(device.unitSize)` 다. 템플릿과 데이터 높이가 다르면 템플릿을 스케일/크롭해 데이터 높이에 맞춘다 — 데이터가 준 `unitSize` 가 우선(FR-047). 예: 실측 `Storage` 는 1U 점유 → `storage-4u` 형상을 1U 로 그린다.
+
+## 19. Rack3dScene — 3D 패널 입력(파생, 저장하지 않음)
+
+```ts
+export interface Rack3dScene {
+  racks: Array<{
+    placement: RackWorldPlacement
+    layout: RackLayout | null           // null = 로딩·오류·대기(2D 와 같은 상태 표시, US9-9)
+    devices: Device3dPlacement[]        // layout?.devices 파생
+    excludedUnitCount: number           // 2D 경고와 동일(DIFF-023)
+  }>
+  legend: {
+    genericModelNotice: true            // "장비 외형은 유형별 범용 모델" (FR-034)
+    defaultsNotice: true                // "랙 규격은 EIA-310 기본값"
+    attributions: string[]              // CC-BY 자산 저작자 표기(FR-041) — CC0 만 쓰면 빈 배열
+  }
+}
+```
+
+- `buildRack3dScene(filteredRacks, layoutByRackId)` 순수 함수. 페이지가 2D `RackViewport` 에 주는 것과 같은 입력에서 파생한다(FR-029).
+
+## 20. 3D 상호작용 상태 (지역 state, 3D 패널)
+
+| 상태 | 타입 | 규칙 |
+|---|---|---|
+| `hoveredUnitId` | `number \| null` | 장비 hover 하이라이트·툴팁. 저장 안 함 |
+| `selectedUnit` | 기존 `SelectedRackUnit` | **2D 와 공유**(페이지 state) — 클릭 시 동일 `onSelectDevice` → `RackUnitHardwareModal` |
+| `cameraState` | 라이브러리 컨트롤 내부 | 탭 전환 시 유지(언마운트하지 않고 `display` 전환 또는 상태 보존 — plan 결정) |
+| `renderSupport` | `'checking' \| 'ok' \| 'unsupported' \| 'error'` | WebGL2 검사·Canvas 오류 경계(SC-018) |
+| `focusedRackId` | `number \| null` | 포커스 모드 대상 랙(clarify Q2). null = 전체 보기. 카메라 타깃·다른 랙 불투명도 파생 |
+| `qualityTier` | `'high' \| 'standard'` | GPU 감지 초기값 + 수동 토글(clarify Q5). 그림자·픽셀 비율·LOD 거리 결정 |
+
+## 21. 자산 매니페스트 (public/3d/manifest — 문서·검증용)
+
+```ts
+interface Asset3dManifestEntry {
+  path: string          // /3d/models/server-1u.glb 등
+  kind: 'model' | 'hdri' | 'texture' | 'decoder'
+  source: string        // 출처 URL
+  license: 'CC0' | 'CC-BY-4.0' | 'MIT' | 'Apache-2.0'
+  attribution?: string  // CC-BY 필수
+  bytes: number
+}
+```
+
+- research R-12 표와 1:1. `SC-017`("표에 없는 자산 0개") 검증 기준. 실제 파일은 구현 단계에서 추가한다.

@@ -122,3 +122,229 @@ innogrid에 랙/슬롯 대응 컴포넌트 없음(MCP·exports 대조) — 새 �
 - **선례**: 프로젝트 내 `useQueries` 사용처 없음(이번이 첫 도입) → 훅 이름·반환 형태는 기존 `use*Queries` 명명(008/024)을 따른다.
 - **결정(D14)**: 가시 영역 기반 지연 조회 + 동시 4건 입장 큐, 장비명 검색 시 전수 보강 모드(DIFF-025).
 - **결정(D15)**: 조회 전용 화면이므로 025 공통 토스트를 붙이지 않는다 — 성공 토스트 반복 노출 방지, 오류는 영역 인라인 + 재시도.
+
+
+---
+
+# 3D 확장 조사 (2026-09-22)
+
+조사 방법: 프로젝트 소스·`package.json`·`node_modules` 실측, `http://101.79.72.52:8080/v3/api-docs`(OpenAPI 3.1.0, "AIMS Cloud Backend API v0.1.0") 전문 파싱, npm registry JSON(`registry.npmjs.org/<pkg>/latest` — npmjs.com 은 403), three.js·R3F·drei·Babylon 공식 문서(Babylon 문서 사이트는 SPA 셸만 반환해 GitHub 원문 markdown 사용), Poly Haven·ambientCG 공개 API, Sketchfab 검색 화면(브라우저 스크린샷). 수치는 조회 시점 값이며 추정치는 "미실측" 으로 표기했다.
+
+## R-8. 현재 프로젝트 상태 — 3D 관련 코드·의존성·자산 0
+
+| 항목 | 실측 |
+|---|---|
+| 프레임워크 | React 19.2.8, Vite 8.2.2, TypeScript 6.0(`target es2023`), Tailwind 4, TanStack Query 5, Zustand 5, echarts 6 |
+| 3D 의존성 | 없음. `three`·`babylon`·`gltf`·`webgl` 을 import 하는 소스 0건(`canvas` 매치는 integrated-topology 의 2D HTML 캔버스/`TopologyCanvas` 컴포넌트명) |
+| 3D 자산 | `.glb/.gltf/.hdr/.exr` 0개(`src`·`public`) |
+| 기존 랙 코드 | `features/rack-layout`: `api/`(DTO·mapper·queries)·`hooks/`(useRackLayoutQueries·useVisibleRackIds)·`model/`(filters·geometry·validation·presentation)·`components/`(Tabs·Toolbar·Viewport·Frame·UnitGrid·DeviceBlock·HardwareModal·EmptyState)·`types/`. 좌표계 순수 함수 `buildRackSegments`·`deviceBlockHeight`, 검증 `sanitizeRackDevices`, 색 매핑 `colorKeyForAssetType` — **3D 가 그대로 재사용할 수 있는 층**이다 |
+| 탭 | `RackLayoutTabs` — 3D 버튼 `disabled` 하드코딩. 상태·콜백 없음 → 활성화 시 `value/onChange` 도입 필요(R-14-1) |
+| 페이지 | `RackLayoutPage` 가 `RackViewport` 하나만 렌더. 3D 패널은 같은 `filteredRacks`·`layouts`·`onSelectDevice` 를 받으면 된다 |
+
+**결론**: 3D 는 "새 뷰 1개 추가" 로 한정된다. 데이터 계층·좌표계·상세 Modal 은 재사용하고, 새로 필요한 것은 ① 렌더러·씬 ② 범용 모델·재질 ③ 카메라·피킹 ④ 탭 상태다.
+
+## R-9. 후보 비교 — three.js/R3F vs Babylon.js (공식 문서·registry 기준)
+
+| 기준 | three.js + React Three Fiber(+drei) | Babylon.js(+react-babylonjs) |
+|---|---|---|
+| 버전·라이선스 | `three` 0.186.0 MIT / `@react-three/fiber` 9.7.0 MIT / `@react-three/drei` 10.7.8 MIT / `@react-three/postprocessing` 3.1.1 MIT | `@babylonjs/core` 9.27.1 Apache-2.0 / `@babylonjs/loaders` 9.27.1 / `react-babylonjs` 4.0.2 MIT |
+| React 19 | fiber 9 peer `react >=19 <19.3`(설치 19.2.8 ✅), drei peer `react ^19` | react-babylonjs 4.0.2 peer `react >=19`, `@babylonjs/core >=8.32 <10` ✅ |
+| PBR·glTF | `GLTFLoader`(examples/jsm, `three/addons`) — Draco·Meshopt·KTX2(Basis)·quantization·EXT_mesh_gpu_instancing·clearcoat/transmission 등 공식 지원. `MeshStandardMaterial`/`MeshPhysicalMaterial` | `PBRMaterial`·`PBRMetallicRoughnessMaterial`, `@babylonjs/loaders` glTF 2.0 전 확장(Draco·Meshopt·KTX2·MSFT_lod·EXT_mesh_gpu_instancing) |
+| 조명·그림자·IBL·톤매핑 | `Environment`(drei, HDR/EXR/gainmap 파일 셀프호스팅), `PMREMGenerator`, ACES 등 톤매핑, `ContactShadows`/`AccumulativeShadows`(정적 장면 저비용) | `CubeTexture.CreateFromPrefilteredData`(.env/.dds), 물리 단위 조명, `ImageProcessingConfiguration`/`TonemapPostProcess`, `ShadowGenerator`(PCF/PCSS는 WebGL2) |
+| 카메라·선택 | drei `OrbitControls`/`CameraControls`, R3F 포인터 이벤트(onClick/onPointerOver 를 mesh 에 선언), `Bvh`(three-mesh-bvh)·`meshBounds` 로 피킹 가속 | `ArcRotateCamera`, `scene.pick`/`PickWithRay`, 인스턴스·thin instance 피킹 지원 |
+| 다수 랙·인스턴싱·LOD | `InstancedMesh`, drei `Instances`/`Merged`(GLTF 노드 인스턴스화, 유형당 1 draw call), `Detailed`(THREE.LOD), gltfjsx `--instance` | `createInstance`·thin instances(CPU 비용 0, 정적 다수), `addLODLevel`·screen coverage LOD, 인스턴스가 LOD 상속 |
+| React 통합·유지보수 | 선언적 JSX 씬, React 상태(필터·선택)와 자연 결합, TanStack Query 훅을 그대로 소비. pmndrs 생태계 활발(2026-07~08 릴리스) | react-babylonjs 는 단일 메인테이너 래퍼(4.0.2, 2026-06 추정). 명령형 API 를 React 로 감싸는 부담이 크고 프로젝트 내 선례 없음 |
+| 번들·트리셰이킹 | three unpacked 20.4MB, ESM 트리셰이킹 가능. addons 는 개별 import. 실제 청크 크기는 **미실측(도입 후 측정)** | core unpacked 71.3MB, `sideEffects` 다수 → 파일 단위 import 필수(문서: 인덱스 import 2.3MB → 파일 import 700KB 예시). 실측 미수행 |
+| 브라우저 | WebGL2 필수(`WebGL.isWebGL2Available()` 검사 유틸 제공). WebGPURenderer 는 "still experimental", EffectComposer·ShaderMaterial 미지원 → **WebGLRenderer 채택** | WebGL1/2 자동 폴백, WebGPU 도 안정 지원. 브라우저 매트릭스는 문서에 명시 없음 |
+| 디코더 셀프호스팅 | Draco/Basis 디코더가 `three/examples/jsm/libs/{draco,basis}` 에 포함 → `public/` 복사로 셀프호스팅. drei `useGLTF` 는 기본 gstatic CDN → `setDecoderPath` 로 교체 필요(FR-038) | Draco·Basis 디코더 core 에 포함, KTX2 는 `@babylonjs/ktx2decoder`. Vite 는 `vite-plugin-arraybuffer` 권고(문서). "Meshopt 는 injection 미지원" |
+
+## R-10. 선정: **three.js + @react-three/fiber + @react-three/drei** (WebGLRenderer)
+
+**Decision**: `three@0.186` + `@react-three/fiber@9.7` + `@react-three/drei@10.7` + `@types/three`. 후처리(`@react-three/postprocessing` — SSAO/블룸)는 **1차 제외**, 품질 검토 후 추가 검토.
+
+**Rationale**:
+1. 프로젝트가 React 19 함수 컴포넌트 + 훅 중심이라 **선언적 씬**이 필터·선택·쿼리 상태와 가장 자연스럽게 결합한다. 3D 패널이 `filteredRacks`·`layouts` props 를 받아 `<Rack3D>` 를 map 하는 구조가 2D `RackViewport` 와 대칭이다.
+2. 요구 기능이 drei 에 **모두 검증된 형태**로 있다: `Environment files=`(HDRI 셀프호스팅), `useGLTF`(Draco·Meshopt·KTX2), `Instances`/`Merged`(유형당 1 draw call), `Detailed`(LOD), `OrbitControls`(범위 제한 props), `Bvh`/`meshBounds`(피킹 가속), `ContactShadows frames={1}`/`AccumulativeShadows`(정적 장면 저비용 그림자), `Preload`, `Html`(툴팁).
+3. MIT 일색, 모두 2026-07~09 릴리스로 유지 활발. React 19.2 와 peer 범위 일치(단 fiber `<19.3` 상한 — React 19.3 업그레이드 시 fiber 릴리스 확인 필요, 기록).
+4. Babylon 은 기능 동등 이상이나(thin instances·LOD·PBR 성숙) React 래퍼 의존이 단일 메인테이너이고, 명령형 씬 그래프를 React 상태와 동기화하는 코드를 직접 써야 해 유지보수 비용이 크다. Apache-2.0 도 문제는 없다. **대안으로 보존**.
+5. WebGPU 미채택: three 문서가 experimental 로 표기하고 drei/postprocessing 이 WebGLRenderer 지향. 대상 환경(데스크톱 Chrome/Edge) 에서 WebGL2 로 충분.
+
+**Alternatives rejected**: ① Babylon.js(위 사유) ② 순수 three.js 명령형(React 상태 동기화 코드 증가, drei 생태계 포기) ③ `<model-viewer>`/웹컴포넌트(단일 모델 뷰어라 다수 랙·인스턴싱·커스텀 피킹 부적합) ④ WebGPURenderer(experimental).
+
+**설치 승인 필요 패키지**(Constitution III — 아직 설치하지 않음): `three`, `@react-three/fiber`, `@react-three/drei`, `@types/three`(dev). 선택: `@react-three/postprocessing`+`postprocessing`. 도구(devDependency, 선택): `gltfjsx`(GLB→JSX·`--transform` 압축), `@gltf-transform/cli`(Draco/Meshopt/KTX2 파이프라인).
+
+## R-11. 기술 설계 원칙 (선정 라이브러리 기준)
+
+| 요구 | 설계 | 근거 |
+|---|---|---|
+| 지연 로딩(FR-038) | 3D 패널을 `React.lazy` 청크로 분리, 3D 탭 최초 진입 시 로드. three/drei 는 이 청크에만 포함 | SC-015 (2D 번들 불변) |
+| 좌표 공유(FR-031) | `rackLayoutGeometry` 에 `unitToWorldY(unit, unitSize)` 등 3D 변환 순수 함수 추가 — 2D `buildRackSegments` 와 같은 `startUnit`·`unitSize` 입력 | 단일 좌표계 |
+| 표현용 기본값(FR-033) | `model/rack3dDefaults.ts`(신설) — EIA-310 상수(1U 44.45mm, 내폭 482.6mm, 외폭 600mm 기본, 깊이 1000mm 기본, 랙 간격), 배치 규칙(목록 순서대로 X축 일렬) | 데이터와 분리, 범례 표기 |
+| 장비 외형(FR-032) | `rackPresentation.modelKeyForAssetType(assetType)` → `'server-1u' | 'server-2u' | 'server-4u' | 'switch-1u' | 'storage-4u' | 'blank'` 등 범용 모델 키. `unitSize` 로 높이 모델 선택, 매핑 밖·로딩 실패 → `blank` | colorKey 매핑과 같은 자리 |
+| 인스턴싱·LOD(FR-037) | 범용 모델 종류가 소수(≤8)이므로 drei `Merged`(GLTF 노드 → 유형당 1 draw call) + `Detailed`(원거리 = 저폴리/박스 대체 허용 — 원거리 한정) | 400 장비 목표 |
+| 피킹(FR-035) | mesh `onPointerOver/onClick` + `Bvh` 또는 `meshBounds`. 선택 → 기존 `onSelectDevice(rack, device)` 호출 → `RackUnitHardwareModal` | 2D 와 동일 콜백 |
+| 조명(FR-030) | `Environment files="/3d/hdri/studio_small_03_1k.hdr"`(셀프호스팅) + `directionalLight castShadow` 1개 + `ContactShadows frames={1}`, `gl={{ toneMapping: ACESFilmic }}` | drei 문서 권고(preset 은 CDN 의존 — 금지) |
+| 폴백(FR-036·SC-018) | `WebGL.isWebGL2Available()` 사전 검사 → 실패 시 안내 + 2D 버튼. `Canvas onCreated` 오류 경계 | three 공식 유틸 |
+| 디코더 | `three/examples/jsm/libs/draco`·`basis` 를 `public/3d/decoders/` 로 복사, `useGLTF.setDecoderPath('/3d/decoders/draco/')`, KTX2 는 `extendLoader` 로 `KTX2Loader.setTranscoderPath` | 외부 CDN 금지 |
+
+## R-12. 자산 확보 조사 — 출처·라이선스·용량·재배포
+
+**원칙**: CC0 최우선 → CC-BY(표기 UI 필수) → 그 외 금지. 유료·"단독 파일 재배포 금지" 라이선스는 승인 전 사용 불가(FR-041).
+
+### R-12-1. 라이선스 실측
+
+| 출처 | 라이선스(원문 요지) | 재배포(웹앱에 GLB/HDR 포함) | 비고 |
+|---|---|---|---|
+| Poly Haven (HDRI·텍스처·모델) | **CC0** — "any purpose, including commercial", "do not need to give credit", "redistribute them … even in a product you sell" | ✅ | 사이트 ToS: 로고·렌더 이미지·텍스트는 CC0 아님, 스크래핑 금지(공개 API 는 별도 약관) |
+| ambientCG (PBR 텍스처·HDRI) | **CC0 1.0** — "copy, modify, distribute … even for commercial", "include the raw files in your project" | ✅ | 크레딧 선택 |
+| Kenney / Quaternius | **CC0** | ✅ | 로우폴리 게임 스타일 — 사진급 목표(FR-030)에 부적합, 서버 랙 팩 없음 |
+| Khronos glTF-Sample-Assets | **모델별 상이**(CC0·CC-BY-4.0·CC-BY-NC·커스텀 혼재) | 모델별 확인 | 기능 데모용, 서버 랙 없음 |
+| Sketchfab CC0 / CC-BY 모델 | 업로더가 지정한 CC 라이선스 | CC0 ✅ / CC-BY ✅(저작자 표기 필수) | **브라우저 확인(2026-09-22)**: "server rack" + Downloadable + CC BY·CC0 필터로 첫 페이지 12건 이상 — "Server Rack", "Network Server Rack", "Server Racking System", "Server Rack and Console v3" 등. 개별 모델의 정확한 라이선스·폴리 수·용량은 **모델별 확인 필요** |
+| Sketchfab Store **Standard** | "may not … allow others to … access the 3D asset as a stand-alone file", 웹사이트에 재배포 금지 약관 게시 의무 | ❌ (GLB 를 브라우저에 내려주는 구조와 충돌) | 사용 금지 |
+| TurboSquid / CGTrader | 페이지 접근 불가(403 / 빈 응답) — 라이선스 미확인 | 미확인 | 유료 자산 존재. **승인 없이 구매·사용하지 않음** |
+
+### R-12-2. 실제 검색 결과
+
+| 필요 자산 | 실측 |
+|---|---|
+| HDRI(실내·스튜디오) | Poly Haven API `t=hdris&c=indoor` **301개**. 후보 `studio_small_03`(drei preset 과 동일 파일): 1k HDR 1,686,299B(≈1.6MB)·2k 6.4MB·4k 25MB. `.hdr`/`.exr` 1k~16k |
+| 금속·타공판·플라스틱 텍스처 | ambientCG API: `metal` 40+건(Metal009·032·034·038·041A·046A/B·048A/B/C·049A·050A·052C·053C·055A·061B·062C·063, CorrugatedSteel009), `perforated` → **SheetMetal001~004**, `plastic` → Plastic006·008·010·011·012A/B·013A·014A·015A·016A·017A·018B. CC0 |
+| 서버 랙·서버 glTF 모델 | Poly Haven 모델 521개 중 서버·랙·데이터센터 **0건**(`circuit_board`·`worn_metal_rack`(창고 선반)·`power_box_01` 만 인접). Sketchfab CC0/CC-BY 다수(위). Kenney·Quaternius 없음 |
+
+### R-12-3. 자산 확보 결정
+
+| 자산 | 결정 | 상태 |
+|---|---|---|
+| 환경맵 | Poly Haven `studio_small_03` **1k HDR**(1.6MB) 또는 유사 실내 스튜디오 1k. `public/3d/hdri/` 셀프호스팅 | 출처·용량 확정, 다운로드는 구현 단계 |
+| 랙 프레임 재질 | ambientCG `Metal0xx`(분체도장 금속) + `SheetMetal00x`(타공 도어) 1k~2k, KTX2 변환 | 후보 확정, 선택은 시각 검토 후 |
+| 범용 장비 모델 | **1순위** Sketchfab CC0 서버 랙·서버 모델을 모델별 라이선스 확인 후 채택(CC-BY 면 범례에 저작자 표기). **2순위(폴백)** 파라메트릭 자체 제작 — 19인치 규격 박스에 ambientCG 타공·금속 재질 + 베젤·LED 텍스처를 입힌 glTF(gltf-transform 로 제작). 유형별 6종: `server-1u`·`server-2u`·`server-4u`·`switch-1u`·`storage-4u`·`blank` | **미확정 — 모델별 라이선스·품질·용량 검토 과제(별도)**. 승인 없이 유료 구매 없음 |
+| 랙 프레임 모델 | Sketchfab CC0 42U 랙 또는 파라메트릭 제작(프레임·레일·도어 타공판) | 동일 |
+| 디코더 | three 패키지 내 `examples/jsm/libs/draco`·`basis` 복사 | 라이선스 three(MIT)/Draco(Apache-2.0)/Basis(Apache-2.0) — 확인 필요 시 파일 헤더 |
+
+### R-12-4. 용량 예산(FR-039)
+
+HDRI 1k 1.6MB + 랙 프레임 GLB ≤ 2MB + 장비 모델 6종 × ≤ 1MB + KTX2 텍스처 ≤ 4MB + 디코더 wasm ≈ 0.5MB → **≈ 14MB** 초기(목표 ≤ 15MB). 실측은 자산 확정 후.
+
+## R-13. 표현용 기본값 vs 데이터 사실 (FR-033·034)
+
+| 항목 | API 제공 여부(2026-09-22 실측) | 3D 처리 | 표기 |
+|---|---|---|---|
+| 랙 U 수 `totalUnits` | ✅ `Rack.totalUnits`, layout `units[]` 길이 | 데이터 사실 | — |
+| 장비 점유 U(`unit`·`occupied`·`unitId`) | ✅ layout `units[]` | 데이터 사실 — `startUnit`/`unitSize` 병합(DIFF-010) 그대로 | — |
+| 장비 유형·이름 | ✅ `assetType`·`assetName` | 데이터 사실(범례·툴팁) | — |
+| 장비 제조사·모델 | `RedfishSystem.manufacturer/model`(하드웨어 상세 — 클릭 후, BMC 연동 시만), `Asset.manufacturer/model`(자산 API — layout 과 조인 키 없음) | 외형 결정에 **사용 안 함**(FR-032). 툴팁 텍스트로만 | — |
+| 랙 물리 치수(폭·깊이·높이 mm) | ❌ 없음 | **기본값** EIA-310: 1U 44.45mm, 외폭 600mm, 깊이 1000mm | "표현용 기본값" |
+| 장비 깊이·앞면 디자인 | ❌ (`Asset.unitSize` 만, 조인 불가) | **범용 모델** by `assetType`+`unitSize` | "유형별 범용 모델" |
+| 랙 위치·좌표·방향 | ❌ `placement` 는 분류·장소·층·구역·열·위치 **문자열**(DIFF-021) | 목록 순서대로 X축 일렬 배치(**표현용**), 앞면만(DIFF-024) | "배치는 목록 순서" |
+| 앞/뒤 면, 케이블 | ❌ | 만들지 않음 | Out of Scope |
+
+## R-14. 기존 결정 재검토
+
+1. **R-3a 탭(semantic tablist)**: FR-002 개정으로 per-tab disabled 필요가 사라졌다. 설치 `Tabs` 는 `labels/components` 병렬 배열·밑줄형 시각으로 Figma 카드형과 여전히 다름 → **tablist 유지**, `value/onChange` 로 전환 기능 추가. 3D 탭 `disabled` 제거.
+2. **DIFF-021(3D 제외 근거)**: "기하 정보 없음" 사실은 그대로지만 결론이 바뀐다 — 제외가 아니라 **기본값·범용 모델로 대체 + 표기**(신규 DIFF-026~029).
+3. **FR-022 "3D 라이브러리 설치 금지"**: FR-040 으로 대체(승인 후 도입).
+4. **ui-contract §8 "Three.js/canvas/WebGL 코드 일절 없음"**: 폐기, §11 로 대체.
+5. **T044(다중 랙 성능 미검증)**: 3D 성능(SC-014) 검증도 같은 제약 — 개발용 다중 랙 응답 재현 필요.
+
+## R-15. 미해결·확인 필요
+
+1. **범용 장비·랙 모델의 최종 출처** — Sketchfab 후보 모델별 라이선스(CC0 vs CC-BY)·폴리 수·텍스처 용량 확인 후 채택 여부 결정. 적합한 CC0 가 없으면 파라메트릭 자체 제작(폴백). **유료 구매는 승인 필요**.
+2. **`@react-three/fiber` peer `react <19.3`** — 프로젝트가 React 19.3 으로 올릴 때 fiber 호환 릴리스 확인.
+3. **번들 크기 실측** — 도입 후 3D 청크 크기·2D 초기 번들 불변(SC-015) 측정.
+4. **다중 랙 실데이터 부재** — SC-014 성능 검증은 재현 데이터 의존.
+5. **후처리(SSAO/블룸)** — 1차 제외. 시각 검토에서 부족하면 `@react-three/postprocessing` 추가 검토(EffectComposer 는 WebGLRenderer 전용).
+6. **`Asset` API 와 layout 의 조인** — `Asset.unitSize`·`manufacturer`·`model` 을 layout `unitId` 와 연결할 키가 없다(2026-09-17 과 동일). 백엔드가 `assetId` 를 layout `units[]` 에 추가하면 다중 U 병합(DIFF-010)과 툴팁 정보가 데이터 사실로 승격된다 — 백엔드 요청 후보.
+
+## R-16. clarify 세션 결정 반영 (2026-09-22)
+
+| 항목 | 결정 | 영향 |
+|---|---|---|
+| 기준 장면 | 랙 20 · 장비 400 | SC-014 측정 장면. 초과분 LOD·생략 |
+| 보기 방식 | 단일 장면 + 포커스 모드(랙 클릭 → 카메라 이동, 타 랙 흐림, 전체 보기 복귀) | `focusedRackId` 상태, 카메라 애니메이션 ≤1초 |
+| 후면 | 360° 허용 + 범용 모델 후면(팬·PSU·포트 자리) 표시, 범례 표기 | 범용 모델 후면 형상 필요(자산 과제 B 요구사항에 추가), 케이블·커넥터 0 |
+| 자산 범위 | 무료 범용 모델만(CC0 우선·CC-BY 표기·자체 제작 폴백). 유료는 품질 미달 시 별도 승인 | R-12-3 확정. R-15-1 의 "유료 검토" 는 조건부로 축소 |
+| 성능·품질 | High/Standard 2단계(자동 감지 + 토글), 첫 프레임 ≤3초, High 60fps·Standard 30fps 하한 | drei `PerformanceMonitor`/`detect-gpu`(drei 의존성에 포함) 로 감지 후보 — plan 에서 확정 |
+
+**시각 품질 기준(FR-042~048)이 자산 과제의 수용 기준이 된다** — 후보 모델은 채택 전 FR-043(전면 요소)·FR-044(후면 요소)·FR-045(재질 3종·PBR 맵)·FR-048(로고·LED 없음 또는 제거 가능) 을 만족하는지 검토표로 기록한다.
+
+
+## R-17. drei API 검증 (2026-09-22, 공식 문서 drei.docs.pmnd.rs + GitHub master 소스 + camera-controls README)
+
+계획(plan M)에서 쓰는 API 를 문서로 확인했다. **미검증 항목은 명시**한다.
+
+| API | 확인 | 계획 사용 |
+|---|---|---|
+| `CameraControls` | 존재. camera-controls v3 래퍼(drei 10.5+). 모든 camera-controls 속성을 props 로 전달(`minDistance`·`maxDistance`·`minPolarAngle`·`maxPolarAngle`·`smoothTime`·`mouseButtons`·`touches`…), `makeDefault`·`regress`. ref 메서드 `setLookAt(px,py,pz,tx,ty,tz,enableTransition)`·`fitToBox(box3\|mesh, enableTransition, {padding…})`·`fitToSphere`·`setBoundary(box3)`. `smoothTime` 기본 0.25s | 포커스 모드·범위 제한·360° |
+| `useDetectGPU` | 존재(경로 `/misc/detect-gpu-use-detect-gpu`). Suspense 필수, **Canvas 밖 사용 가능**. 반환은 detect-gpu `getGPUTier()` 결과(`tier`·`isMobile` 문서화). 캐시 키 전역 1개 | 품질 초기값 |
+| `PerformanceMonitor` / `usePerformanceMonitor` | 존재. props `ms 250`·`iterations 10`·`threshold 0.75`·`bounds`·`flipflops`·`factor`·`step`·`onIncline`·`onDecline`·`onChange`·`onFallback`(호출 후 모니터 종료). api `{fps, factor, refreshrate, frames, averages}` | Standard 폴백(`flipflops 3`, `onFallback`) |
+| `AdaptiveDpr` / `AdaptiveEvents` | 존재. R3F `performance.regress()` 연동, `pixelated` prop | 카메라 조작 중 dpr 축소 |
+| `Outlines` | 존재. 부모 `mesh`·`skinnedMesh`·**`instancedMesh`** 지원. props `color`·`thickness 0.05`·`screenspace`·`opacity`·`transparent`·`angle` | hover 하이라이트(후처리 불필요) |
+| `Instances`/`Instance` | 존재. per-instance `color`·`position`·`onClick`·`onPointerOver` 문서화. `limit`·`range`. CPU 오버헤드 경고(수천 개 이상은 raw InstancedMesh) | 장비 6종 인스턴싱(400개 규모 적합) |
+| `Merged` | 존재(R-9). GLTF 노드 → 유형당 1 draw call | 대안 |
+| `Detailed` | 존재. `distances` 자식 순서 매핑. **`Instances` 내부 동작 미문서 → 미검증** | LOD 는 랙 프레임 단위로 한정(M-4) |
+| `Bounds`/`useBounds` | 존재. `refresh(obj).clip().fit()`, `moveTo`·`lookAt`, `margin`·`maxDuration`·`observe`. `to()` 는 현 문서에 없음 | 초기 프레이밍 대안(주 수단은 CameraControls.fitToBox) |
+| `useProgress` | 존재. `{active, progress, errors, item, loaded, total}`, DOM 어디서나 사용 가능 | 캔버스 밖 innogrid `Loading` + % |
+| `Html` | 존재. `center`·`distanceFactor`·`occlude`·`transform`·`zIndexRange`… `transform` 모드 흐림 이슈(#859) 주의 → transform 미사용 | 랙 상태·툴팁 오버레이 |
+| `Select`/`useSelect` | 존재(DOM only, 박스 다중 선택) | **미사용**(다중 선택 범위 밖) |
+| 의존성 | drei package.json: `camera-controls ^3.1.0`, `detect-gpu ^5.0.56`, `three-mesh-bvh ^0.8.3`, `suspend-react` | 추가 설치 불필요(drei 에 포함) |
+
+**Decision**: 카메라는 `OrbitControls` 대신 `CameraControls` — 포커스 모드의 부드러운 `fitToBox`/`setLookAt` 전환이 내장. LOD 는 `Detailed`+`Instances` 조합이 미검증이라 **랙 프레임 단위 LOD + 장비 거리 컬링**으로 설계.
+
+**미검증(구현 중 확인)**: `Detailed` 안의 `Instances`, detect-gpu 반환의 `fps`/`gpu` 필드, camera-controls v3 마이그레이션 세부.
+
+
+## R-18. 구현 실측 정정 (2026-09-22 구현)
+
+| 항목 | 계획 | 실측·조치 |
+|---|---|---|
+| 모델 자산(R-12-3) | Sketchfab CC0/CC-BY 채택 1순위 | Sketchfab 다운로드는 **로그인 계정 필요**로 자동 확보 불가. 사용자 결정(clarify Q3=A)으로 **파라메트릭 형상**을 코드로 생성(`components/three/geometry/rackFrameGeometry.ts`·`deviceGeometry.ts`). 랙 1종(totalUnits 별 캐시) + 장비 형상 4종(server/switch/storage/blank) × unitSize. 외부 모델 파일·라이선스 0. T059~T061·T063 은 미수행(해당 없음) |
+| 텍스처·HDRI | ambientCG·Poly Haven CC0 | **확보** — `public/3d/hdri/studio_small_03_1k.hdr`(1,686,299 B), `textures/{painted-metal(Metal032), brushed-metal(Metal049A), perforated(SheetMetal002, opacity 맵 포함), plastic(Plastic010)}` 1K JPG 16파일. 총 8,243,835 B. `manifest.json`·`LICENSES.md` 기록 |
+| GPU 티어 감지(R-17) | drei `useDetectGPU` | detect-gpu 는 벤치마크 JSON 을 **unpkg CDN** 에서 내려받아 FR-038(외부 CDN 금지) 위반 → 미사용. `WEBGL_debug_renderer_info` 렌더러 문자열 휴리스틱(내장/소프트웨어 GPU·모바일 UA → Standard) + `PerformanceMonitor onFallback` 하향 + 수동 토글 |
+| LOD | 랙 프레임 `Detailed` | `Detailed` 대신 카메라-장면 거리 임계(High 12m / Standard 6m)로 **세부 파트(레일 홀·베이 손잡이·포트·전원 버튼) InstancedMesh 의 visible 토글**. 인스턴싱과 충돌 없음 |
+| 인스턴싱 | drei `Instances`/`Merged` | 재질별 병합 지오메트리 + `InstancedMesh` 직접 관리(`setMatrixAt`·`setColorAt`). 랙 20·장비 400 장면 = **draw call 54**. hover/click 은 섀시·베젤 파트의 `instanceId` 로 해석. 포커스 시 타 랙은 인스턴스 색 어둡게(InstancedMesh 는 인스턴스별 불투명도 미지원) |
+| R3F Canvas 측정 | — | 컨테이너 최초 측정 누락으로 렌더러 미생성(300×150) 실측 → 표시 시 `resize` 이벤트 폴링(≤10회·100ms) |
+| 3D 데이터 조회 | 2D 큐 결과 소비 | `useVisibleRackIds` 는 hidden 2D 뷰포트에서 관측 불가 → 3D 탭 활성 시 `loadAll` 로 전체 layout 조회(DIFF-025 큐·동시 4건 재사용) |
+| 렌더 루프 | `frameloop` | `visible ? 'always' : 'never'` — 2D 탭에서 프레임 0 확인. 리소스는 dispose 하지 않아 복귀 비용 0(카메라 유지) |
+| 성능(SC-014) | High ≤16.7ms / Standard ≤33ms | GTX 1050 Ti, 20랙·400장비: High p95 16.8ms, Standard p95 16.8ms(60fps 상한). 첫 프레임 캐시 후 0.4s, 최초 3.0s(100Mbps 스로틀 미측정) |
+| 브라우저 제약 | — | 백그라운드 탭에서 rAF 정지 + 탭 discard/reload 로 검증 세션 소멸 → 전면 창에서만 측정 가능 |
+
+### R-12-6. 확보 자산 최종표 (SC-017)
+
+| 경로 | 출처 | 라이선스 | bytes |
+|---|---|---|---|
+| `/3d/hdri/studio_small_03_1k.hdr` | Poly Haven studio_small_03 | CC0 | 1,686,299 |
+| `/3d/textures/painted-metal/{color,normal,roughness,metalness}.jpg` | ambientCG Metal032 1K | CC0 | 1,452,980 |
+| `/3d/textures/brushed-metal/{color,normal,roughness,metalness}.jpg` | ambientCG Metal049A 1K | CC0 | 1,088,891 |
+| `/3d/textures/perforated/{color,normal,roughness,metalness,opacity}.jpg` | ambientCG SheetMetal002 1K | CC0 | 2,830,437 |
+| `/3d/textures/plastic/{color,normal,roughness}.jpg` | ambientCG Plastic010 1K | CC0 | 1,184,328 |
+| 랙·장비 형상 | 코드 생성(파라메트릭, EIA-310 기본값) | 프로젝트 소스 | — |
+
+CC-BY 자산 없음 → 범례 attribution 비어 있음. 유료 자산 구매·사용 없음.
+
+
+## R-19. 2차 개정 — 투박함의 원인 분석과 조치 (2026-09-22)
+
+사용자 지적("장비가 투박해 보임")을 형상·비율·재질·조명 4축으로 나누어 1차 구현(`screenshots/3d/2026-09-22_01~06`)을 분석했다.
+
+| 축 | 1차 원인 | 조치(2차) |
+|---|---|---|
+| 형상 | 섀시·베젤·트레이가 모두 날카로운 `BoxGeometry`. 트레이는 얇은 판 하나(손잡이·버튼 없음). 포트는 표면에 붙인 얇은 사각(깊이 0). 레일은 평판, 포스트는 단일 각재, 캐스터는 원통 하나 | `RoundedBoxGeometry`(three addons, 추가 의존성 없음)로 섀시·베젤·트레이·PSU·핸들 모서리 둥글림. 트레이 = 캐리어 + 래치 손잡이 + 해제 버튼 + 무점등 LED 슬릿 2 + 통풍 슬릿. `portRecess()` = 플라스틱 프레임 + 8mm 깊이 dark 구멍 + 안쪽 걸림쇠 슬릿. 레일 = L-프로파일(세로판+플랜지) + 브래킷 3단 + 볼트 머리. 포스트 안쪽 플랜지. 캐스터 = 바퀴 + 축 + 브래킷 + 레벨링 풋. 플린스 통풍 띠, 상판 타공, 측판 이음새 |
+| 비율 | 이어 폭·트레이 간격·포트 크기는 EIA 근사였으나 돌출 깊이가 모두 1~2mm 라 정면광에서 평면처럼 보임 | 트레이 돌출 4→9mm, 손잡이 +12mm, 포트 리세스 −8mm, PSU 리세스 10mm, 팬 프레임 6mm — 근접에서 실루엣이 생기도록 깊이 방향 변화를 3배 이상 |
+| 재질 | 5종 재질 자체는 맵 보유(FR-045 충족). 다만 밝은 배경(#eceef1) 위에서 어두운 도장(#3a3e45)이 저대비로 뭉개짐 | 도장 틴트 `#454a53`, 플라스틱 `#272b30` 로 한 단계 밝게. 배경을 차콜로 내려 상대 대비 확보. 브러시드 금속은 유지(림 라이트 반사 담당) |
+| 조명 | 방향광 1 + 헤미스피어 0.15 + IBL 0.65 — 밝은 배경에서 그림자면이 배경과 동일 명도 | 키(전면 우상 1.35/1.1) + 필(전면 좌하 0.45, 냉색) + 림(후면 상단 0.6, 청색) + 헤미스피어 0.35, IBL 0.55, exposure 1.15, fog 12~40m. 바닥 `#2c3038`(배경 `#1b1e24` 보다 밝음)로 실루엣 하단 경계. bloom 미사용(형태 가림 금지) |
+
+**기타 결정**
+- 배경은 씬 전용 상수 `SCENE_BACKGROUND` 하나로 호스트 div 배경과 `<color attach="background">` 를 묶어 캔버스 생성 전 깜빡임을 막는다. 페이지 테마·innogrid 토큰은 건드리지 않는다.
+- 상시 범례(`Rack3dLegend`) 제거 → `Rack3dToolbar`(1줄) + `Rack3dHelpModal`(innogrid `Modal`, `CronHelpModal` 패턴) + 칩 `Tooltip`. innogrid `IconButton` 아이콘 union 에 help/info 가 없어 텍스트 `Button` "도움말" 사용(접근 가능한 이름 확보).
+- 캔버스 높이: 상위 `MainContent` 가 `overflow-y:auto` 로 고정 높이를 주지 않아 `flex-1` 이 늘지 않았다(1차 실측 418px). `useAvailableHeight` 가 호스트 top→뷰포트 하단 거리를 ResizeObserver + resize 로 계산해 `style.height` 로 준다(동적 값이므로 inline style 예외).
+- 카메라 프레이밍은 `framed` ref 로 최초 1회·`resetToken`·랙 수 변화에만 실행. `size` 는 "300×150 기본 캔버스 → 실제 크기" 전이 감지에만 사용한다.
+- 외부 자산 추가 없음(형상은 코드 생성, 텍스처는 R-12-6 그대로). 라이선스 변동 없음.
+
+**실측(2026-09-22, GTX 1050 Ti, Chrome 152, 캔버스 1572×504)**
+- 버그 발견·수정: `RoundedBoxGeometry` 는 non-indexed 여서 indexed Box/Cylinder 와 `mergeGeometries` 가 실패("index attribute exists among all geometries, or in none") → painted(섀시)·brushed detail 버킷이 통째로 사라졌다. `mergeVertices` 로 인덱스화해 해결.
+- 조명 튜닝은 살아 있는 탭에서만 유효했다(백그라운드 탭은 rAF 정지 → 변경이 렌더에 반영되지 않아 오판). 최종: IBL 0.3 · 키 0.8/0.7 · 프론트 필 1.0(정면 낮은 각) · 림 0.5 · 헤미 0.3 · 노출 1.15 · 바닥 `#1a1c21`.
+- 기준 장면 20랙·400장비(High, 그림자): draw call 139(1차 54), 삼각형 8.75M(1차 521k), 10초 궤도 회전 600프레임 avg 16.67ms · **p95 16.8ms(60fps 유지)**. 랙 1개: 66 call · 82k tri. 3D 탭 클릭→렌더러 0.45s(캐시)/2.2s(최초).
+- 도움말: Modal 4섹션 표시, Esc 닫힘, 닫힌 뒤 툴바 28px 1줄, 정적 문구 DOM 0건, 대체 표현 배지 19개 유지.
+- 높이: 1920×855 뷰포트에서 캔버스 418 → 504~560px(툴바 28px). 상위 컨테이너 위 220px 삽입 시 호스트 506→360(최소값), 캔버스 504→358, aspect 3.12→4.39 갱신, 카메라 위치·타깃 불변, 제거 시 복원. 창 자체 리사이즈는 최대화 창이라 도구로 바꿀 수 없어 이 방식으로 대체(작은 창 실기기 확인은 남음).
+
+**남은 품질 제약**(2차 후): 파라메트릭 형상이라 실제 제품 수준의 곡면·각인·라벨은 없다(의도적 — FR-048). 노멀 맵은 표면 재질용이며 트레이·포트의 미세 챔퍼는 형상 폴리곤으로만 표현된다. 기준 장면 삼각형 수는 1차 521k → 8.75M 으로 크게 늘었다(소형 파트 rbox segments 1·나사 8각 적용 후 재측정 **5.03M**, 139 call, p95 16.8ms 유지). 내장 GPU 에서는 Standard 티어(LOD 6m·dpr≤1)로 자동 전환되며, 필요 시 LOD 거리를 더 줄이는 것이 다음 조정 지점이다. 바닥·상판 등 수평면이 여전히 수직면보다 밝다(HDRI 상부 광원 특성) — 정면 필로 보완했으나 전면 베젤 대비는 실물보다 낮다.

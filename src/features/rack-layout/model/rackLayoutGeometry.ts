@@ -50,3 +50,21 @@ export function buildRackSegments(totalUnits: number, devices: RackDevice[]): Ra
   }
   return segments
 }
+
+// ---------------------------------------------------------------------------
+// 3D 좌표 (specs/019 FR-031·047, data-model §18, 3d-view-contract §2)
+// 2D `buildRackSegments` 와 같은 `startUnit`·`unitSize` 를 읽는다 — 좌표계는 이 파일 한 곳.
+// U1 = 랙 최하단(DIFF-024). 치수는 표현용 기본값(rack3dDefaults, DIFF-026)이며 데이터 사실이 아니다.
+// ---------------------------------------------------------------------------
+
+import { RACK_3D_DEFAULTS, type Rack3dDefaults } from './rack3dDefaults'
+
+/** 장비 하단의 랙 로컬 Y(m) = baseHeightM + (startUnit − 1) × unitHeightM */
+export function unitToLocalY(startUnit: number, d: Rack3dDefaults = RACK_3D_DEFAULTS): number {
+  return d.baseHeightM + (startUnit - 1) * d.unitHeightM
+}
+
+/** U 수 → 높이(m). 렌더 높이는 항상 데이터 `unitSize` 를 따른다(FR-047). */
+export function unitsToHeight(unitSize: number, d: Rack3dDefaults = RACK_3D_DEFAULTS): number {
+  return unitSize * d.unitHeightM
+}

@@ -86,3 +86,20 @@ Figma 13:128593(전체 화면)·13:148416(개별 랙)과 백엔드 OpenAPI(`http
 3. **`assetType` 값 집합**(DIFF-011) — layout의 `assetType`이 `Asset.type` enum을 벗어난다. 확정 목록을 받으면 매핑 표를 갱신한다.
 4. **랙 편집 API**(DIFF-017) — 제공 계획 확인 시 별도 단계로 다룬다.
 5. **랙 수 증가 시 필터·검색**(DIFF-006/008/020) — 서버 `keyword`·옵션·일괄 layout API가 생기면 서버 처리로 전환한다.
+
+
+---
+
+## 3D 확장 (2026-09-22) — API 부재 항목의 표현 대체
+
+`/v3/api-docs` 재확인(2026-09-22): `Rack`·layout·`UnitHardware`·`Asset` 스키마는 2026-09-17 계약과 동일하며 3D 기하 필드가 없다. DIFF-021 의 "제외" 결론을 아래로 대체한다.
+
+| ID | 화면 요구 | API 계약(실측) | 결정 | 근거 | 영향 범위 |
+|---|---|---|---|---|---|
+| RACK-LAYOUT-API-UI-DIFF-026 | 랙 물리 치수(폭·깊이·U 높이)로 3D 랙 프레임 렌더(FR-030·033) | `Rack` 에 치수 필드 **없음**(`totalUnits`·`powerCapacityKw`·위치 문자열만) | **EIA-310 표현용 기본값**(1U 44.45mm·외폭 600·깊이 1000mm)을 `rack3dDefaults` 상수로 두고 범례에 "표현용 기본값" 표기. 데이터로 오해되지 않게 툴팁에 치수를 데이터처럼 표시하지 않는다 | 데이터에 없는 값을 사실처럼 꾸미지 않음(사용자 지시) | `model/rack3dDefaults.ts`, 범례 |
+| RACK-LAYOUT-API-UI-DIFF-027 | 랙 3D 위치·방향(FR-033) | layout `placement` 는 `category/location/floorNo/zoneName/rowNo/positionNo` **문자열**. 좌표·방향·면 없음(DIFF-021·024 동일) | 필터 결과 **목록 순서대로 X축 일렬** 배치, 앞면 단일. 열·통로·층 평면을 만들지 않는다. 범례 "배치는 목록 순서(실제 위치 아님)" | 문자열을 좌표로 해석하는 것은 추측 | `placeRacks`, 범례 |
+| RACK-LAYOUT-API-UI-DIFF-028 | 장비 외형(제조사·모델별 전면 디자인, FR-032) | layout `units[]` 는 `assetName`·`assetType` 만. `RedfishSystem.manufacturer/model` 은 클릭 후·BMC 연동 시만. `Asset.manufacturer/model/unitSize` 는 layout 과 **조인 키 없음**(`/api/v1/assets` 는 2026-09-17 실측 빈 배열) | **유형별 범용 모델**(`assetType`+`unitSize` → `DeviceModelKey`). 매핑 밖·로딩 실패 → `blank` + "대체 표현" 표기. 이름·제조사 문자열로 외형 추론 금지. "실제 장비 재현" 표기 금지(FR-034) | 검증되지 않은 외형은 사실 왜곡 | `rackPresentation.modelKeyForDevice`, 툴팁·범례 |
+| RACK-LAYOUT-API-UI-DIFF-029 | 장비 깊이·앞/뒤 실장·케이블·후면 구성(FR-030·044) | 없음 | 장비 깊이는 범용 모델 고정값(표현용), 모든 장비 앞면 실장, **카메라 360° 허용 + 범용 모델 후면 형상 표시**(clarify 2026-09-22 Q3), 케이블·커넥터·PDU 배선·후면 실장 장비 없음, 범례에 후면 문구 | 후면 형상은 범용 모델의 일부이며 데이터 주장이 아님을 표기 | 범례·`Device3d` 후면 |
+| RACK-LAYOUT-API-UI-DIFF-030 | 3D 탭 활성(FR-002 개정) — DIFF-021 결론 갱신 | (동일) | DIFF-021 의 "3D 제외 유지" 를 **폐기**하고 DIFF-026~029 의 대체 규칙으로 3D 를 구현한다. 기하 정보 부재 사실 기록은 유지 | 사용자 범위 변경(2026-09-22) | `RackLayoutTabs`(disabled 제거), 3D 패널 신설 |
+
+**백엔드 요청 후보(구현 비차단)**: layout `units[]` 에 `assetId`(→ `Asset.unitSize/manufacturer/model` 조인), `Rack` 에 `widthMm/depthMm/heightMm`·`orientation`, 랙 좌표(`x/y/rotation`). 추가되면 DIFF-026~028 의 기본값·범용 모델을 데이터 값으로 교체한다.
