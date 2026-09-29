@@ -386,6 +386,21 @@ MVP = Phase 1~3(US1 발생 이력 조회). 이후 US2·US3로 P1 완성 → 마�
 
 **진행 상태 (2026-09-29 구현)**: Phase 24~30 코드 완료(T091~T094·T096~T103·T105~T112), 테스트 T114~T117·T119·T121·T122 통과(19건, `npm test`), T123 lint 0·build 성공. **미완**: T095 실측(계정 미보유), T104(DIFF-045 사용자 결정), T118·T120(훅 테스트 — 내장 러너 한계, 코드 확인만), T124~T128 브라우저 검증(세션에 브라우저 도구 없음 + 403 미해소). 설계 대비 차이: 필터 옵션 밖 값 복귀 로직을 컴포넌트 2곳이 공유하도록 `components/useSyncFilterWithOptions.ts` 1파일 신설(plan "신규 파일 0" 예외 — 중복 방지). 상세 ViewModel에 `roleName` 원값 필드도 추가(`areaId`와 대칭).
 
+## Phase 33: 알람 종류 선택 (2026-09-29 사용자 요청 — DIFF-052, FR-054)
+
+- [X] T129 [US5] `PolicyDraft.kind: 'metric' | 'log'` + `logLevel`·`logKeyword`, `preserve.alarmType` 제거(kind 가 대체) in `src/features/alarm/types/alarm.ts`
+- [X] T130 [US5] `ConditionRequest` 메트릭 필드 optional + `logLevel`·`logKeyword`; `toCondition` log 분기, `toPolicyRequest alarmType=kind`, `draftFromDetail kind=alarmType` in `src/features/alarm/api/alarmApi.ts`·`alarmMapper.ts`
+- [X] T131 [US5] 카드 2장 선택 가능(role=radio 버튼, draft.kind 표시), 종류 변경 시 조건 초기화 in `src/features/alarm/components/WizardStepTarget.tsx`
+- [X] T132 [US5] 2단계 로그 조건 UI(로그 레벨 Select·키워드 Input), 로그면 카탈로그·미리보기·임계값 미렌더 in `src/features/alarm/components/WizardStepCondition.tsx`
+- [X] T133 [US5] 요약 알람 종류·로그 레벨·키워드 행, 페이지 `isStepValid`·`STEP_BY_FIELD`·종류 변경 안내·카탈로그 훅 조건 in `WizardStepSummary.tsx`·`src/pages/observability/AlarmPolicyWizardPage.tsx`
+- [X] T134 테스트 — LOG payload·필수 순서·편집 kind 프리필 in `tests/alarm/alarmMapper.test.ts`
+- [ ] T135 브라우저 검증 — 카드 전환·조건 초기화 안내·로그 조건 입력·요약·제출(서버 400 표시). **백엔드 LOG 개방 전 정상 생성 불가**
+
+## Phase 34: 대상 범위 UI 제거 (2026-09-29 사용자 요청 — DIFF-053)
+
+- [X] T136 [US5] 대상 범위 라디오·개별 대상 Select 제거, targetScope 'all' 기본, 역할·배포영역 변경 시 ALL 전환, INDIVIDUAL 보존 안내 in `src/features/alarm/components/WizardStepTarget.tsx`·`WizardStepSummary.tsx`; 테스트 갱신 `tests/alarm/alarmMapper.test.ts`
+- [X] T137 조사 기록 — 대상 자원 후보 API 부재·id 체계·후보 소스 4종 in `api-ui-differences.md` DIFF-053
+
 ## Dependencies & Execution Order (Phase 2)
 
 - Phase 13: T040 → T045. T041은 계정·권한 종속(코드 진행 불필요).

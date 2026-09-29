@@ -57,12 +57,17 @@ export default function WizardStepSummary({ draft, metricLabel, metricUnit, role
       <div className="flex flex-col gap-3">
         <SectionTitle>대상 선택</SectionTitle>
         <SummaryBox>
+          <SummaryRow label="알람 종류" value={draft.kind === 'log' ? '로그 알람' : '메트릭 알람'} />
           <SummaryRow label="정책명" value={draft.name || '-'} />
           <SummaryRow label="역할" value={roleLabel ?? draft.role ?? '-'} />
           <SummaryRow label="배포영역" value={deployZoneLabel ?? draft.deployZone ?? '-'} />
           <SummaryRow label="대상 자원 유형" value={resourceTypeText} />
-          <SummaryRow label="범위" value={scopeText} />
-          <SummaryRow label="대상 자원" value={targetText} />
+          {draft.targetScope === 'individual' && (
+            <>
+              <SummaryRow label="범위" value={scopeText} />
+              <SummaryRow label="대상 자원" value={targetText} />
+            </>
+          )}
           <SummaryRow label="설명" value={draft.description || '-'} />
         </SummaryBox>
       </div>
@@ -70,9 +75,18 @@ export default function WizardStepSummary({ draft, metricLabel, metricUnit, role
       <div className="flex flex-col gap-3">
         <SectionTitle>조건 설정</SectionTitle>
         <SummaryBox>
-          <SummaryRow label="메트릭 유형" value={draft.metricType ?? '-'} />
-          <SummaryRow label="메트릭" value={metricLabel ?? draft.metric ?? '-'} />
-          <SummaryRow label="조건" value={conditionText} />
+          {draft.kind === 'log' ? (
+            <>
+              <SummaryRow label="로그 레벨" value={draft.logLevel === null ? '-' : LEVEL_LABELS[draft.logLevel]} />
+              <SummaryRow label="키워드" value={draft.logKeyword.trim() || '-'} />
+            </>
+          ) : (
+            <>
+              <SummaryRow label="메트릭 유형" value={draft.metricType ?? '-'} />
+              <SummaryRow label="메트릭" value={metricLabel ?? draft.metric ?? '-'} />
+              <SummaryRow label="조건" value={conditionText} />
+            </>
+          )}
           <SummaryRow
             label="알람 레벨"
             value={

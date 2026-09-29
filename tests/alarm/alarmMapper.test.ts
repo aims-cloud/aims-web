@@ -32,6 +32,8 @@ const FULL_DRAFT: PolicyDraft = {
   metric: 'CPU_USED_PERCENT',
   threshold: '80',
   operator: '초과',
+  logLevel: null,
+  logKeyword: '',
   level: 'critical',
   recipients: [{ id: 'u1', name: '홍길동', type: 'person' }],
   channels: { email: true, sms: false },
@@ -237,11 +239,41 @@ test('편집 프리필에 값이 없으면 role·deployZone 은 null(빈 문자�
 test('역할·영역이 바뀐 편집은 보존 대상(preserve.targetResourceIds)을 비워 INDIVIDUAL 제출을 막는다(T103)', () => {
   const detail = mapPolicyDetail(DETAIL_DTO)
   const draft = draftFromDetail(detail, [], ['node-1'])
-  // WizardStepTarget.handleRoleChange 와 동일한 patch
-  const changed = { ...draft, role: 'r2', deployZone: null, targetIds: [], preserve: { ...draft.preserve!, targetResourceIds: [] } }
-  const body = toPolicyRequest({ ...changed, deployZone: 'mdc-z', metricType: 'CPU', metric: 'CPU_USED_PERCENT', operator: '초과', threshold: '90' })
-  assert.ok(isValidationError(body) && body.field === 'targetIds')
-  const asAll = toPolicyRequest({ ...changed, deployZone: 'mdc-z', targetScope: 'all', metricType: 'CPU', metric: 'CPU_USED_PERCENT', operator: '초과', threshold: '90' })
+  // WizardStepTarget.handleRoleChange 와 동일한 patch — 범위 UI 가 없으므로 ALL 로 전환(DIFF-053)
+  const changed = {
+    ...draft,
+    role: 'r2',
+    deployZone: null,
+    targetScope: 'all' as const,
+    targetIds: [],
+    preserve: { ...draft.preserve!, targetResourceIds: [] },
+  }
+  const asAll = toPolicyRequest({ ...changed, deployZone: 'mdc-z', metricType: 'CPU', metric: 'CPU_USED_PERCENT', operator: '초과', threshold: '90' })
   assert.ok(!isValidationError(asAll))
+  assert.equal(asAll.targetScope, 'ALL')
   assert.deepEqual(asAll.targetResourceIds, [])
+})
+
+// ── DIFF-052 로그 알람 ─────────────────────────────────────────
+
+test('로그 알람: alarmType LOG, condition 은 logLevel·logKeyword·level 만(메트릭 필드 없음)', () => {
+  const body = toPolicyRequest({ ...FULL_DRAFT, kind: 'log', metricType: null, metric: null, threshold: null, operator: null, logLevel: 'warning', logKeyword: ' OOM ' })
+  assert.ok(!isValidationError(body))
+  assert.equal(body.alarmType, 'LOG')
+  assert.deepEqual(body.condition, { logLevel: 'WARNING', logKeyword: 'OOM', level: 'CRITICAL' })
+})
+
+test('로그 알람 필수: logLevel → logKeyword 순으로 검증', () => {
+  const noLevel = toPolicyRequest({ ...FULL_DRAFT, kind: 'log', logLevel: null, logKeyword: 'x' })
+  assert.ok(isValidationError(noLevel) && noLevel.field === 'logLevel')
+  const noKeyword = toPolicyRequest({ ...FULL_DRAFT, kind: 'log', logLevel: 'info', logKeyword: '   ' })
+  assert.ok(isValidationError(noKeyword) && noKeyword.field === 'logKeyword')
+})
+
+test('편집 프리필: 상세 alarmType 이 kind 로 들어가고 LOG 정책도 조건은 재입력', () => {
+  const draft = draftFromDetail(mapPolicyDetail({ ...DETAIL_DTO, alarmType: 'LOG', targetScope: 'ALL' }), [], [])
+  assert.equal(draft.kind, 'log')
+  assert.equal(draft.logLevel, null)
+  assert.equal(draft.logKeyword, '')
+  assert.equal(draftFromDetail(mapPolicyDetail(DETAIL_DTO), [], []).kind, 'metric')
 })

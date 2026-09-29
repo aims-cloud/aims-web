@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { RadioGroupButton, Select } from '@innogrid/ui'
+import { Input, RadioGroupButton, Select } from '@innogrid/ui'
 import { alarmErrorMessage, useMetricCatalog } from '../api/alarmQueries'
 import { OPERATOR_OPTIONS, PREVIEW_INTERVAL_OPTIONS, THRESHOLD_OPTIONS } from '../model/options'
 import type { AlarmLevel, OptionItem, PolicyDraft } from '../types/alarm'
@@ -44,8 +44,10 @@ interface WizardStepConditionProps {
  * 제한: DIFF-022 확인 후 trend 호출 연결. 조건 재입력은 편집 필수(DIFF-025)
  */
 export default function WizardStepCondition({ draft, onPatch, showErrors, notice }: WizardStepConditionProps) {
+  const isLog = draft.kind === 'log'
   const [previewInterval, setPreviewInterval] = useState<OptionItem | null>(PREVIEW_INTERVAL_OPTIONS[0])
-  const catalog = useMetricCatalog(draft.resourceType)
+  // 로그 알람은 메트릭 카탈로그가 필요 없다(DIFF-052)
+  const catalog = useMetricCatalog(isLog ? null : draft.resourceType)
 
   const groups = catalog.data ?? []
   const typeOptions: OptionItem[] = groups.map((group) => ({ value: group.metricType, label: group.metricType }))
@@ -70,11 +72,44 @@ export default function WizardStepCondition({ draft, onPatch, showErrors, notice
           <span className="text-[13px] font-semibold text-gray-900">기존 조건 (참고)</span>
           <span className="text-[13px] font-medium text-gray-600">{draft.sourceCriterion}</span>
           <span className="text-xs font-medium text-gray-300">
-            저장 시 조건은 아래 입력 값으로 전체 교체됩니다. 메트릭·연산자·임계값을 다시 선택해주세요.
+            저장 시 조건은 아래 입력 값으로 전체 교체됩니다. {isLog ? '로그 레벨·키워드를' : '메트릭·연산자·임계값을'} 다시 입력해주세요.
           </span>
         </div>
       )}
 
+      {isLog && (
+        /* ALARM-API-UI-DIFF-052: 로그 알람 조건 — Figma 화면 없음. 메트릭 단계 레이아웃(2열 필드)을 따라 최소 구성 */
+        <div className="flex flex-col gap-2.5">
+          <FieldLabel>로그 조건</FieldLabel>
+          <div className="flex flex-col gap-4 rounded-md border border-gray-75 p-5">
+            <div className="flex gap-2.5">
+              <div className="flex min-w-0 flex-1 flex-col gap-2.5">
+                <FieldLabel required>로그 레벨</FieldLabel>
+                <Select
+                  options={LEVEL_CHOICES}
+                  value={findOption(LEVEL_CHOICES, draft.logLevel)}
+                  onChange={(next) => onPatch({ logLevel: (next?.value as AlarmLevel | undefined) ?? null })}
+                  placeholder="선택해주세요."
+                  errMessage={showErrors && draft.logLevel === null ? '로그 레벨을 선택해주세요.' : undefined}
+                />
+              </div>
+              <div className="flex min-w-0 flex-1 flex-col gap-2.5">
+                <FieldLabel required>키워드</FieldLabel>
+                <Input
+                  value={draft.logKeyword}
+                  onChange={(e) => onPatch({ logKeyword: e.target.value })}
+                  placeholder="키워드를 입력해주세요."
+                  customSize={{ width: '100%' }}
+                  variant={showErrors && draft.logKeyword.trim() === '' ? 'err' : 'default'}
+                  errMessage={showErrors && draft.logKeyword.trim() === '' ? '키워드를 입력해주세요.' : undefined}
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {!isLog && (
       <div className="flex flex-col gap-2.5">
         <FieldLabel>메트릭 선택</FieldLabel>
         <div className="flex flex-col gap-4 rounded-md border border-gray-75 p-5">
@@ -127,10 +162,12 @@ export default function WizardStepCondition({ draft, onPatch, showErrors, notice
           </div>
         </div>
       </div>
+      )}
 
       <div className="flex flex-col gap-2.5 mb-10">
         <FieldLabel>조건</FieldLabel>
         <div className="flex flex-col gap-4 rounded-md border border-gray-75 p-5">
+          {!isLog && (
           <div className="flex gap-2.5">
             <div className="flex min-w-0 flex-1 flex-col gap-2.5">
               <FieldLabel required>{unit === null ? '임계값' : `임계값 (${unit})`}</FieldLabel>
@@ -153,6 +190,7 @@ export default function WizardStepCondition({ draft, onPatch, showErrors, notice
               />
             </div>
           </div>
+          )}
           <div className="flex flex-col gap-2.5">
             <FieldLabel>알람 레벨</FieldLabel>
             <RadioGroupButton

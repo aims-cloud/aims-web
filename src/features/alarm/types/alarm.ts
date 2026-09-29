@@ -155,8 +155,8 @@ export interface DraftRecipient {
 
 /** 마법사 1~3단계 입력 상태 — AlarmPolicyWizardPage 지역 useState로만 산다(FR-023) */
 export interface PolicyDraft {
-  /** 알람 종류 — 메트릭 알람만 선택 가능(Figma 24:74640) */
-  kind: 'metric'
+  /** 알람 종류 — API alarmType METRIC|LOG (ALARM-API-UI-DIFF-052: 2026-09-29 사용자 요청으로 로그 알람 선택 허용) */
+  kind: AlarmKind
   name: string
   /** API roleName 값(role-candidates.roleName) — 2026-09-29 계약 */
   role: string | null
@@ -170,14 +170,19 @@ export interface PolicyDraft {
   metric: string | null
   threshold: string | null
   operator: string | null
+  /** 로그 알람 조건 — Condition.logLevel(enum)·logKeyword. kind 'log' 일 때만 사용 */
+  logLevel: AlarmLevel | null
+  logKeyword: string
   level: AlarmLevel
   recipients: DraftRecipient[]
   channels: { email: boolean; sms: boolean }
   /** 편집 시 기존 조건 문자열(읽기 전용 참고 — ALARM-API-UI-DIFF-025) */
   sourceCriterion: string | null
   /** 편집(PUT 전체 교체) 시 UI가 편집하지 않는 서버 값 보존 (ALARM-API-UI-DIFF-037) */
-  preserve: { alarmType: 'METRIC' | 'LOG'; durationSeconds: number; targetResourceIds: string[] } | null
+  preserve: { durationSeconds: number; targetResourceIds: string[] } | null
 }
+
+export type AlarmKind = 'metric' | 'log'
 
 export type WizardMode = 'create' | 'edit'
 
