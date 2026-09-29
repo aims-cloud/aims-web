@@ -1,6 +1,9 @@
 import { useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { DateField, IconButton, SearchInput, Select, type DateValue } from '@innogrid/ui'
-import { alarmErrorMessage, useAlarmHistories } from '../api/alarmQueries'
+import { findOptionByValue } from '../api/alarmMapper'
+import { alarmErrorMessage, alarmKeys, toOptionSelectState, useAlarmHistories, useAreaOptions, useRoleOptions } from '../api/alarmQueries'
+import { useSyncFilterWithOptions } from './useSyncFilterWithOptions'
 import {
   initialHistoryQuery,
   isValidRange,
@@ -71,8 +74,16 @@ export default function AlarmHistoryPanel({ variant = 'full', policyId, scope }:
 
   const rangeValid = isValidRange(applied.from, applied.to)
   const histories = useAlarmHistories(applied, rangeValid)
+  const queryClient = useQueryClient()
 
   const applyFilter = (patch: Parameters<typeof withHistoryFilter>[1]) => setApplied((prev) => withHistoryFilter(prev, patch))
+
+  // 역할·배포영역 옵션 — 스코프·정책 탭에서는 Select 자체를 그리지 않으므로 조회하지 않는다(DIFF-048)
+  const showScopeFilters = variant === 'full' && scope === undefined
+  const roleOptions = useRoleOptions(showScopeFilters)
+  const areaOptions = useAreaOptions(applied.roleName, showScopeFilters)
+  useSyncFilterWithOptions(roleOptions, applied.roleName, () => applyFilter({ roleName: null }))
+  useSyncFilterWithOptions(areaOptions, applied.areaId, () => applyFilter({ areaId: null }))
 
   const handlePreset = (option: OptionItem | null) => {
     setPresetOption(option)
@@ -99,6 +110,8 @@ export default function AlarmHistoryPanel({ variant = 'full', policyId, scope }:
     setRangeStart(fromIsoDate(initial.from))
     setRangeEnd(fromIsoDate(initial.to))
     setKeyword('')
+    // 옵션 재조회 경로 ① (DIFF-049) — 실패한 옵션도 새로고침으로 다시 시도한다
+    void queryClient.invalidateQueries({ queryKey: alarmKeys.options })
   }
 
   return (
@@ -117,31 +130,23 @@ export default function AlarmHistoryPanel({ variant = 'full', policyId, scope }:
               placeholder="선택해주세요."
               customSize={{ width: 180 }}
             />
-            {variant === 'full' && scope === undefined && (
+            {showScopeFilters && (
               <>
-                {/*
-                  ALARM-API-UI-DIFF-005 (specs/010-alarm-management/api-ui-differences.md)
-                  화면: 역할·배포영역 Select (fixture 옵션)
-                  Swagger: 요청 roleId·deploymentId — 옵션 API(root/roles roleName, deploy-zones Map)와의 키 대응 미기재
-                  처리: 확인 전 조회 실패(isError) 비활성으로 표시, 값을 가정한 매핑 없음(alarmQueries.useRoleOptions 참조)
-                  제한: 백엔드 확인 후 옵션 로딩·onChange 연결
-                */}
+                {/* 역할·배포영역 옵션은 role-candidates·area-candidates(DIFF-043·044, alarmQueries 참조). '전체' = value null = 파라미터 미전달 */}
                 <Select
                   label="역할"
-                  options={[]}
-                  value={null}
-                  isError
-                  isDisabled
-                  placeholder="-"
+                  options={roleOptions.data ?? []}
+                  value={findOptionByValue(roleOptions.data ?? [], applied.roleName)}
+                  onChange={(next) => applyFilter({ roleName: next?.value ?? null })}
+                  {...toOptionSelectState(roleOptions, 'filter')}
                   customSize={{ width: 160 }}
                 />
                 <Select
                   label="배포영역"
-                  options={[]}
-                  value={null}
-                  isError
-                  isDisabled
-                  placeholder="-"
+                  options={areaOptions.data ?? []}
+                  value={findOptionByValue(areaOptions.data ?? [], applied.areaId)}
+                  onChange={(next) => applyFilter({ areaId: next?.value ?? null })}
+                  {...toOptionSelectState(areaOptions, 'filter')}
                   customSize={{ width: 180 }}
                 />
               </>

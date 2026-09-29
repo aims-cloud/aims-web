@@ -1,6 +1,6 @@
 # Contract: 알람 Query·Mutation·Mapper 계약 (Phase 2)
 
-**Feature**: 010-alarm-management | 파일: `src/features/alarm/api/alarmApi.ts`(DTO·fetch), `alarmMapper.ts`, `alarmQueries.ts`, `model/alarmQuery.ts`. Phase 1 fixture 경계(`model/fixtures.ts`·`listFilters.ts`)를 대체한다. 컴포넌트는 Phase 1 ViewModel(`types/alarm.ts`)만 소비한다.
+**Feature**: 010-alarm-management | **갱신 2026-09-29**: 역할·배포영역 옵션(DIFF-043~049) — 아래 §1·§2·§4의 `roleId/deploymentId`·`fetchRoleOptions/fetchDeployZones`는 §6으로 대체(구현 전) | 파일: `src/features/alarm/api/alarmApi.ts`(DTO·fetch), `alarmMapper.ts`, `alarmQueries.ts`, `model/alarmQuery.ts`. Phase 1 fixture 경계(`model/fixtures.ts`·`listFilters.ts`)를 대체한다. 컴포넌트는 Phase 1 ViewModel(`types/alarm.ts`)만 소비한다.
 
 공통 클라이언트: `apiClient.get/post/put/delete<T>`는 envelope `data`를 반환하고 비-2xx·`success:false`는 `ApiError`로 throw(`specs/023-common-api-auth/contracts/api-client-contract.md`).
 
@@ -9,8 +9,8 @@
 ```ts
 export interface AppliedHistoryQuery {
   level: AlarmLevel | null          // null = 전체(미전달). API level[] 1개로 전송
-  roleId: string | null
-  deploymentId: string | null
+  roleName: string | null              // 2026-09-29 §6: 필터 역할(옛 roleId). scope 있으면 null 고정
+  areaId: string | null                // 2026-09-29 §6: 필터 배포영역(옛 deploymentId). 역할 변경 시 null
   from: string | null               // 'YYYY-MM-DD' 로컬 (DIFF-003·034)
   to: string | null
   keyword: string                   // '' = 미전달
@@ -26,7 +26,7 @@ export function withHistoryFilter(q, patch): AppliedHistoryQuery   // page → 1
 export function withHistoryPage(q, page): AppliedHistoryQuery
 
 export interface AppliedPolicyQuery {
-  roleId: string | null; deploymentId: string | null; keyword: string
+  roleName: string | null; areaId: string | null; keyword: string   // 2026-09-29 §6 (옛 roleId/deploymentId)
   page: number; size: number
   sort: { column: 'createdAt'; direction: 'asc' | 'desc' } | null   // null = createdAt,desc
 }
@@ -52,7 +52,7 @@ fetch 함수(모두 `signal?` 수용, GET은 `apiClient.get`, 변경은 `post/pu
 | `duplicatePolicy(policyId)` | `POST /policies/{id}/duplicate` (body 없음) |
 | `fetchPolicyResources(policyId, params)` / `fetchPolicyRecipients(policyId)` | `GET /policies/{id}/resources`, `/recipients` |
 | `fetchRecipientCandidates(keyword?)` / `fetchMetricCatalog(resourceType?)` | `GET /policies/recipient-candidates`, `/metric-catalog` |
-| `fetchRoleOptions()` / `fetchDeployZones()` | `GET /monitoring/resource-explorer/root/roles?size=100`, `GET /topology/deploy-zones` (DIFF-005 미확정 — 키 확인 후 mapper) |
+| ~~`fetchRoleOptions()` / `fetchDeployZones()`~~ → `fetchRoleCandidates()` / `fetchAreaCandidates(roleName?)` | ~~root/roles, deploy-zones~~ → `GET /monitoring/alarms/policies/role-candidates`, `GET .../area-candidates?roleName=` (2026-09-29 §6, DIFF-043·044) |
 | `fetchNodeTrend(nodeId, metric, interval)` | `GET /monitoring/resource-explorer/node/{nodeId}/metrics/trend` (DIFF-022 확인 전 미호출) |
 
 ## 3. Mapper (`api/alarmMapper.ts`) — 순수 함수, 위장 대신 `MappingError(field)` throw(값 미포함)
@@ -97,7 +97,7 @@ export const alarmKeys = {
   candidates: (keyword) => ['alarms','recipient-candidates', keyword] as const,
   catalog: (resourceType) => ['alarms','metric-catalog', resourceType] as const,
   roleOptions: ['alarms','options','roles'] as const,
-  deployZoneOptions: ['alarms','options','deploy-zones'] as const,
+  deployZoneOptions: ['alarms','options','deploy-zones'] as const,   // 2026-09-29 §6: areaOptions(roleName) 로 대체
 }
 useAlarmHistories(q, enabled)            // enabled = isValidRange
 useAlarmDeliveries(alarmId)              // 확장 시 마운트
@@ -106,7 +106,7 @@ useAlarmAcknowledgement(alarmId, enabled)
 useAlarmPolicies(q) · useAlarmPolicy(policyId: string | null)   // enabled: /^\d+$/
 useAlarmPolicyResources(policyId, q) · useAlarmPolicyRecipients(policyId)
 useRecipientCandidates(keyword) · useMetricCatalog(resourceType | null)
-useRoleOptions() · useDeployZoneOptions()   // DIFF-005 확인 전: 훅은 존재, 컴포넌트는 결과를 옵션에 쓰지 않고 disabled
+useRoleOptions() · useDeployZoneOptions()   // DIFF-005 확인 전: 훅은 존재, 컴포넌트는 결과를 옵션에 쓰지 않고 disabled → 2026-09-29 §6: useRoleOptions()·useAreaOptions(roleName) 활성
 
 useAcknowledgeAlarm()      // onSuccess: setQueryData(ack), invalidate(['alarms','histories'])
 useCreatePolicy() · useUpdatePolicy()   // onSuccess: invalidate(['alarms','policies']), invalidate(policy(id))
@@ -141,3 +141,77 @@ classifyAlarmError(e)      // ApiError 404 / 403 / 0 / 그 외(MappingError 포�
 ## 6. 삭제
 
 `model/fixtures.ts`(데이터·TARGET/METRIC/ORG/PREVIEW 상수), `model/listFilters.ts`, `types/alarm.ts`의 `transmissions`·`ack.acked` 상세(→ `AlarmAckDetailViewModel`), `OrgMemberViewModel.teamId` 의미는 orgId로. `AlarmPage`의 `ALARM_HISTORY` prop. `policy/:policyId/clone` 라우트.
+
+## 6. 갱신 (2026-09-29 — 역할·배포영역 옵션, 구현 전 계약)
+
+근거: contracts/api-contract.md §8, api-ui-differences.md §G(DIFF-043~051). 아래가 §1·§2·§3·§4의 해당 항목을 대체한다.
+
+### 6.1 DTO·fetch (`api/alarmApi.ts`)
+
+```ts
+export interface AlarmRoleCandidateResponse { roleName?: string; name?: string; areaCount?: number }
+export interface AlarmAreaCandidateResponse { roleName?: string; areaId?: string; areaKind?: string; name?: string }
+export function fetchRoleCandidates(signal?): Promise<AlarmRoleCandidateResponse[]>            // GET /api/v1/monitoring/alarms/policies/role-candidates
+export function fetchAreaCandidates(roleName: string | null, signal?): Promise<AlarmAreaCandidateResponse[]>  // GET .../area-candidates?roleName= (null → 미전달)
+// 삭제: fetchRoleOptions, fetchDeployZones, RoleListItemResponse(알람 내), AlarmScopeParams 주석의 roleId·deploymentId 언급
+// AlarmPolicyRequest: roleId·deploymentId → roleName·areaId (DIFF-046)
+// AlarmPolicyDetailResponse: roleId·deploymentId → roleName·areaId·areaKind (DIFF-047 — 추가 필드 targetResourceIds·metricType·metric·operator·threshold·recipients·enabled 는 optional 로 선언만, 이번 범위 미사용)
+```
+
+### 6.2 Mapper (`api/alarmMapper.ts`)
+
+| 함수 | 규칙 | DIFF |
+|------|------|------|
+| `mapRoleOptions(dto[])` | `OptionItem { value: roleName, label: name ?? roleName }`. `roleName` 누락 행은 `MappingError('roleName')` | 043 |
+| `mapAreaOptions(dto[])` | `OptionItem { value: areaId, label: name ?? areaId }`. `areaId` 누락 행은 `MappingError('areaId')`. `areaKind` 는 라벨에 넣지 않음 | 044 |
+| `toHistoryParams` / `toPolicyParams` | `scope` 가 있으면 scope 4필드, 없으면 `roleName`·`areaId` 필터(null → 미전달). 둘이 동시에 값을 갖지 않음 | 048 |
+| `toPolicyRequest` | `roleName: draft.role`, `areaId: draft.deployZone`. 검증: role null → 'role', deployZone null → 'deployZone'(DIFF-045 권고안 유지 — 사용자 결정 시 완화) | 045·046 |
+| `mapPolicyDetail` | `role=roleName`, `deployZone=areaId`, ViewModel 원값 `roleName`·`areaId`(옛 `roleId`·`deploymentId` 제거) | 047 |
+| `draftFromDetail` | `role = roleName || null`, `deployZone = areaId || null` | 047 |
+
+### 6.3 Query (`api/alarmQueries.ts`)
+
+```ts
+roleOptions: ['alarms','options','roles'] as const,
+areaOptions: (roleName: string | null) => ['alarms','options','areas', roleName] as const,   // deployZoneOptions 삭제
+useRoleOptions(enabled = true)                     // select: mapRoleOptions, staleTime 5분, retry shouldRetry, signal 전달
+useAreaOptions(roleName: string | null, enabled = true)   // select: mapAreaOptions. 필터: 역할 '전체'면 roleName null 로 조회(전체 영역). 마법사: 역할 null 이면 enabled=false
+                                                   // 403·404 실패 시 roleOptions 1회 invalidate(T109 ②)
+toOptionSelectState(result, 'filter' | 'wizard'): { isLoading, isError, description?, placeholder }   // §6.6
+findOptionByValue(options, value): OptionItem | null   // alarmMapper — Select value 는 null 폴백
+useSyncFilterWithOptions(result, selected, reset)      // components/useSyncFilterWithOptions.ts — §6.7 옵션 밖 값 복귀(isSuccess 시 1회)
+// placeholderData·keepPreviousData 금지 — 역할 전환 중 이전 역할 옵션 잔류 방지(R-23b)
+```
+
+오류: `classifyAlarmError` 재사용. 403·404·네트워크 → Select `isError`(조회 실패), 빈 배열 → 활성·옵션 없음(DIFF-049). 옵션 실패가 목록 조회를 막지 않는다.
+
+### 6.4 조회 조건 (`model/alarmQuery.ts`)
+
+- `AppliedHistoryQuery`·`AppliedPolicyQuery` 에 `roleName`·`areaId`(`string | null`, 초기 null) 추가 — key 포함. `withHistoryFilter`/`withPolicyFilter` patch 키에 `roleName`·`areaId` 추가(page → 1). 역할 patch 시 `areaId: null` 동반.
+- `scope`가 non-null이면 `roleName`·`areaId`는 null로 유지되며, `withXxxFilter`는 이 두 키의 patch를 무시한다(패널이 Select를 숨기는 것과 별개로 상태 계층에서 보장 — DIFF-042·048).
+
+### 6.5 컴포넌트
+
+| 컴포넌트 | 변경 |
+|---|---|
+| `AlarmHistoryPanel`(variant full, scope 없음) · `AlarmPolicyPanel`+`AlarmPolicyToolbar` | 역할 Select = `useRoleOptions()` 옵션 + '전체'(value null). 배포영역 Select = `useAreaOptions(applied.roleName)` 옵션 + '전체'(null). 역할 변경 → 배포영역 '전체'로 초기화·page 1. Toolbar 는 `roleFilter`·`areaFilter: ScopeFilterSelect { options, state, value, onChange }` props 로 받고 선택 상태는 Panel `applied`. `isError` 는 훅 오류 시에만. 옵션 밖 선택값은 `useSyncFilterWithOptions` 가 isSuccess 시 null 복귀. refresh 는 `['alarms','options']` invalidate |
+| `WizardStepTarget` | 역할 Select = `useRoleOptions()`. 배포영역 Select = `useAreaOptions(draft.role)`; 역할 null 이면 비활성(placeholder), 역할 변경 시 `onPatch({ deployZone: null })` + 재조회. '전체' 옵션은 DIFF-045 결정 전 두지 않음. 편집 시 서버 값이 옵션에 없으면 `{value, label: value}` 로 표시·보존 |
+| `WizardStepSummary` · `AlarmPolicyWizardPage` | 페이지가 `useRoleOptions`·`useAreaOptions(draft.role)` 로 라벨(옵션 label 우선, 없으면 상세 표시값)과 1단계 `notice`(역할 옵션 오류 / 옵션에 없는 역할)를 계산해 StepTarget·Summary 에 전달. notice 가 있으면 다음·제출 차단 |
+
+### 6.6 Select 상태 매트릭스 (plan Phase 3 §6, R-23d)
+
+| 훅 상태 | Select | 비고 |
+|---|---|---|
+| `isPending` | `isLoading` | |
+| `isSuccess && data.length===0` | `options=[]`(컴포넌트 기본 비활성·없음 문구, 커스텀 없음) | 필터는 '전체'(null) 조회 계속 |
+| `isError` (forbidden 외) | `isError` + `description=alarmErrorMessage(error)` | 목록 조회 비차단 |
+| `isError` (forbidden) | `isError` + `description="조회할 권한이 없습니다."` | |
+| 마법사 `showErrors && 값 null` | `variant='err'` + `errMessage` | 조회 실패와 별개 |
+
+### 6.7 선택값 규칙
+
+- '전체' = Select `value=null`(placeholder '전체'). `OptionItem{value:''}` 같은 sentinel 옵션을 만들지 않는다. 직렬화는 null 생략.
+- Select `value`는 `OptionItem | null`만 전달한다. `Array.find` 결과는 반드시 `?? null`. undefined는 '삭제된 선택값' 오류 상태를 유발한다(SEL-FEEDBACK-DELETED-VALUE).
+- 라벨 중복 시 `mapAreaOptions/mapRoleOptions`가 해당 항목 라벨에 `(areaId)`/`(roleName)` 접미(R-23a). 선택 비교는 value.
+- 옵션 조회가 `isSuccess`일 때만, 현재 필터 선택값이 옵션에 없으면 `applyFilter({ roleName: null, areaId: null })`(page 1). 로딩·오류 중에는 판정하지 않는다. 마법사 편집 프리필 값이 옵션에 없으면 `{ value, label: value }`로 표시. areaId는 보존 전송, roleName은 저장 차단(안내).
+- 역할 변경: 필터 `{ roleName, areaId: null }`, 마법사 `onPatch({ role, deployZone: null, targetIds: [] })`(+ `preserve.targetResourceIds` 미보존). 배포영역 변경: 마법사 `onPatch({ deployZone, targetIds: [] })`.

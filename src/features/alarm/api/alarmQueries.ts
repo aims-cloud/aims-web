@@ -1,16 +1,17 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useRef } from 'react'
+import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query'
 import { ApiError } from '../../../shared/api'
 import { mutationToast, toastMessages, type MutationToastMeta } from '../../../shared/notification/mutationToast'
 import type { AppliedHistoryQuery, AppliedPolicyQuery, AppliedResourceQuery } from '../model/alarmQuery'
-import type { AlarmChannel } from '../types/alarm'
+import type { AlarmChannel, OptionItem } from '../types/alarm'
 import {
   acknowledgeAlarm,
   createPolicy,
   deletePolicies,
   duplicatePolicy,
   fetchAcknowledgement,
+  fetchAreaCandidates,
   fetchDeliveries,
-  fetchDeployZones,
   fetchHistories,
   fetchMessageDetail,
   fetchMetricCatalog,
@@ -19,13 +20,14 @@ import {
   fetchPolicyRecipients,
   fetchPolicyResources,
   fetchRecipientCandidates,
-  fetchRoleOptions,
+  fetchRoleCandidates,
   updatePolicy,
   type AlarmAcknowledgeRequest,
   type AlarmPolicyRequest,
 } from './alarmApi'
 import {
   mapAcknowledgement,
+  mapAreaOptions,
   mapCandidates,
   mapCatalog,
   mapHistoryPage,
@@ -34,6 +36,7 @@ import {
   mapPolicyPage,
   mapPolicyRecipient,
   mapResourcePage,
+  mapRoleOptions,
   toApiChannel,
   toHistoryParams,
   toPolicyParams,
@@ -60,8 +63,10 @@ export const alarmKeys = {
   policyRecipients: (policyId: string) => ['alarms', 'policy-recipients', policyId] as const,
   candidates: (keyword: string) => ['alarms', 'recipient-candidates', keyword] as const,
   catalog: (resourceType: string | null) => ['alarms', 'metric-catalog', resourceType] as const,
+  options: ['alarms', 'options'] as const,
   roleOptions: ['alarms', 'options', 'roles'] as const,
-  deployZoneOptions: ['alarms', 'options', 'deploy-zones'] as const,
+  /** roleName 이 조회 범위를 정하므로 key 에 포함 — 역할 전환 시 이전 역할 응답이 다른 key 에 남는다(R-23b) */
+  areaOptions: (roleName: string | null) => ['alarms', 'options', 'areas', roleName] as const,
 }
 
 const NO_RETRY = new Set([401, 403, 404])
@@ -190,30 +195,71 @@ export function useMetricCatalog(resourceType: string | null) {
   })
 }
 
-/**
- * ALARM-API-UI-DIFF-005 (specs/010-alarm-management/api-ui-differences.md)
- * 화면: 역할·배포영역 필터/선택 Select (fixture 옵션)
- * Swagger: 요청 파라미터 roleId·deploymentId. 옵션 후보 API — root/roles { roleName, name }, topology/deploy-zones Map<String,Object>(키 미정의).
- *          roleId 와 roleName 의 관계, deploy-zones 의 id·표시명 키 미기재
- * 처리: 훅·fetch 는 준비하되 옵션 매핑은 보류. 컴포넌트는 결과를 옵션에 쓰지 않고 Select 를 조회 실패(isError) 비활성으로 표시
- * 제한: 백엔드 확인 후 여기서 OptionItem[] 매핑을 추가하고 컴포넌트 비활성만 해제
- */
-export function useRoleOptions() {
+// ── 역할·배포영역 옵션 (2026-09-29, DIFF-043·044·049) ──────────────────
+
+/** 옵션은 토큰 역할·원장 변경 시에만 바뀐다 — 화면 이동마다 재요청하지 않는다. 로그아웃은 authSession 이 캐시 전체를 비운다(R-23c) */
+const OPTIONS_STALE_TIME = 5 * 60_000
+
+/** 역할 옵션(List, 페이징 없음). 필터·마법사가 같은 key 를 공유하고 선택 상태는 각자 갖는다 */
+export function useRoleOptions(enabled = true) {
   return useQuery({
     queryKey: alarmKeys.roleOptions,
-    queryFn: ({ signal }) => fetchRoleOptions(signal),
-    enabled: false,
+    queryFn: ({ signal }) => fetchRoleCandidates(signal),
+    select: mapRoleOptions,
+    enabled,
+    staleTime: OPTIONS_STALE_TIME,
     retry: shouldRetry,
   })
 }
 
-export function useDeployZoneOptions() {
-  return useQuery({
-    queryKey: alarmKeys.deployZoneOptions,
-    queryFn: ({ signal }) => fetchDeployZones(signal),
-    enabled: false,
+/**
+ * 배포영역 옵션 — roleName 종속. null 이면 토큰 역할 전체의 영역(필터 '전체').
+ * placeholderData 미사용: 역할 전환 중 이전 역할 옵션이 잔류하지 않는다(R-23b). 이전 요청은 useQuery 가 signal 로 중단한다.
+ * 토큰에 없는(회수된) 역할은 404·403 — 역할 옵션 캐시가 오래됐을 수 있어 1회 invalidate 한다(T109 ②). 재실패는 그대로 오류 표시
+ */
+export function useAreaOptions(roleName: string | null, enabled = true) {
+  const queryClient = useQueryClient()
+  const result = useQuery({
+    queryKey: alarmKeys.areaOptions(roleName),
+    queryFn: ({ signal }) => fetchAreaCandidates(roleName, signal),
+    select: mapAreaOptions,
+    enabled,
+    staleTime: OPTIONS_STALE_TIME,
     retry: shouldRetry,
   })
+  const handledError = useRef<unknown>(null)
+  useEffect(() => {
+    if (!result.isError || handledError.current === result.error) return
+    handledError.current = result.error
+    const kind = classifyAlarmError(result.error)
+    if (kind === 'forbidden' || kind === 'not-found') {
+      void queryClient.invalidateQueries({ queryKey: alarmKeys.roleOptions })
+    }
+  }, [result.isError, result.error, queryClient])
+  return result
+}
+
+export interface OptionSelectState {
+  isLoading: boolean
+  isError: boolean
+  /** 조회 실패 사유(권한 부족은 별도 문구) — Select description */
+  description?: string
+  placeholder: string
+}
+
+/**
+ * ALARM-API-UI-DIFF-049 (specs/010-alarm-management/api-ui-differences.md)
+ * 화면: 옵션 로딩·없음·오류 구분 없음(Phase 1 fixture)
+ * Swagger: 옵션 API 403 빈 body(권한·미인증 동일), area-candidates 404(토큰에 없는 역할), 빈 배열 = 정상(영역 없음)
+ * 처리: 조회 중 isLoading, 실패 isError + 사유(권한 부족 분리), 0건은 options=[] 만 전달해 컴포넌트 기본 비활성·없음 문구에 맡긴다.
+ *       옵션 실패가 목록 조회를 막지 않는다(필터 null 유지). 토스트 없음(025 는 Mutation 전용)
+ * 제한: 문구는 ALARM_ERROR_MESSAGES 재사용
+ */
+export function toOptionSelectState(result: UseQueryResult<OptionItem[], unknown>, mode: 'filter' | 'wizard'): OptionSelectState {
+  const placeholder = mode === 'filter' ? '전체' : '선택해주세요.'
+  if (result.isPending) return { isLoading: true, isError: false, placeholder }
+  if (result.isError) return { isLoading: false, isError: true, description: alarmErrorMessage(result.error), placeholder }
+  return { isLoading: false, isError: false, placeholder }
 }
 
 export function useCreatePolicy() {

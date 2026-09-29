@@ -80,10 +80,56 @@
 
 ## 미확정 요약 (백엔드 확인 필요 — 사용자 결정 아님)
 
-DIFF-005(roleId/deploy-zones 키), DIFF-009①(메시지 수신자 상세 필드), DIFF-019(resourceType 값·대상 자원 후보 API), DIFF-022(metricType↔trend metric), DIFF-031(403). DIFF-025는 clarify로 UI 처리 확정(백엔드 condition 구조 추가는 개선 요청). 각 항목의 임시 UI 처리는 "미지원 표시/비활성"이며 값을 추측해 채우지 않는다.
+~~DIFF-005(roleId/deploy-zones 키)~~(2026-09-29 해소 → §G DIFF-043·044), DIFF-009①(메시지 수신자 상세 필드), DIFF-019(~~resourceType 값~~ 확정 DIFF-050 · 대상 자원 후보 API 부재 유지), DIFF-022(metricType↔trend metric), DIFF-031(403 — 2026-09-29 재실측 불가). **신규 미확정(사용자 결정)**: DIFF-045(배포영역 필수 여부 — Figma 필수 ↔ API 선택). DIFF-025는 clarify로 UI 처리 확정(백엔드 condition 구조 추가는 개선 요청). 각 항목의 임시 UI 처리는 "미지원 표시/비활성"이며 값을 추측해 채우지 않는다.
 
 ## F. 계약 갱신 (2026-09-15 — 008 자원 탐색기 연동 선행, RESOURCE-EXPLORER-API-UI-DIFF-017)
 
 | ID | Figma node / FR | API 근거 | 차이 | 판단 결과 | UI 영향 | 관련 코드 위치 |
 |---|---|---|---|---|---|---|
 | ALARM-API-UI-DIFF-042 | 목록 필터 역할·배포영역(DIFF-005) | OpenAPI 2026-09-15: `histories`·`policies` 파라미터가 `roleName·areaId(MDC=mdcId / Namespace=TB:{nsId})·resourceType(node\|vm\|gpu)·resourceId·searchField`로 변경, 응답에 `areaId·areaKind·areaName·source·status·inhibited`(이력)·`areaId·channels`(정책) 추가. `roleId·deploymentId` 없음 | 기존 파라미터 타입이 계약과 불일치 | `HistoryListParams/PolicyListParams`를 계약대로 교체하고 `AlarmScope{roleName,areaId,resourceType,resourceId}`를 `AppliedHistoryQuery.scope`·`AppliedPolicyQuery.scope`로 도입(key 포함). 패널 `scope` prop — 자원 탐색기가 주입, 알람 페이지는 null. 배포영역 표시 = `areaName ?? areaId`(이력) / `areaId`(정책) | 알람 페이지 UI 무변경(역할·배포영역 Select는 DIFF-005 비활성 유지) · 자원 탐색기 알람 탭에서 역할·배포영역 Select 숨김 | `alarmApi.ts`·`alarmMapper.ts`·`model/alarmQuery.ts`·`AlarmHistoryPanel.tsx`·`AlarmPolicyPanel.tsx`·`AlarmPolicyToolbar.tsx` |
+
+## G. 계약 재조사 (2026-09-29 — 역할·배포영역 Select 연동 사전 조사, 소스 미구현)
+
+**출처**: `GET /v3/api-docs`(AIMS Cloud Backend API v0.1.0, 329 path) 전수 덤프 + 연결된 Swagger MCP. 알람 태그 operation은 13 → **17**(신규 `role-candidates`·`area-candidates` 포함, DELETE·PUT 분리 집계). **실측 범위**: 무인증 호출만 수행(`role-candidates`·`area-candidates` → 403 빈 body, 023 실측 규칙과 동일). ADMIN 토큰 호출은 이번 세션에 계정이 없어 미수행 → 아래 판단은 전부 **문서 기준**이며 DIFF-031(403) 해소 여부는 미확인이다.
+
+### G-1. 화면 → 옵션 API → label/value → 종속 조건 → 요청 필드 매핑표
+
+| 화면 | 옵션 조회 API | label / value | 종속 조건 | 목록 조회 · 정책 생성 요청 필드 |
+|---|---|---|---|---|
+| 발생 이력 필터 · 역할 (10:22537) | `GET /monitoring/alarms/policies/role-candidates` (`getRoleCandidates`, 파라미터 없음, `List<AlarmRoleCandidateResponse>` — 페이징 없음) | label `name`(= roles.description, 없으면 roleName) / value `roleName` | 없음. 토큰에 부여된 역할 전체(이름순) | `GET /histories?roleName=` — 단일 string. '전체' = 파라미터 미전달(= 토큰 역할 전체 + 역할 없는 시스템·외부 알람) |
+| 발생 이력 필터 · 배포영역 | `GET /monitoring/alarms/policies/area-candidates?roleName=` (`getAreaCandidates`, `List<AlarmAreaCandidateResponse>` — 페이징 없음) | label `name` / value `areaId`(MDC=`mdcId`, Namespace=`TB:{nsId}`) · 부가 `areaKind MDC\|NAMESPACE`, `roleName` | **역할 종속**: `roleName` 지정 시 그 역할의 MDC→Namespace 순. 역할 '전체'면 `roleName` 생략 → 토큰 역할 전체의 영역(행마다 `roleName` 포함). 토큰에 없는 역할은 404 | `GET /histories?areaId=` — 단일 string. '전체' = 미전달 |
+| 정책 목록 필터 · 역할 (10:31004) | 위와 동일 `role-candidates` | 동일 | 동일 | `GET /policies?roleName=` |
+| 정책 목록 필터 · 배포영역 | 위와 동일 `area-candidates` | 동일 | 동일 | `GET /policies?areaId=` |
+| 정책 생성 1단계 · 역할* (24:74640) | `role-candidates` | 동일 · `areaCount`(그 역할에서 고를 수 있는 영역 수) | 없음 | `POST/PUT /policies` body `roleName` — description "현재 사용자 토큰의 역할이어야" → **필수** |
+| 정책 생성 1단계 · 배포영역* | `area-candidates?roleName={선택 역할}` | 동일 | **역할 선택 후 조회**, 역할 변경 시 재조회 + 기존 선택 초기화 | body `areaId` — description "mdcId 또는 TB:{nsId}(**없으면 역할 전체**)" → API상 **선택**(DIFF-045 충돌 참조) |
+
+단일/다중: 필터·요청 모두 **단일 string**(다중 미지원). 옵션 API는 `List` 응답으로 **페이징 없음** → 첫 페이지 문제 없음. 403·404·네트워크 오류는 Select `isError`(조회 실패)로 표시하고 "옵션 없음"(빈 목록 정상)과 구분한다.
+
+### G-2. 차이 항목
+
+| ID | Figma node / FR | API 근거 | 차이 | 판단 결과 | UI 영향 | 관련 코드 위치 |
+|---|---|---|---|---|---|---|
+| ALARM-API-UI-DIFF-043 | 역할 Select 3곳 · FR-003·FR-017 (DIFF-005 해소①) | `getRoleCandidates` description: "roleName 이 정책·필터에 보내는 값이고 name 은 표시명" | DIFF-005의 "roleId↔roleName 관계 미기재"가 해소됨. `roleId`는 알람 API에서 **사라짐**(요청·응답 모두 `roleName`) | **판단 확정**: 옵션 value=`roleName`, label=`name`. `fetchRoleOptions`(root/roles, size=100 페이징)를 **`role-candidates`로 교체** — root/roles는 자원 탐색기 테이블용이며 페이징(size≤100)이라 전체 옵션 보장 불가. 현재 `enabled:false` 훅·`isError isDisabled options={[]}` 고정을 해제 | 역할 Select 3곳 활성 | (구현 2026-09-29) `alarmApi.ts fetchRoleCandidates`, `alarmMapper.ts mapRoleOptions`(주석 043·044), `alarmQueries.ts useRoleOptions`, `AlarmHistoryPanel.tsx`·`AlarmPolicyPanel.tsx`+`AlarmPolicyToolbar.tsx`·`WizardStepTarget.tsx` |
+| ALARM-API-UI-DIFF-044 | 배포영역 Select 3곳 · FR-003·FR-017 (DIFF-005 해소②) | `getAreaCandidates` description: "areaId 가 정책·필터에 보내는 값 … 정책 원장·이력의 areaId 와 같은 체계" | DIFF-005의 "deploy-zones 키 미정의"는 **다른 API로 대체**되어 해소. `topology/deploy-zones`(`DeployZone{name,provider,configured}` — 022 VSG-API-UI-DIFF-004에서 확정)는 OpenStack provider 영역이라 알람 `areaId` 체계(mdcId/TB:{nsId})와 **다른 도메인** | **판단 확정**: 옵션 value=`areaId`, label=`name`(`areaKind` 보조 표기는 Figma에 없어 추가하지 않음). `fetchDeployZones`(deploy-zones) 폐기 → `fetchAreaCandidates(roleName?)`. query key `['alarms','options','areas', roleName ?? null]` — 역할별 캐시 분리 | 배포영역 Select 3곳 활성 | (구현) `alarmApi.ts fetchAreaCandidates`, `alarmQueries.ts useAreaOptions(roleName)` key `['alarms','options','areas',roleName]` |
+| ALARM-API-UI-DIFF-045 | 24:74640 1단계 배포영역 `*`(필수 표시) · FR-022 | `createPolicy_1` description: "areaId 는 … (없으면 역할 전체)". `AlarmPolicyRequest` required 배열 없음 | Figma·spec은 배포영역 **필수**, API는 **선택**(생략 = 역할 전체 자원 대상) | **미확정(사용자 결정)** — Figma와 API가 충돌. 권고: Figma 필수 유지(항상 `areaId` 전송, "역할 전체" 정책은 이 화면에서 만들지 않음). 대안: '전체' 옵션을 두고 미전달. 결정 전 구현은 **권고안**으로 진행하고 결정 시 옵션 1개만 추가 | 결정 시 배포영역 Select에 '전체' 옵션 유무 | (구현 — 권고안) `alarmMapper.ts toPolicyRequest` 주석 045·046, `WizardStepTarget.tsx`('전체' 옵션 없음) |
+| ALARM-API-UI-DIFF-046 | 정책 생성·편집 요청 · FR-037 | `AlarmPolicyRequest { roleName, areaId, … }` (2026-09-29) ↔ 코드 `AlarmPolicyRequest { roleId, deploymentId }` | **계약 드리프트**: 요청 body 키가 바뀌었는데 코드는 옛 키 전송 → 현 코드로 생성·편집 시 roleName 누락 400 예상 | **판단 확정**: DTO·`toPolicyRequest`를 `roleName`·`areaId`로 교체. `PolicyDraft.role`=roleName, `deployZone`=areaId 의미로 주석만 갱신(필드명 유지 — 컴포넌트 시그니처 무변경). 서버 검증(400): roleName ∉ 토큰 역할, resourceType ∉ node\|vm\|gpu, INDIVIDUAL인데 targetResourceIds 0개, 채널·수신자 0개, alarmType=LOG | 없음(내부) | (구현) `alarmApi.ts AlarmPolicyRequest` 주석 046, `alarmMapper.ts toPolicyRequest` |
+| ALARM-API-UI-DIFF-047 | 정책 상세·편집 프리필 · FR-042a | `AlarmPolicyDetailResponse`가 `roleId·deploymentId` → `roleName·areaId·areaKind`로 변경. 추가 필드 `targetResourceIds[]`, `metricType`, `metric`, `operator`, `threshold`, `recipients[]{targetType,targetId,name}`, `enabled` | 코드 `AlarmPolicyDetailResponse`·`mapPolicyDetail`·`draftFromDetail`이 옛 키(`roleId`·`deploymentId`)를 읽음 → 현 계약에서는 항상 `''`→null → 편집 프리필 실패 | **판단 확정(이번 범위)**: 상세 DTO에 `roleName·areaId·areaKind` 반영, `draftFromDetail`은 `roleName`/`areaId`로 프리필. ViewModel `roleId`·`deploymentId` 필드는 `areaId`로 정리. **범위 외 기록**: 조건 구조·`targetResourceIds`·`recipients`가 상세에 추가되어 DIFF-025(조건 재입력)·편집 시 `getPolicyResources` 전량 순회(plan Complexity)가 단순화 가능 → 별도 후속 조사 항목으로 남기고 이번 단계에서 변경하지 않음 | 편집 마법사 1단계 역할·배포영역이 서버 값으로 채워지고 옵션에서 선택 가능 | (구현) `alarmApi.ts AlarmPolicyDetailResponse` 주석 047, `alarmMapper.ts mapPolicyDetail/draftFromDetail`, `types/alarm.ts AlarmPolicyViewModel`(`roleName`·`areaId` 원값) |
+| ALARM-API-UI-DIFF-048 | 목록 필터 상태 · FR-035a | `histories`·`policies` query `roleName`·`areaId`(단일). 코드는 `AlarmScope`(자원 탐색기 주입)만 있고 알람 페이지 필터 필드가 없음 | 같은 파라미터를 **스코프(탐색기 주입)** 와 **필터(알람 페이지 Select)** 두 경로가 쓰게 됨 | **판단 확정**: `AppliedHistoryQuery`·`AppliedPolicyQuery`에 `roleName: string \| null`·`areaId: string \| null` 필터 필드 추가(query key 포함). `scope`가 있으면 필터 Select는 기존대로 숨기고 필터 값은 null 고정 → 두 경로가 **동시에 값을 갖지 않는다**. `toHistoryParams/toPolicyParams`는 `scope ?? filter` 순으로 직렬화. 역할 변경 시 `areaId` null + 배포영역 옵션 재조회, 필터 변경 시 page 1 | 알람 페이지 필터 활성, 탐색기 알람 탭 무변경 | (구현) `model/alarmQuery.ts` 주석 048 + `normalizeScopeFilterPatch`, `alarmMapper.ts scopeOrFilterParams`, `AlarmHistoryPanel.tsx`·`AlarmPolicyPanel.tsx` |
+| ALARM-API-UI-DIFF-049 | 옵션 로딩 상태 · FR-032 | 옵션 API 403 빈 body(권한·미인증 동일), `area-candidates` 404(토큰에 없는 역할), 빈 배열(정상 — 역할에 영역 없음 `areaCount=0`) | 실패와 빈 목록의 구분 | **판단 확정**: 조회 실패(403·404·네트워크)는 Select `isError`(=조회 실패·비활성, innogrid-ui 검증 제약)로 표시하고 목록 조회·제출은 막지 않는다(필터는 미전달, 생성은 역할 없이 제출 불가 → 오류 안내). 빈 배열은 활성 Select + 옵션 없음. 편집 시 서버 `areaId`가 옵션에 없으면 표시·보존 전송. `roleName`이 옵션에 없으면 표시하되 저장 불가 안내 + 다음 차단(계약 §8.2 "토큰 역할이어야" — 항상 400이므로 전송하지 않음) | 오류·빈 상태 구분 | (구현) `alarmQueries.ts toOptionSelectState` 주석 049, `components/useSyncFilterWithOptions.ts`(필터 옵션 밖 값 복귀), `AlarmPolicyWizardPage.tsx targetNotice`(역할 옵션 오류·옵션에 없는 역할 → 다음·제출 차단) |
+| ALARM-API-UI-DIFF-050 | 1단계 자원 유형·개별 대상 · FR-042 (DIFF-019 부분 해소) | `createPolicy_1`·`histories` description: `resourceType 은 node\|vm\|gpu`. 대상 자원 후보 조회 API는 여전히 **없음**(`policies/{id}/resources`는 등록분 조회, `resource-candidates` 부재) | resourceType 값 체계 확정(코드 `RESOURCE_TYPE_OPTIONS` node/vm/gpu와 일치) · 후보 API 부재 지속 | **판단 확정**: resourceType 값 `node\|vm\|gpu` 확정(코드 무변경). 개별 대상 Select는 **계속 비활성**(DIFF-019 후보 API 부분 유지). 역할·배포영역 선택은 서버 해석 `ALL` 범위(DIFF-035)에만 영향을 주고 **대상 자원 조회 요청에는 영향 없음**(후보 API가 없어 조회 자체가 없음) | 없음 | (구현) `WizardStepTarget.tsx` 헤더 주석 019·035·050 |
+| ALARM-API-UI-DIFF-051 | 이력·정책 목록 배포영역 컬럼 · FR-002·FR-009 | 이력 `areaName`(MDC=mdcId, Namespace=Tumblebug 표시명) 있음 · 정책 목록·상세는 `areaId`만 | 정책 쪽 표시명 부재는 그대로 | **유지**: 이력 `areaName ?? areaId`, 정책 `areaId` 표시 유지(DIFF-042). 옵션 캐시(`area-candidates` 전체)로 `name` 역매핑은 가능하지만 Figma·요청 범위 밖이라 이번에 추가하지 않음(개선 후보로만 기록) | 없음 | `alarmMapper.ts mapPolicyListItem/mapPolicyDetail` |
+
+### G-3. 조사 결과로 폐기·갱신되는 기존 기록
+
+- **DIFF-005 → 해소**(043·044). §6 옵션 출처표의 `root/roles`·`deploy-zones`는 알람 옵션 출처에서 제외한다(각각 008 탐색기·022 VSG 전용).
+- **DIFF-019 → 부분 해소**(050): resourceType 값 확정, 후보 API 부재는 유지.
+- **DIFF-025·plan Complexity(편집 시 resources 전량 순회) → 재검토 대상**(047 범위 외 기록). 이번 단계 미변경.
+- **DIFF-031(403)**: 이번 세션 실측 불가(계정 없음). 무인증 403만 재확인. 상태 유지.
+- 역할·배포영역·권한 관련 다른 API 조사 결과(알람 옵션으로 **쓰지 않음**): `/api/v1/roles`·`/roles/{roleId}/permissions`·`/users/{userId}/roles/{roleId}`(사용자 관리 — 숫자 `id` 기반 역할 CRUD, 토큰 스코프 아님), `resource-explorer/root/roles`(테이블·페이징), `resource-explorer/role/{roleName}/areas`(`RoleAreaListItemResponse{areaId,kind,name,…}` — 값 체계는 `area-candidates`와 동일하나 페이징·집계 컬럼 포함, 알람 description이 `area-candidates`를 지정), `topology/deploy-zones`(provider 영역), `network/zones`(네트워크 존 — 무관).
+
+### G-4. 구현 기록 (2026-09-29)
+
+- 구현 범위: Phase 24~30 전부. 테스트는 새 패키지 없이 Node 24 내장 러너(`npm test`, `tests/alarm/*.test.ts` 19건 통과). lint 0·build 성공.
+- 설계 대비 차이: ① 필터 "옵션 밖 값 → 전체 복귀"를 `components/useSyncFilterWithOptions.ts`(신규 1파일)로 공유 — 이력·정책 패널 중복 방지. ② `AlarmPolicyViewModel`에 `roleName` 원값 필드 추가(`areaId`와 대칭, 표시 문자열 `role`과 분리). ③ 마법사 1단계 진행 차단 판정(`targetNotice`)은 `AlarmPolicyWizardPage`가 옵션 훅으로 계산(StepTarget은 표시만).
+- 미검증: 실측(T095)·브라우저(T124~T127) — 계정·브라우저 도구 부재, DIFF-031(403) 미해소. 훅 수준 테스트(T118 응답 역전·T120 재시도)는 러너 제약으로 코드 확인만(`useAreaOptions` key-per-roleName·signal·placeholderData 미사용·`shouldRetry`).
+- 사용자 결정 대기: DIFF-045(T104).

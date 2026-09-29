@@ -10,6 +10,7 @@ import type {
   DraftRecipient,
   MessageDetailViewModel,
   MetricCatalogGroupViewModel,
+  OptionItem,
   OrgTreeNodeViewModel,
   PolicyDraft,
   PolicyRecipientViewModel,
@@ -20,6 +21,7 @@ import type {
 } from '../types/alarm'
 import type {
   AlarmAcknowledgementResponse,
+  AlarmAreaCandidateResponse,
   AlarmDeliveryResponse,
   AlarmHistoryListItemResponse,
   AlarmMessageDetailResponse,
@@ -30,6 +32,7 @@ import type {
   AlarmPolicyRequest,
   AlarmPolicyResourceResponse,
   AlarmRecipientCandidatesResponse,
+  AlarmRoleCandidateResponse,
   ConditionRequest,
   HistoryListParams,
   PageResponse,
@@ -185,13 +188,24 @@ export function serializeRange(from: string | null, to: string | null): { from?:
  * Swagger: getHistories 서버 페이징(page 1-based·size≤100·totalElements)·level[]·keyword·from/to·policyId·sort '{필드},{asc|desc}'
  * 처리: 조건 객체를 그대로 파라미터로 직렬화. 정렬은 기본 필드 occurredAt 만. 정책 이력은 policyId 파라미터
  * 제한: sort 허용 필드 미기재 → 실측 후 확장. 클라이언트 후처리 필터 없음(현재 페이지만 보유)
+ *
+ * DIFF-048: 탐색기 스코프가 있으면 스코프 4필드, 없으면 알람 페이지 필터(roleName·areaId, null 은 생략). 둘이 동시에 실리지 않는다
  */
+function scopeOrFilterParams(query: {
+  scope: AppliedHistoryQuery['scope']
+  roleName: string | null
+  areaId: string | null
+}): Pick<HistoryListParams, 'roleName' | 'areaId' | 'resourceType' | 'resourceId'> {
+  if (query.scope !== null) return { ...query.scope }
+  return { roleName: query.roleName ?? undefined, areaId: query.areaId ?? undefined }
+}
+
 export function toHistoryParams(query: AppliedHistoryQuery): HistoryListParams {
   return {
     ...serializeRange(query.from, query.to),
     level: query.level === null ? undefined : [toApiLevel(query.level)],
-    // RESOURCE-EXPLORER-API-UI-DIFF-017: 스코프 4필드(없으면 생략)
-    ...(query.scope ?? {}),
+    // RESOURCE-EXPLORER-API-UI-DIFF-017 / ALARM-API-UI-DIFF-048
+    ...scopeOrFilterParams(query),
     policyId: query.policyId ?? undefined,
     keyword: query.keyword.trim() === '' ? undefined : query.keyword.trim(),
     page: query.page,
@@ -202,7 +216,7 @@ export function toHistoryParams(query: AppliedHistoryQuery): HistoryListParams {
 
 export function toPolicyParams(query: AppliedPolicyQuery): PolicyListParams {
   return {
-    ...(query.scope ?? {}),
+    ...scopeOrFilterParams(query),
     keyword: query.keyword.trim() === '' ? undefined : query.keyword.trim(),
     page: query.page,
     size: query.size,
@@ -364,10 +378,11 @@ export function mapPolicyDetail(dto: AlarmPolicyDetailResponse): AlarmPolicyView
     id: requiredId(dto.policyId, 'policyId'),
     alarmType,
     name: text(dto.policyName),
-    roleId: typeof dto.roleId === 'string' ? dto.roleId : '',
+    // ALARM-API-UI-DIFF-047: 2026-09-29 계약 roleName·areaId(옛 roleId·deploymentId 폐기). 표시명은 목록과 같이 areaId 원값
+    roleName: typeof dto.roleName === 'string' ? dto.roleName : '',
     role: text(dto.roleName),
-    deploymentId: typeof dto.deploymentId === 'string' ? dto.deploymentId : '',
-    deployZone: text(dto.deploymentId),
+    areaId: typeof dto.areaId === 'string' ? dto.areaId : '',
+    deployZone: text(dto.areaId),
     resourceType: text(dto.resourceType),
     targetScope,
     criterion: text(dto.criterion),
@@ -524,7 +539,13 @@ export function isValidationError(value: unknown): value is DraftValidationError
  *          PUT 은 생성과 동일 body(전체 교체). 평가 주기 필드 없음
  * 처리: enum 대문자 변환. durationSeconds 는 편집이면 서버 값 보존, 생성이면 0(즉시). alarmType 도 보존.
  *       INDIVIDUAL 대상 목록은 편집 시 서버 전량(preserve)을 그대로 보존. 읽기 전용(policyId·createdBy·createdAt·updatedAt·roleName) 미포함
- * 제한: resourceType 값 체계·targetResourceIds id 체계는 미확정(DIFF-019) — 개별 대상 UI 비활성, ALL 만 제출
+ * 제한: resourceType 은 node|vm|gpu 로 확정(DIFF-050). targetResourceIds 후보 API 부재(DIFF-019) — 개별 대상 UI 비활성, ALL 만 제출
+ *
+ * ALARM-API-UI-DIFF-045 / ALARM-API-UI-DIFF-046 (specs/010-alarm-management/api-ui-differences.md)
+ * 화면: 역할*·배포영역* 필수(Figma 24:74640)
+ * Swagger(2026-09-29): body roleName(필수, 토큰 역할)·areaId(선택 — 없으면 역할 전체)
+ * 처리: 옵션 value 를 그대로 roleName·areaId 로 전송. 배포영역 필수 검증은 사용자 결정(DIFF-045) 전 Figma 기준 유지
+ * 제한: DIFF-045 결정이 '전체 허용' 이면 deployZone null 검증만 완화하고 areaId 를 생략한다
  */
 export function toPolicyRequest(draft: PolicyDraft): AlarmPolicyRequest | DraftValidationError {
   if (draft.name.trim() === '') return { field: 'name', message: '정책명을 입력해주세요.' }
@@ -545,8 +566,8 @@ export function toPolicyRequest(draft: PolicyDraft): AlarmPolicyRequest | DraftV
   return {
     alarmType: draft.preserve?.alarmType ?? 'METRIC',
     policyName: draft.name.trim(),
-    roleId: draft.role,
-    deploymentId: draft.deployZone,
+    roleName: draft.role,
+    areaId: draft.deployZone,
     resourceType: draft.resourceType,
     targetScope: draft.targetScope === 'all' ? 'ALL' : 'INDIVIDUAL',
     targetResourceIds,
@@ -575,8 +596,8 @@ export function draftFromDetail(
   return {
     kind: 'metric',
     name: detail.name,
-    role: detail.roleId === '' ? null : detail.roleId,
-    deployZone: detail.deploymentId === '' ? null : detail.deploymentId,
+    role: detail.roleName === '' ? null : detail.roleName,
+    deployZone: detail.areaId === '' ? null : detail.areaId,
     resourceType: detail.resourceType === '-' ? null : detail.resourceType,
     targetScope: detail.targetScope,
     targetIds: targetResourceIds,
@@ -591,4 +612,45 @@ export function draftFromDetail(
     sourceCriterion: detail.criterion === '-' ? null : detail.criterion,
     preserve: { alarmType: detail.alarmType, durationSeconds: detail.durationSeconds, targetResourceIds },
   }
+}
+
+// ── 역할·배포영역 옵션 (2026-09-29) ─────────────────────────────
+
+/**
+ * ALARM-API-UI-DIFF-043 / ALARM-API-UI-DIFF-044 (specs/010-alarm-management/api-ui-differences.md)
+ * 화면: 역할·배포영역 Select 3곳(이력 필터·정책 필터·마법사 1단계)
+ * Swagger: role-candidates { roleName(값), name(표시명), areaCount }, area-candidates?roleName { areaId(값), name, areaKind, roleName }
+ * 처리: value = 식별자(roleName / areaId), label = name(없으면 식별자). 식별·비교·요청은 value 만 쓴다.
+ *       같은 라벨이 한 목록에 2개 이상이면 그 항목들만 `label (value)` 로 구분한다(R-23a — 동명 항목 식별).
+ *       식별자 누락 행은 MappingError(위장 금지)
+ * 제한: areaKind 는 라벨에 넣지 않는다(Figma 없음)
+ */
+function toOptions(rows: { value: unknown; label: unknown }[], field: string): OptionItem[] {
+  const items = rows.map(({ value, label }) => {
+    if (typeof value !== 'string' || value === '') throw new MappingError(field, '값 없음')
+    return { value, label: typeof label === 'string' && label !== '' ? label : value }
+  })
+  const labelCount = new Map<string, number>()
+  for (const item of items) labelCount.set(item.label, (labelCount.get(item.label) ?? 0) + 1)
+  return items.map((item) => ((labelCount.get(item.label) ?? 0) > 1 ? { ...item, label: `${item.label} (${item.value})` } : item))
+}
+
+export function mapRoleOptions(dto: AlarmRoleCandidateResponse[]): OptionItem[] {
+  return toOptions(
+    dto.map((row) => ({ value: row.roleName, label: row.name })),
+    'roleName',
+  )
+}
+
+export function mapAreaOptions(dto: AlarmAreaCandidateResponse[]): OptionItem[] {
+  return toOptions(
+    dto.map((row) => ({ value: row.areaId, label: row.name })),
+    'areaId',
+  )
+}
+
+/** 선택값과 일치하는 옵션. Select `value` 는 null 폴백이 필수(undefined 는 '삭제된 선택값' 오류 상태 — SEL-FEEDBACK-DELETED-VALUE) */
+export function findOptionByValue(options: OptionItem[], value: string | null): OptionItem | null {
+  if (value === null) return null
+  return options.find((option) => option.value === value) ?? null
 }

@@ -1,6 +1,6 @@
 # API Contract: 관측 알람 (발생 이력·정책) — API 연동 단계
 
-**Feature**: 010-alarm-management Phase 2 | **조사일**: 2026-09-08 | **출처**: 연결된 Swagger MCP + `GET /v3/api-docs`(AIMS Cloud Backend API v0.1.0, OpenAPI 3.1.0). 인증 호출은 사용자가 대화로 제공한 서비스 계정으로 **읽기(GET)만** 수행했고 값·토큰은 기록하지 않는다. 정책 변경·확인 처리·Email/SMS 발송은 실행하지 않았다.
+**Feature**: 010-alarm-management Phase 2 | **조사일**: 2026-09-08 · **갱신** 2026-09-15(DIFF-042)·**2026-09-29(§8 역할·배포영역 옵션 — §2.1·§3·§6·§7의 roleId·deploymentId 기술은 §8로 대체)** | **출처**: 연결된 Swagger MCP + `GET /v3/api-docs`(AIMS Cloud Backend API v0.1.0, OpenAPI 3.1.0). 인증 호출은 사용자가 대화로 제공한 서비스 계정으로 **읽기(GET)만** 수행했고 값·토큰은 기록하지 않는다. 정책 변경·확인 처리·Email/SMS 발송은 실행하지 않았다.
 
 Swagger 문서 인증(없음 — 공개)과 서비스 사용자 인증(Bearer JWT, 023-common-api-auth 구현)을 구분한다. 이 문서는 Swagger에 기록된 내용만 옮기고 미기재는 "미기재"로 남긴다.
 
@@ -27,8 +27,8 @@ description: "발생 일시/레벨/대상 자원/기준/관측값/역할/배포�
 | query | type | default | 비고 |
 |-------|------|---------|------|
 | `level` | string[] enum `INFO\|WARNING\|CRITICAL` | — | 다중 |
-| `roleId` | string | — | 값 출처 미기재(§6 옵션 API 참조) |
-| `deploymentId` | string | — | |
+| ~~`roleId`~~ → `roleName` | string | — | 2026-09-29 §8: 값 = `role-candidates.roleName` |
+| ~~`deploymentId`~~ → `areaId` | string | — | 2026-09-29 §8: 값 = `area-candidates.areaId` |
 | `resourceType` | string | — | enum 아님(자유 문자열) |
 | `resourceId` | string | — | 자원 탐색기용 — 010 미사용 |
 | `policyId` | int64 | — | 정책 발생 이력 탭 |
@@ -123,7 +123,7 @@ query `resourceType`. 응답 `AlarmMetricCatalogResponse[] { metricType, metrics
 - envelope `{ success, data, message }`. 404는 `{ success:false, message }`(023 실측, `/users`). 알람 endpoint의 404/400 형태는 미확인.
 - date-time 문자열 시간대 미기재(011과 동일 처리: 로컬 표시).
 
-## 6. 필터 옵션 출처(알람 태그 외)
+## 6. 필터 옵션 출처(알람 태그 외) — **2026-09-29 §8.3으로 대체(역할·배포영역은 알람 태그 내 옵션 API로 이동)**
 
 | 화면 필터 | 후보 API | 응답 | 비고 |
 |-----------|----------|------|------|
@@ -135,10 +135,44 @@ query `resourceType`. 응답 `AlarmMetricCatalogResponse[] { metricType, metrics
 ## 7. 계약 모순·미확정 (사용자 결정 아님 — 백엔드 확인 필요)
 
 1. 메시지 상세 `recipients: Recipient{targetType,targetId}`만 — description의 수신 주소·전송 결과·실패 사유·전송 일시 부재.
-2. `roleId`(요청) vs `roleName`(목록 응답·역할 API) 동일 여부.
-3. `deploy-zones` 응답 키 미정의.
+2. ~~`roleId`(요청) vs `roleName`(목록 응답·역할 API) 동일 여부.~~ → 2026-09-29 해소(§8.1, `roleName`으로 통일).
+3. ~~`deploy-zones` 응답 키 미정의.~~ → 2026-09-29 해소(§8.1, `area-candidates.areaId`로 대체).
 4. `targetResourceIds`·`resourceType`의 값 체계, 대상 자원 후보 조회 API.
 5. 정책 상세에 condition 구조 필드 없음 → 편집 프리필 불가(criterion 문자열만).
 6. `recipient-candidates` OrgNode에 하위 조직 필드 없음(description과 불일치).
 7. 카탈로그 `metricType` ↔ trend `metric` enum 대응.
 8. 전 endpoint 403 — 권한 설정.
+
+## 8. 계약 갱신 (2026-09-29 — 역할·배포영역 옵션, 문서 기준)
+
+**출처**: `GET /v3/api-docs` v0.1.0 전수 덤프(329 path). 알람 태그 operation 13 → 17. 실측: 무인증 `role-candidates`·`area-candidates` 403 빈 body만 확인(계정 미보유). §1·§7-8(403)은 해소 여부 미확인.
+
+### 8.1 신규 옵션 endpoint (태그 `관측 > 알람 (정책)`)
+
+| endpoint | operationId | query | 응답 | description 요지 |
+|---|---|---|---|---|
+| `GET /api/v1/monitoring/alarms/policies/role-candidates` | `getRoleCandidates` | 없음 | `ApiResponse<List<AlarmRoleCandidateResponse { roleName: string, name: string, areaCount: int64 }>>` — **페이징 없음** | 위저드 적용 범위·이력/정책 탭 필터의 역할 드롭다운. 토큰에 부여된 역할 전체(이름순). **`roleName`이 정책·필터에 보내는 값, `name`은 표시명**(roles.description, 없으면 roleName). `areaCount`는 그 역할에서 고를 수 있는 배포영역(MDC+Namespace) 수 |
+| `GET /api/v1/monitoring/alarms/policies/area-candidates` | `getAreaCandidates` | `roleName?: string` | `ApiResponse<List<AlarmAreaCandidateResponse { roleName, areaId, areaKind: MDC\|NAMESPACE, name }>>` — **페이징 없음** | `roleName`을 주면 그 역할의 MDC·Namespace, 없으면 토큰 역할 전체(행마다 roleName). MDC 먼저, Namespace 다음, 각 이름순. **`areaId`가 정책·필터에 보내는 값**(MDC=`mdcId`, Namespace=`TB:{nsId}`) — 정책 원장·이력 `areaId`와 같은 체계, 탐색기 트리와 같은 원장. **토큰에 없는 역할은 404** |
+
+### 8.2 기존 endpoint 변경분 (§2.1·§3.1~3.4 대체)
+
+- `GET /histories`: `roleId`·`deploymentId` → **`roleName`·`areaId`**(string, 단일). 추가 `searchField ALL\|RESOURCE_NAME\|POLICY_NAME`(기본 ALL), `resourceType node\|vm\|gpu`. `from/to` `YYYY-MM-DD` 양끝 포함·한쪽만 가능·미지정 시 **전체**(§2.1의 "오늘 00시~현재" 폐기). 역할 스코프 = 토큰 역할 + 역할 없는 행(시스템·외부). 응답 추가 `source`, `status OPEN\|ACKNOWLEDGED\|RESOLVED`, `areaId`, `areaKind`, `areaName`(MDC=mdcId, Namespace=Tumblebug 표시명), `inhibited`. (2026-09-15 DIFF-042 반영분 포함)
+- `GET /policies`: `roleId`·`deploymentId` → **`roleName`·`areaId`**. 응답 `deploymentId` → `areaId`, `channels[]` 추가.
+- `POST /policies`·`PUT /policies/{id}` body `AlarmPolicyRequest`: `roleId`·`deploymentId` → **`roleName`·`areaId`**. description: "**roleName 은 현재 사용자 토큰의 역할이어야 하고, areaId 는 mdcId 또는 TB:{nsId}(없으면 역할 전체)**, resourceType 은 node\|vm\|gpu, condition.metric 은 카탈로그 코드(초안 별칭 허용), INDIVIDUAL이면 targetResourceIds ≥1, 채널·수신자 ≥1(개인=users.id, 조직=조직명). 위반 400. LOG는 400." → roleName 필수·areaId 선택(서버 기준).
+- `GET /policies/{id}` 응답 `AlarmPolicyDetailResponse`: `roleId`·`deploymentId` → **`roleName`·`areaId`·`areaKind`**. 추가 `targetResourceIds[]`, `metricType`, `metric`, `operator`, `threshold`, `recipients[]{targetType,targetId,name}`, `enabled`. (§3.2의 "조건 구조·대상·수신자 없음"은 더 이상 사실이 아님 — 이번 범위에서는 역할·배포영역 키만 반영, 나머지는 DIFF-047 범위 외 기록)
+- `DELETE /policies`: `ids` int64[] 필수, 하나라도 없거나 스코프 밖이면 404 전체 거부. `POST /histories/{id}/acknowledge`: 이미 확인 409, 스코프 밖 404. `getDeliveries`·`getAcknowledgement`: 스코프 밖 404. (파라미터 무변경)
+
+### 8.3 §6 옵션 출처 갱신
+
+| 화면 필터 | API (2026-09-29) | label / value | 비고 |
+|---|---|---|---|
+| 역할 | `role-candidates` | `name` / `roleName` | `root/roles`(페이징·탐색기용) 사용 안 함 |
+| 배포영역 | `area-candidates?roleName=` | `name` / `areaId` | `topology/deploy-zones`(`DeployZone{name,provider,configured}` — provider 영역, 다른 체계) 사용 안 함 |
+| 대상 자원 유형 | 없음(description enum) | Figma 라벨 / `node\|vm\|gpu` | 확정 |
+| 대상 자원(INDIVIDUAL) | **여전히 없음** | — | `policies/{id}/resources`는 등록분 조회 전용 |
+
+### 8.4 §7 미확정 갱신
+
+2·3 → **해소**(8.1). 4 → resourceType 확정, 후보 API 부재 유지. 5 → 상세에 조건 구조 추가됨(후속 재검토). 8 → 미재실측. **신규**: 배포영역 필수 여부(Figma 필수 ↔ API 선택) — 사용자 결정 필요(DIFF-045).
+
+역할·배포영역·권한 관련 기타 API(사용 안 함): `/api/v1/roles`, `/roles/{roleId}/permissions`, `/users/{userId}/roles/{roleId}`(사용자 관리, 숫자 id), `resource-explorer/role/{roleName}/areas`(`RoleAreaListItemResponse{areaId,kind,name,nodeCount,…}` 페이징), `network/zones`(네트워크 존).

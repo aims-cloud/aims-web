@@ -112,9 +112,11 @@ export interface AlarmPolicyViewModel {
   id: string
   alarmType: 'METRIC' | 'LOG'
   name: string
-  roleId: string
+  /** API roleName 원값('' = 없음) — 편집 프리필용. role 은 표시 문자열 */
+  roleName: string
   role: string
-  deploymentId: string
+  /** API areaId 원값('' = 없음) — 편집 프리필용(DIFF-047). deployZone 은 표시 문자열 */
+  areaId: string
   deployZone: string
   resourceType: string
   targetScope: 'all' | 'individual'
@@ -156,9 +158,9 @@ export interface PolicyDraft {
   /** 알람 종류 — 메트릭 알람만 선택 가능(Figma 24:74640) */
   kind: 'metric'
   name: string
-  /** API roleId 값 */
+  /** API roleName 값(role-candidates.roleName) — 2026-09-29 계약 */
   role: string | null
-  /** API deploymentId 값 */
+  /** API areaId 값(area-candidates.areaId, MDC=mdcId | Namespace=TB:{nsId}) — 2026-09-29 계약 */
   deployZone: string | null
   resourceType: string | null
   targetScope: 'all' | 'individual'

@@ -29,6 +29,7 @@ interface WizardStepSummaryProps {
   /** 2단계 카탈로그에서 얻은 메트릭 라벨·단위(없으면 값 그대로) */
   metricLabel: string | null
   metricUnit: string | null
+  /** 옵션 캐시 label 우선, 없으면 값(부모 AlarmPolicyWizardPage 가 계산) */
   roleLabel?: string
   deployZoneLabel?: string
 }
