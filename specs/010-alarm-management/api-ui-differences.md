@@ -133,3 +133,15 @@
 - 설계 대비 차이: ① 필터 "옵션 밖 값 → 전체 복귀"를 `components/useSyncFilterWithOptions.ts`(신규 1파일)로 공유 — 이력·정책 패널 중복 방지. ② `AlarmPolicyViewModel`에 `roleName` 원값 필드 추가(`areaId`와 대칭, 표시 문자열 `role`과 분리). ③ 마법사 1단계 진행 차단 판정(`targetNotice`)은 `AlarmPolicyWizardPage`가 옵션 훅으로 계산(StepTarget은 표시만).
 - 미검증: 실측(T095)·브라우저(T124~T127) — 계정·브라우저 도구 부재, DIFF-031(403) 미해소. 훅 수준 테스트(T118 응답 역전·T120 재시도)는 러너 제약으로 코드 확인만(`useAreaOptions` key-per-roleName·signal·placeholderData 미사용·`shouldRetry`).
 - 사용자 결정 대기: DIFF-045(T104).
+
+## H. 알람 종류 선택 (2026-09-29 — 사용자 요청)
+
+| ID | Figma node / FR | API 근거 | 차이 | 판단 결과 | UI 영향 | 관련 코드 위치 |
+|---|---|---|---|---|---|---|
+| ALARM-API-UI-DIFF-052 | 24:74640 알람 종류 카드 3장(메트릭 선택·로그 기본·로그 비활성) · R-01f "메트릭만 선택 가능" | `alarmType METRIC\|LOG`, `Condition { logLevel INFO\|WARNING\|CRITICAL, logKeyword }`. `createPolicy` description: "로그 알람(alarmType=LOG)은 1차 범위 밖이라 400" | 사용자 요청: 알람 종류를 선택해 생성 가능해야 함 ↔ Figma 메트릭 고정 ↔ 서버 LOG 400 | **사용자 결정(2026-09-29)**: 선택 허용 + 로그 조건 UI. 카드 2장(메트릭·로그)을 선택 가능하게 하고 세 번째 비활성 카드는 상태 샘플로 판단해 렌더하지 않음. 2단계는 kind 'log' 면 로그 레벨 Select + 키워드 Input(메트릭 단계 2열 레이아웃 준용 — Figma 화면 없음), 메트릭 카탈로그 미조회. 요청 `alarmType LOG`, `condition { logLevel, logKeyword, level }`. 종류 변경 시 조건 초기화 + 안내. 편집은 상세 `alarmType` 으로 kind 결정. **서버 400 은 그대로 표시**(프론트 우회 없음) | 카드 선택 가능, 로그 조건 화면 추가, 요약에 알람 종류·로그 레벨·키워드 | `WizardStepTarget.tsx`(카드), `WizardStepCondition.tsx`(로그 조건), `WizardStepSummary.tsx`, `alarmMapper.ts toCondition/toPolicyRequest/draftFromDetail`, `alarmApi.ts ConditionRequest`, `AlarmPolicyWizardPage.tsx isStepValid` |
+
+미검증: 백엔드가 LOG 를 열기 전까지 로그 알람 생성은 항상 400 → 실측 시 정상 흐름 확인 불가. 로그 조건 UI 는 Figma 부재로 디자인 확정 시 조정.
+
+| ALARM-API-UI-DIFF-053 | 24:74640 대상 범위 라디오(전체/개별)·개별 대상 다중 Select · FR-017·FR-042 | `targetScope ALL\|INDIVIDUAL`, `targetResourceIds`. 후보 조회 API 없음(알람 17 operation 중 `policies/{id}/resources`는 등록분). id 체계 미기재 — 이력 `resourceId`는 트리 `resourceId` 원형(008 §13 실측), 후보 소스는 `tree/search`·`mdc/nodes`·`node-group/vms`·`gpu/devices` 가능(2026-09-29 조사) | 개별 선택이 구현 불가 상태로 남음 | **사용자 결정(2026-09-29)**: 대상 범위 UI 제거, ALL 기본 고정. 편집 중 기존 INDIVIDUAL 정책은 서버 값(targetScope·targetResourceIds) 보존 + 안내 문구, 역할·배포영역 변경 시 ALL 전환. 요약은 INDIVIDUAL 보존 시에만 범위·대상 자원 행 표시 | 1단계 라디오·다중 Select 제거 | `WizardStepTarget.tsx`, `WizardStepSummary.tsx` |
+
+DIFF-019·050(개별 대상 비활성)은 DIFF-053 으로 대체된다. 후보 API·id 체계가 확정되면 UI 복원을 별도 결정한다.

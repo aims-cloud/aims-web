@@ -486,11 +486,36 @@ const OPERATOR_BY_LABEL: Record<string, ConditionRequest['operator']> = {
 }
 
 export interface DraftValidationError {
-  field: 'metricType' | 'metric' | 'threshold' | 'operator' | 'role' | 'deployZone' | 'resourceType' | 'name' | 'channels' | 'targetIds'
+  field:
+    | 'metricType'
+    | 'metric'
+    | 'threshold'
+    | 'operator'
+    | 'logLevel'
+    | 'logKeyword'
+    | 'role'
+    | 'deployZone'
+    | 'resourceType'
+    | 'name'
+    | 'channels'
+    | 'targetIds'
   message: string
 }
 
+/**
+ * ALARM-API-UI-DIFF-052 (specs/010-alarm-management/api-ui-differences.md)
+ * 화면: 알람 종류 카드 — Figma 는 메트릭만 선택 가능(R-01f). 2026-09-29 사용자 요청으로 로그 알람 선택 허용
+ * Swagger: alarmType METRIC|LOG, Condition { logLevel enum, logKeyword } — description "로그 알람(LOG)은 1차 범위 밖이라 400"
+ * 처리: kind 'log' 면 condition = { logLevel, logKeyword, level }(메트릭 필드 미전송). 서버 400 message 는 마법사 상단에 그대로 표시
+ * 제한: 백엔드가 LOG 를 열기 전까지 로그 알람 생성은 항상 실패한다(프론트 우회 없음)
+ */
 export function toCondition(draft: PolicyDraft): ConditionRequest | DraftValidationError {
+  if (draft.kind === 'log') {
+    if (draft.logLevel === null) return { field: 'logLevel', message: '로그 레벨을 선택해주세요.' }
+    const logKeyword = draft.logKeyword.trim()
+    if (logKeyword === '') return { field: 'logKeyword', message: '키워드를 입력해주세요.' }
+    return { logLevel: toApiLevel(draft.logLevel), logKeyword, level: toApiLevel(draft.level) }
+  }
   if (draft.metricType === null) return { field: 'metricType', message: '유형을 선택해주세요.' }
   if (draft.metric === null) return { field: 'metric', message: '메트릭을 선택해주세요.' }
   if (draft.operator === null || !(draft.operator in OPERATOR_BY_LABEL)) {
@@ -537,7 +562,7 @@ export function isValidationError(value: unknown): value is DraftValidationError
  * 화면: Draft(kind 'metric', targetScope 'all'|'individual', 조건 지속 시간 '즉시' 고정, 생성·편집 동일 마법사)
  * Swagger: AlarmPolicyRequest { alarmType, targetScope ALL|INDIVIDUAL, targetResourceIds, condition, delivery{durationSeconds, channels, recipients} }.
  *          PUT 은 생성과 동일 body(전체 교체). 평가 주기 필드 없음
- * 처리: enum 대문자 변환. durationSeconds 는 편집이면 서버 값 보존, 생성이면 0(즉시). alarmType 도 보존.
+ * 처리: enum 대문자 변환. durationSeconds 는 편집이면 서버 값 보존, 생성이면 0(즉시). alarmType 은 draft.kind(DIFF-052).
  *       INDIVIDUAL 대상 목록은 편집 시 서버 전량(preserve)을 그대로 보존. 읽기 전용(policyId·createdBy·createdAt·updatedAt·roleName) 미포함
  * 제한: resourceType 은 node|vm|gpu 로 확정(DIFF-050). targetResourceIds 후보 API 부재(DIFF-019) — 개별 대상 UI 비활성, ALL 만 제출
  *
@@ -564,7 +589,7 @@ export function toPolicyRequest(draft: PolicyDraft): AlarmPolicyRequest | DraftV
     return { field: 'targetIds', message: '대상 자원을 선택해주세요.' }
   }
   return {
-    alarmType: draft.preserve?.alarmType ?? 'METRIC',
+    alarmType: draft.kind === 'log' ? 'LOG' : 'METRIC',
     policyName: draft.name.trim(),
     roleName: draft.role,
     areaId: draft.deployZone,
@@ -594,7 +619,7 @@ export function draftFromDetail(
   targetResourceIds: string[],
 ): PolicyDraft {
   return {
-    kind: 'metric',
+    kind: detail.alarmType === 'LOG' ? 'log' : 'metric',
     name: detail.name,
     role: detail.roleName === '' ? null : detail.roleName,
     deployZone: detail.areaId === '' ? null : detail.areaId,
@@ -606,11 +631,13 @@ export function draftFromDetail(
     metric: null,
     threshold: null,
     operator: null,
+    logLevel: null,
+    logKeyword: '',
     level: detail.level,
     recipients: recipients.map((recipient) => ({ id: recipient.id, name: recipient.name, type: recipient.type })),
     channels: { email: detail.channels.includes('email'), sms: detail.channels.includes('sms') },
     sourceCriterion: detail.criterion === '-' ? null : detail.criterion,
-    preserve: { alarmType: detail.alarmType, durationSeconds: detail.durationSeconds, targetResourceIds },
+    preserve: { durationSeconds: detail.durationSeconds, targetResourceIds },
   }
 }
 

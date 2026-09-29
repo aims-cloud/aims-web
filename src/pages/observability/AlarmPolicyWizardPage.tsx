@@ -39,6 +39,8 @@ const EMPTY_DRAFT: PolicyDraft = {
   metric: null,
   threshold: null,
   operator: null,
+  logLevel: null,
+  logKeyword: '',
   level: 'info', // Figma 24:74178 기본 선택
   recipients: [],
   channels: { email: false, sms: false },
@@ -58,6 +60,7 @@ function isStepValid(step: number, draft: PolicyDraft): boolean {
         (draft.targetScope === 'all' || draft.targetIds.length > 0)
       )
     case 1:
+      if (draft.kind === 'log') return draft.logLevel !== null && draft.logKeyword.trim() !== ''
       return draft.metricType !== null && draft.metric !== null && draft.threshold !== null && draft.operator !== null
     case 2:
       return draft.channels.email || draft.channels.sms
@@ -77,6 +80,8 @@ const STEP_BY_FIELD: Record<string, number> = {
   metric: 1,
   threshold: 1,
   operator: 1,
+  logLevel: 1,
+  logKeyword: 1,
   channels: 2,
 }
 
@@ -152,7 +157,7 @@ export default function AlarmPolicyWizardPage({ mode }: AlarmPolicyWizardPagePro
     }
   }, [mode, draft, policy.isSuccess, policy.data, recipients.isSuccess, recipients.data, editId])
 
-  const catalog = useMetricCatalog(draft?.resourceType ?? null)
+  const catalog = useMetricCatalog(draft?.kind === 'log' ? null : (draft?.resourceType ?? null))
 
   // 역할·배포영역 옵션(1단계 Select 와 같은 key 공유) — 요약 라벨과 1단계 진행 가능 판정에 쓴다
   const roleOptions = useRoleOptions()
@@ -182,6 +187,10 @@ export default function AlarmPolicyWizardPage({ mode }: AlarmPolicyWizardPagePro
       if (prev === null) return prev
       if ('resourceType' in patch && patch.resourceType !== prev.resourceType && prev.metricType !== null) {
         setConditionNotice('대상 자원 유형이 변경되어 조건 설정이 초기화되었습니다. 메트릭·연산자·임계값을 다시 선택해주세요.')
+      }
+      const hadCondition = prev.metricType !== null || prev.logLevel !== null || prev.logKeyword !== ''
+      if ('kind' in patch && patch.kind !== prev.kind && hadCondition) {
+        setConditionNotice('알람 종류가 변경되어 조건 설정이 초기화되었습니다. 조건을 다시 입력해주세요.')
       }
       return { ...prev, ...patch }
     })

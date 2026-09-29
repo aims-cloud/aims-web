@@ -145,12 +145,15 @@ export interface AlarmPolicyDetailResponse {
   description?: string
 }
 
+/** Condition — METRIC 은 metricType·metric·operator·threshold, LOG 는 logLevel·logKeyword. level 은 공통(DIFF-052) */
 export interface ConditionRequest {
-  metricType: string
-  metric: string
-  operator: 'GT' | 'GTE' | 'LT' | 'LTE' | 'EQ'
-  threshold: number
+  metricType?: string
+  metric?: string
+  operator?: 'GT' | 'GTE' | 'LT' | 'LTE' | 'EQ'
+  threshold?: number
   level: 'INFO' | 'WARNING' | 'CRITICAL'
+  logLevel?: 'INFO' | 'WARNING' | 'CRITICAL'
+  logKeyword?: string
 }
 
 export interface DeliveryRequest {
