@@ -155,7 +155,7 @@ MVP = Phase 1~3(US1 발생 이력 조회). 이후 US2·US3로 P1 완성 → 마�
 
 **Tests**: 자동 테스트 요청 없음 — quickstart Phase 2(P2-1~P2-8) + lint/build. **변경 동작 검증은 확인된 테스트 환경·`[TEST]` 접두 정책으로만 수행하고 종료 시 삭제한다. 실제 수신자에게 Email/SMS를 보내지 않으며 발송·재발송 API는 호출하지 않는다(부재).**
 
-**완료 처리 규칙**: API 미지원(Excel·재발송)·미확정(DIFF-005·009·019·022)·미검증(403) 항목은 체크하지 않는다.
+**완료 처리 규칙**: API 미지원(Excel·재발송)·미확정(~~DIFF-005~~ 2026-09-29 해소·009·019·022·**045**)·미검증(403) 항목은 체크하지 않는다.
 
 **Organization**: Phase 1 T001~T039(완료) 보존. Phase 2는 T040부터, 사용자 지정 작업 순서 1~11을 Phase 13~23으로 배치하고 관련 User Story(US1~US9)를 표기한다.
 
@@ -263,12 +263,144 @@ MVP = Phase 1~3(US1 발생 이력 조회). 이후 US2·US3로 P1 완성 → 마�
 - **미완(차단)**: T041 실측, 브라우저 검증 T051·T055·T059·T065·T070·T075·T083~T086·T090 — 알람 endpoint 13개가 ADMIN 토큰에도 403(DIFF-031). 현재 화면은 목록·패널·Modal 모두 "조회할 권한이 없습니다" 오류 상태로 표시된다. 백엔드 수정 후 quickstart P2-1~P2-8 수행.
 - **미확정으로 비활성 구현**: 역할·배포영역 Select(DIFF-005), 개별 대상 자원 Select(DIFF-019), 미리보기 차트(DIFF-022), 메시지 수신자 상세 열(DIFF-009). 역할·배포영역 필수 조건 때문에 **신규 정책 생성은 DIFF-005 확인 전까지 제출 불가**(편집은 서버 값 보존으로 가능).
 
+## Phase 3 Tasks: 역할·배포영역 옵션 연동 (2026-09-29)
+
+**Input**: plan.md Phase 3, spec.md FR-050~053(+FR-035a·037·042a 개정), contracts/api-contract.md §8, contracts/api-query-contract.md §6·6.6·6.7, api-ui-differences.md §G(DIFF-043~051), research.md R-23a~e, data-model.md 2026-09-29 절, quickstart.md P2-9
+
+**Organization**: Phase 1(T001~T039)·Phase 2(T040~T090) 보존. Phase 3는 T091부터, Phase 24~32에 배치한다. 사용자 지정 작업 영역 1~8을 Phase 24·25(기반) → 26·27·28(US1·US3·US5/US4) → 29·30(교차) → 31·32(검증)로 나눈다.
+
+**Tests**: 사용자가 필수 테스트 9종을 요청했다. 프로젝트에 테스트 러너가 없고(`package.json` scripts: dev·build·lint·preview, 테스트 파일 0건) 헌법 III에 따라 패키지 추가는 승인이 필요하므로 **T113에서 러너 도입 승인을 먼저 받는다**. 승인 시 Phase 31 단위 테스트를 작성하고, 미승인 시 같은 9종을 Phase 32 브라우저 검증(P2-9 1~11)으로만 확인하고 T114~T122는 "대체 검증"으로 기록한다. 어느 경우에도 항목을 빠뜨리지 않는다.
+
+**차단**: DIFF-031(403) 미해소 + 이 세션 ADMIN 계정 미보유 → T095 실측·Phase 32는 백엔드 수정·계정 확보 후. 코드 task는 진행 가능. DIFF-045(배포영역 필수 여부)는 사용자 결정 전 Figma 필수(권고안)로 구현하고 T104에서 반영.
+
+---
+
+## Phase 24: API 계약·옵션 모델 (작업 1 — Foundational)
+
+**Goal**: 2026-09-29 계약을 DTO·mapper·조회 조건·타입에 반영한다. 이 Phase 없이는 어떤 Select도 연결할 수 없다.
+
+- [X] T091 [P] DTO·fetch — `AlarmRoleCandidateResponse { roleName?, name?, areaCount? }`·`AlarmAreaCandidateResponse { roleName?, areaId?, areaKind?, name? }` 추가, `fetchRoleCandidates(signal?)`(`GET /api/v1/monitoring/alarms/policies/role-candidates`)·`fetchAreaCandidates(roleName: string | null, signal?)`(`.../area-candidates`, null이면 `roleName` 파라미터 생략) 추가, `fetchRoleOptions`·`fetchDeployZones`·`RoleListItemResponse` 삭제, `AlarmPolicyRequest.roleId·deploymentId → roleName·areaId`, `AlarmPolicyDetailResponse.roleId·deploymentId → roleName·areaId·areaKind` + 신규 optional 필드(`targetResourceIds·metricType·metric·operator·threshold·recipients·enabled`) 선언만, 상단 DIFF-031 문구에 "옵션 2종 포함 17 operation" 반영 in `src/features/alarm/api/alarmApi.ts` (DIFF-043·044·046·047 주석)
+- [X] T092 [P] 조회 조건 — `AppliedHistoryQuery`·`AppliedPolicyQuery`에 `roleName: string | null`·`areaId: string | null` 추가(초기 null), `initialHistoryQuery`/`initialPolicyQuery` null 초기화, `withHistoryFilter`/`withPolicyFilter` patch 키에 `roleName`·`areaId` 추가하고 `roleName` patch 시 `areaId: null` 강제(page 1 유지); 불변식: `scope !== null`이면 두 함수가 `roleName`·`areaId` patch를 무시하고 두 필드를 null로 유지(스코프 모드에서 필터 파라미터가 실릴 경로 차단) in `src/features/alarm/model/alarmQuery.ts` (DIFF-048 주석)
+- [X] T093 [P] 타입 — `AlarmPolicyViewModel.roleId·deploymentId → areaId`(`role`·`deployZone` 표시 필드 유지), `PolicyDraft.role/deployZone` 주석을 "API roleName / areaId 값"으로 갱신 in `src/features/alarm/types/alarm.ts`
+- [X] T094 mapper — `mapRoleOptions(dto[]): OptionItem[]`(value `roleName`, label `name ?? roleName`, `roleName` 누락 `MappingError('roleName')`)·`mapAreaOptions(dto[])`(value `areaId`, label `name ?? areaId`, 누락 `MappingError('areaId')`), 두 함수 공통 **라벨 중복 시 해당 항목만 `label (value)` 접미**(R-23a), `toHistoryParams`/`toPolicyParams`를 `scope ?? { roleName, areaId }` 순으로 직렬화(null 생략, 둘 동시 금지), `toPolicyRequest`를 `roleName: draft.role`·`areaId: draft.deployZone`로, `mapPolicyDetail`을 `role=roleName`·`deployZone=areaId`·`areaId`로, `draftFromDetail`을 `role = roleName || null`·`deployZone = areaId || null`로 in `src/features/alarm/api/alarmMapper.ts` (depends on T091·T092·T093)
+- [ ] T095 계약 실측(사용자 ADMIN 계정 필요, 값·토큰 미기록) — `role-candidates`·`area-candidates`(roleName 있음/없음/토큰에 없는 역할)·`POST /policies` 최소 body(`[TEST]` 접두, 수신자 없음 → 400 예상)로 `name` null 여부·404 조건·400 message 형태 확인, 결과를 `contracts/api-contract.md` §8.1에 "실측" 열로 추가. **403 지속 시 미체크**
+
+**Checkpoint**: `npm run build` 통과(컴포넌트는 아직 옵션을 쓰지 않음)
+
+---
+
+## Phase 25: 공통 조회 로직 (작업 2 — Foundational)
+
+**Goal**: 필터 3곳·마법사가 공유하는 옵션 훅과 상태 파생을 한 곳에 둔다.
+
+- [X] T096 query key·훅 — `alarmKeys.roleOptions` 유지, `alarmKeys.areaOptions(roleName: string | null) => ['alarms','options','areas', roleName]` 추가, `deployZoneOptions` 삭제, `useRoleOptions(enabled = true)`(queryFn `fetchRoleCandidates` + `select: mapRoleOptions`, `staleTime: 5 * 60_000`, `retry: shouldRetry`, `enabled` 해제)·`useAreaOptions(roleName, enabled = true)`(`fetchAreaCandidates(roleName)` + `select: mapAreaOptions`, 동일 옵션), `placeholderData` 미사용, `useDeployZoneOptions` 삭제, DIFF-005 주석 블록을 DIFF-043·044·049 주석으로 교체 in `src/features/alarm/api/alarmQueries.ts` (depends on T091·T094)
+- [X] T097 옵션 Select 상태 파생 — `toOptionSelectState(result: UseQueryResult<OptionItem[]>): { isLoading; isError; description?: string; placeholder: string }` — pending→`isLoading`, success·0건→`options=[]`만 전달(placeholder 미지정, 컴포넌트 기본 없음 문구), error→`isError` + `description = alarmErrorMessage(error)`(forbidden은 기존 "조회할 권한이 없습니다."), 성공·비어있지 않음→placeholder '전체'(필터) / "선택해주세요."(마법사, 인자로 구분) in `src/features/alarm/api/alarmQueries.ts` (depends on T096) — 컴포넌트 3곳이 공유(§6.6)
+
+**Checkpoint**: 훅·파생 함수가 export되고 build 통과
+
+---
+
+## Phase 26: 발생 이력 목록 필터 연결 (작업 3 — US1 P1) 🎯 MVP
+
+**Goal**: 발생 이력 탭 역할·배포영역 Select를 활성화하고 선택값을 `roleName`·`areaId` 파라미터로 보낸다.
+
+**Independent Test**: quickstart P2-9 1·2·8·11 — 옵션 로드, 역할→배포영역 재조회·초기화·page 1, 요청 파라미터, 상태 4종
+
+- [X] T098 [US1] AlarmHistoryPanel — `variant==='full' && !scope`일 때 역할 Select = `useRoleOptions()` + `toOptionSelectState`, value = 옵션에서 `applied.roleName` 일치 항목(`options.find(...) ?? null` — undefined 전달 시 innogrid-ui가 '삭제된 선택값' 오류 상태를 표시하므로 항상 null 폴백), `onChange → applyFilter({ roleName: opt?.value ?? null, areaId: null })`; 배포영역 Select = `useAreaOptions(applied.roleName)`, value = `applied.areaId` 일치 항목(`?? null`), `onChange → applyFilter({ areaId: opt?.value ?? null })`; '전체'는 value null(sentinel 옵션 금지); 역할 옵션이 `isSuccess`이고 `applied.roleName`이 옵션에 없을 때만 `applyFilter({ roleName: null, areaId: null })`(options 배열 참조가 바뀐 시점에 1회, `useEffect` 의존성 `[options, applied.roleName]`), 배포영역도 `isSuccess`일 때만 `areaId` null, 로딩·오류 상태에서는 판정하지 않음; refresh는 T109 ① 참조; refresh(`initialHistoryQuery`)로 둘 다 null; `options={[]} value={null} isError isDisabled placeholder="-"` 고정과 DIFF-005 주석 제거 in `src/features/alarm/components/AlarmHistoryPanel.tsx` (depends on T092·T096·T097)
+
+---
+
+## Phase 27: 정책 목록 필터 연결 (작업 3 — US3 P1)
+
+**Goal**: 정책 탭 툴바 Select를 같은 훅으로 연결한다(선택 상태는 `AlarmPolicyPanel.applied`).
+
+**Independent Test**: quickstart P2-9 3 — 정책 목록 요청 `roleName`·`areaId`, 탐색기 스코프 모드에서 Select 숨김·파라미터 부재
+
+- [X] T099 [P] [US3] AlarmPolicyToolbar — props에 `roleOptions/areaOptions`(각 `{ options, state }`), `roleValue/areaValue`(string | null), `onRoleChange/onAreaChange` 추가, Select 2개를 `toOptionSelectState` 결과로 렌더('전체' = value null), 파일 상단 "옵션 키 미확정" 주석과 고정 비활성 제거(`hideScopeFilters` 유지) in `src/features/alarm/components/AlarmPolicyToolbar.tsx` (depends on T097)
+- [X] T100 [US3] AlarmPolicyPanel — `useRoleOptions()`·`useAreaOptions(applied.roleName)` 호출, Toolbar에 옵션·값·핸들러 전달(`withPolicyFilter({ roleName, areaId: null })` / `({ areaId })`), 옵션 밖 선택값 → `isSuccess`일 때만 null 복귀(T098과 동일 조건), Toolbar에 넘기는 value는 `find ?? null`, refresh로 초기화, scope 모드에서는 훅 `enabled=false` in `src/features/alarm/components/AlarmPolicyPanel.tsx` (depends on T099)
+
+---
+
+## Phase 28: 정책 생성·수정·복제 연결 (작업 4·5 — US5 P2, US4 회귀)
+
+**Goal**: 마법사 1단계에서 역할·배포영역을 선택해 `roleName`·`areaId` payload로 제출하고, 편집·복제 프리필이 새 키로 동작한다. 대상 자원 조회는 서버 `ALL` 해석에 맡기며 개별 후보 API는 부재(DIFF-050).
+
+**Independent Test**: quickstart P2-9 4·5·7·11 + P2-6 4·P2-7 재수행(수정·복제 회귀)
+
+- [X] T101 [US5] WizardStepTarget — 역할 Select = `useRoleOptions()` + `toOptionSelectState(…, 'wizard')`, value = `draft.role` 일치 옵션(`find ?? null`; 없으면 편집 보존값 `{ value: draft.role, label: roleLabel ?? draft.role }`), 역할 옵션 로드 성공 후 `draft.role`이 옵션에 없으면 상단 `notice` "현재 계정 권한에 없는 역할입니다. 역할을 다시 선택해주세요." + 다음 차단(값은 비우지 않음 — 계약 §8.2 roleName은 토큰 역할이어야 400), `onChange → onPatch({ role, deployZone: null, targetIds: [] })`; 배포영역 Select = `useAreaOptions(draft.role, draft.role !== null)`, 역할 null이면 `isDisabled` + placeholder "역할을 먼저 선택해주세요.", value 동일 규칙(`?? null`, 옵션에 없는 서버 areaId는 표시·보존 전송), `onChange → onPatch({ deployZone, targetIds: [] })`; '전체' 옵션 없음(DIFF-045 권고안); `showErrors && null`이면 `variant='err'`+`errMessage`(조회 실패 `isError`와 별개); 역할 옵션 조회 실패 시 상단 `notice` "역할 옵션을 불러오지 못해 정책을 생성할 수 없습니다." + 다음 진행 차단; 헤더 주석 DIFF-005 문구 삭제·DIFF-019에 "resourceType node|vm|gpu 확정, 후보 API 부재" 반영 in `src/features/alarm/components/WizardStepTarget.tsx` (depends on T096·T097)
+- [X] T102 [US5] 라벨 전달 — `WizardStepSummary`의 `roleLabel/deployZoneLabel`을 옵션 캐시(`useRoleOptions`·`useAreaOptions(draft.role)`) value 일치 항목 label 우선·없으면 값으로, `AlarmPolicyWizardPage`는 상세 `role/deployZone` 표시값을 fallback 라벨로만 전달 in `src/features/alarm/components/WizardStepSummary.tsx`·`src/pages/observability/AlarmPolicyWizardPage.tsx` (depends on T101)
+- [X] T103 [US4] 편집·복제 회귀(코드 경로) — `draftFromDetail(detail)`이 `roleName/areaId`를 읽어 `draft.role/deployZone`을 채우고 `toPolicyRequest`가 같은 값을 `roleName/areaId`로 되돌리는 왕복 확인; 역할·영역이 바뀌지 않은 편집은 `preserve.targetResourceIds`·`alarmType`·`durationSeconds` 보존, 바뀐 편집은 `targetResourceIds` 미보존(서버 400 방지) — `AlarmPolicyWizardPage` `preserve` 구성 로직 수정; 복제→편집 진입(`?from=duplicate`)·취소 삭제 흐름 무변경 확인 in `src/pages/observability/AlarmPolicyWizardPage.tsx`·`src/features/alarm/api/alarmMapper.ts` (depends on T094·T101)
+- [ ] T104 [US5] DIFF-045 사용자 결정 반영 — 필수 유지면 변경 없음(체크만), '전체' 허용이면 마법사 배포영역 Select에 value null 옵션 표시·`toPolicyRequest` deployZone 검증 완화·`areaId` 생략 전송; spec FR-052·api-ui-differences DIFF-045 상태 갱신 (사용자 결정 종속)
+
+---
+
+## Phase 29: 종속 선택 초기화 (작업 5 — 교차)
+
+**Goal**: 상위 선택 변경 시 하위 선택이 남지 않고, 응답 역전이 화면에 드러나지 않는다.
+
+- [X] T105 [P] 필터 종속 규칙 확인 — T092의 `withHistoryFilter/withPolicyFilter({ roleName })`가 `areaId: null`·`page: 1`을 강제하는지, `roleName` 미변경 `areaId` patch는 `roleName` 유지하는지 코드 경로로 확인하고 부족분 수정 in `src/features/alarm/model/alarmQuery.ts` (depends on T092)
+- [X] T106 [P] 마법사 종속 규칙 확인 — 역할 변경 `onPatch({ role, deployZone: null, targetIds: [] })`, 영역 변경 `onPatch({ deployZone, targetIds: [] })`, `resourceType` 변경 기존 초기화 유지, 편집 `preserve.targetResourceIds`는 역할·영역 동일할 때만 사용(T103) in `src/features/alarm/components/WizardStepTarget.tsx`·`src/pages/observability/AlarmPolicyWizardPage.tsx` (depends on T101·T103)
+- [X] T107 응답 역전 방지 확인 — `useAreaOptions` key에 `roleName` 포함(T096), `placeholderData`·`keepPreviousData` 미사용, `fetchAreaCandidates`가 `signal`을 `apiClient.get`에 전달함을 코드로 확인(수동 시퀀스 가드 미도입 — R-23b) in `src/features/alarm/api/alarmQueries.ts`·`alarmApi.ts` (depends on T096)
+
+---
+
+## Phase 30: 상태 표현·Mock/미지원 분기 제거 (작업 6·7 — 교차)
+
+**Goal**: 로딩·빈 결과·오류·권한을 구분하고, 옛 미지원 처리를 남기지 않는다.
+
+- [X] T108 상태 표현 일관 — 3곳 Select가 `toOptionSelectState`만으로 상태를 표현(직접 `isError` 고정 없음), 옵션 오류가 목록 조회를 막지 않음(`useAlarmHistories/useAlarmPolicies` enabled 무관), 옵션 query 성공·실패에 토스트 없음(`meta.toast` 미부여), 3곳 Select `value` 인자가 undefined가 될 경로 없음(`?? null`) 확인 in `src/features/alarm/components/AlarmHistoryPanel.tsx`·`AlarmPolicyToolbar.tsx`·`WizardStepTarget.tsx`·`src/features/alarm/api/alarmQueries.ts` (depends on T098·T100·T101)
+- [X] T109 재시도 정책 — 옵션 훅 `retry: shouldRetry`(403·404·MappingError 재시도 없음, 네트워크·5xx 기존 횟수) 적용 확인; 재조회 경로 2가지: ① 패널 refresh 시 `invalidateQueries({ queryKey: ['alarms','options'] })`, ② `useAreaOptions`가 `forbidden`/`not-found`로 실패하면 역할 옵션 key를 1회 invalidate(회수된 역할 옵션 제거 목적, 재실패 시 그대로 오류 표시·무한 반복 금지) in `src/features/alarm/api/alarmQueries.ts`·`AlarmHistoryPanel.tsx`·`AlarmPolicyPanel.tsx` (depends on T096)
+- [X] T110 [P] 미지원 분기·주석 제거 — `grep -rn "DIFF-005\|deploy-zones\|deployZoneOptions\|fetchRoleOptions\|roleId\|deploymentId\|placeholder=\"-\"" src/features/alarm src/pages/observability` 0건(DIFF-006·013·014 등 이력 주석의 `deploymentId` 언급은 "→ areaId(2026-09-29)"로 갱신), Mock 옵션 부재 확인(`model/options.ts`에 역할·영역 상수 없음) (depends on T098·T100·T101)
+- [X] T111 [P] DIFF 주석 배치 — 043·044·049(`alarmQueries.ts`), 045·046(`alarmMapper.ts toPolicyRequest`), 047(`alarmMapper.ts mapPolicyDetail`), 048(`model/alarmQuery.ts`), 050(`WizardStepTarget.tsx`) 각 1곳, 4줄 형식(화면/Swagger/처리/제한); `plan.md` 차이 주석 위치표와 일치 (depends on T110)
+- [X] T112 [P] 문서 동기화 — `data-model.md`(ViewModel `areaId`)·`contracts/api-query-contract.md` §6(구현과 시그니처 일치)·`api-ui-differences.md` G-2 "관련 코드 위치" 실제 경로 in `specs/010-alarm-management/` (depends on T111)
+
+---
+
+## Phase 31: 테스트 (작업 8 — 사용자 요청 필수 9종)
+
+**Goal**: 순수 함수(mapper·alarmQuery)와 훅 동작을 자동 검증한다. **T113 승인 전에는 T114~T122를 작성하지 않는다.**
+
+- [X] T113 테스트 러너 결정(2026-09-29: **새 패키지 없이 Node 24 내장 러너 채택** — `npm test` = `node --test "tests/**/*.test.ts"`, 타입 스트리핑으로 `tests/alarm/*.test.ts`가 순수 모듈을 `.ts` 확장자 import. vitest 미도입. 훅 테스트(T118·T120)는 확장자 없는 import 체인 때문에 내장 러너로 불가 → 코드 확인 + P2-9 대체 검증) — 사용자에게 `vitest`(+`@testing-library/react`, `jsdom`; 훅 테스트용) devDependency 추가 승인 요청. 근거: 러너·테스트 파일 부재, 헌법 III. 승인 시 `package.json` scripts에 `"test": "vitest run"` 추가, `vite.config.ts` test 설정(environment jsdom, include `src/**/*.test.ts(x)`); 미승인 시 T114~T122는 "P2-9로 대체 검증"으로 표기하고 Phase 32에서 수행 (사용자 결정 종속)
+- [X] T114 [P] label↔value 매핑 — `mapRoleOptions`가 `{roleName:'r1',name:'운영'}`→`{value:'r1',label:'운영'}`, `name` 없으면 label=roleName, `roleName` 없으면 `MappingError`; `mapAreaOptions` 동일(areaId, name); `toHistoryParams({roleName:'r1', areaId:'TB:ns1'})`가 정확히 그 문자열을 `roleName`·`areaId`로 직렬화(라벨 미사용) in `src/features/alarm/api/alarmMapper.test.ts` (depends on T113·T094)
+- [X] T115 [P] 전체·미선택·필수 — `toHistoryParams/toPolicyParams`에서 `roleName:null`·`areaId:null`은 키 자체 부재(`''`·`'all'` 없음); `toPolicyRequest` role null → `{field:'role'}`, deployZone null → `{field:'deployZone'}`(DIFF-045 권고안), 둘 다 있으면 body에 `roleName`·`areaId` 존재·`roleId`·`deploymentId` 부재 in `src/features/alarm/api/alarmMapper.test.ts` (depends on T113·T094)
+- [X] T116 [P] 동명 항목 — `mapAreaOptions([{areaId:'mdc-a',name:'서울'},{areaId:'TB:ns-a',name:'서울'},{areaId:'mdc-b',name:'부산'}])` → 라벨 `서울 (mdc-a)`·`서울 (TB:ns-a)`·`부산`, value 유지; `mapRoleOptions` 동일 규칙 in `src/features/alarm/api/alarmMapper.test.ts` (depends on T113·T094)
+- [X] T117 [P] 종속 초기화 — `withHistoryFilter(q,{roleName:'r2'})` → `areaId:null, page:1`; `withHistoryFilter(q,{areaId:'x'})` → `roleName` 유지; `withPolicyFilter` 동일; scope non-null 상태에서 `withHistoryFilter(q,{roleName:'r1'})` → `roleName` null 유지; 마법사: `WizardStepTarget` 렌더 후 역할 변경 → `onPatch` 인자에 `deployZone:null`·`targetIds:[]`, 영역 변경 → `targetIds:[]`만 in `src/features/alarm/model/alarmQuery.test.ts`·`src/features/alarm/components/WizardStepTarget.test.tsx` (depends on T113·T092·T101)
+- [ ] T118 (대체 검증 — 러너 미지원) 빠른 역할 변경 응답 역전 — `QueryClientProvider` + `fetchAreaCandidates` mock(역할 A 응답 지연 300ms, B 즉시) 로 `useAreaOptions('A')`→`('B')` 연속 rerender 후 A 응답 도착 시에도 결과가 B 옵션이고 A 요청 `signal.aborted===true`; 전환 중 `data===undefined`(이전 옵션 잔류 없음) in `src/features/alarm/api/alarmQueries.test.tsx` (depends on T113·T096)
+- [X] T119 [P] 옵션 페이지네이션 누락 — `fetchRoleCandidates/fetchAreaCandidates`가 `page`·`size` 파라미터를 보내지 않고(`apiClient.get` mock 인자 검사) 응답 배열 N건(예: 150건)을 전량 `OptionItem`으로 변환(잘림 없음) in `src/features/alarm/api/alarmApi.test.ts`·`alarmMapper.test.ts` (depends on T113·T091·T094)
+- [ ] T120 (대체 검증 — 러너 미지원) [P] 조회 실패·재시도 — `useRoleOptions`가 `ApiError(403)`에서 재시도 없이 `isError`·`classifyAlarmError==='forbidden'`, 네트워크 오류(`status 0`)는 `shouldRetry` 횟수만큼 재시도 후 `isError`; `toOptionSelectState`가 pending/empty/error/forbidden 4상태를 §6.6대로 반환; `invalidateQueries(['alarms','options'])` 후 재요청 in `src/features/alarm/api/alarmQueries.test.tsx` (depends on T113·T096·T097·T109)
+- [X] T121 [P] 목록 파라미터·생성 payload — `toHistoryParams` 전체 조건(level·roleName·areaId·from·to·keyword·page·size·sort·policyId) 직렬화 스냅샷, `scope` 있으면 `roleName/areaId` 필터 무시(scope 4필드만); `toPolicyRequest(draft)` 전체 body 스냅샷(`roleName`·`areaId`·`targetScope`·`condition`·`delivery`) in `src/features/alarm/api/alarmMapper.test.ts` (depends on T113·T094)
+- [X] T122 [P] 수정·복제 회귀 — `draftFromDetail({roleName:'r1', areaId:'mdc-a', …})`→`draft.role==='r1'`·`deployZone==='mdc-a'`; 동일 값으로 `toPolicyRequest(draft, preserve)` → `roleName/areaId` 왕복 일치·`targetResourceIds`·`alarmType`·`durationSeconds` 보존; 역할 변경 후에는 `targetResourceIds:[]`; 옵션에 없는 서버 areaId는 표시·`toPolicyRequest`에 그대로 실림, 옵션에 없는 서버 roleName은 표시되고 notice가 렌더되며 onNext가 호출되지 않음(StepTarget 렌더) in `src/features/alarm/api/alarmMapper.test.ts`·`src/features/alarm/components/WizardStepTarget.test.tsx` (depends on T113·T094·T103)
+
+---
+
+## Phase 32: 브라우저 검증·회귀·게이트 (작업 8)
+
+**Goal**: 실제 API로 quickstart P2-9를 수행하고 기존 흐름 회귀가 없음을 확인한다. **403 지속·계정 미확보 시 미체크.**
+
+- [X] T123 `npm run lint` 0오류·`npm run build` 성공·(T113 승인 시) `npm test` 통과, `grep -rn "fetch(\|axios" src/features/alarm` 0건 (depends on T091~T112)
+- [ ] T124 quickstart P2-9 1~7 — 옵션 로드·역할→배포영역 재조회·page 1·요청 파라미터 부재('전체')·정책 툴바·탐색기 스코프 숨김·생성 payload `roleName/areaId`·편집 프리필 (depends on T123, T095)
+- [ ] T125 quickstart P2-9 8~11 — 상태 4종(네트워크 차단·403·0건·로딩)·토스트 없음·동명 라벨 접미와 요청 value 상이·빠른 전환 잔류 없음(Network 탭 A 요청 취소)·옵션 밖 값 보존/복귀 (depends on T124) — T113 미승인 시 T114~T122의 대체 검증으로 기록
+- [ ] T126 회귀 — P2-6 4(생성)·P2-7(편집 저장 보존·복제→편집·취소 삭제)·P2-1(이력 필터 레벨·기간·검색과 역할·영역 동시 적용) 재수행, 이력·정책 목록 배포영역 컬럼 표시(`areaName ?? areaId` / `areaId`) 무변경 (depends on T124)
+- [ ] T127 UI 회귀 — 3화면을 Figma(10:22537·10:31004·24:74640)와 대조: Select 폭(160/180/200)·라벨·placeholder만 변경, 레이아웃 무변화; 의도된 차이 = 동명 항목 라벨 접미(R-23a)·마법사 배포영역 '전체' 부재(DIFF-045) (depends on T124)
+- [ ] T128 문서 — `tasks.md` Phase 3 진행 상태·`api-ui-differences.md` §G 실측 결과·`quickstart.md` P2-9 수행 기록 갱신 in `specs/010-alarm-management/` (depends on T125~T127)
+
+**진행 상태 (2026-09-29 구현)**: Phase 24~30 코드 완료(T091~T094·T096~T103·T105~T112), 테스트 T114~T117·T119·T121·T122 통과(19건, `npm test`), T123 lint 0·build 성공. **미완**: T095 실측(계정 미보유), T104(DIFF-045 사용자 결정), T118·T120(훅 테스트 — 내장 러너 한계, 코드 확인만), T124~T128 브라우저 검증(세션에 브라우저 도구 없음 + 403 미해소). 설계 대비 차이: 필터 옵션 밖 값 복귀 로직을 컴포넌트 2곳이 공유하도록 `components/useSyncFilterWithOptions.ts` 1파일 신설(plan "신규 파일 0" 예외 — 중복 방지). 상세 ViewModel에 `roleName` 원값 필드도 추가(`areaId`와 대칭).
+
 ## Dependencies & Execution Order (Phase 2)
 
 - Phase 13: T040 → T045. T041은 계정·권한 종속(코드 진행 불필요).
+- Phase 3(2026-09-29): Phase 24(T091∥T092∥T093 → T094; T095 계정 종속) → Phase 25(T096 → T097) → Phase 26(T098)∥Phase 27(T099 → T100)∥Phase 28(T101 → T102 → T103; T104 결정 종속) → Phase 29(T105∥T106∥T107) → Phase 30(T108·T109 → T110 → T111 → T112) → Phase 31(T113 결정 → T114~T122, T118·T120 순차) → Phase 32(T123 → T124 → T125∥T126∥T127 → T128).
 - Phase 14: T042∥T043∥T044 → T045 → T046 → T047.
 - Phase 15(US1 MVP) → Phase 16·17(US2, T052·T053·T056·T057은 T047 직후 병렬 가능) → Phase 18(US3, T062는 T049 의존) → Phase 19(US5~7 병렬 T066∥T067∥T068) → Phase 20(US4·8) → Phase 21 → 22 → 23.
 - T080(fixture 삭제)은 모든 fixture 참조 제거 task 이후.
+
+## Parallel Example: Phase 24·26~28·31
+
+```text
+T091 api ∥ T092 alarmQuery ∥ T093 types → T094 mapper → T096 queries → T097 state
+T098 HistoryPanel ∥ (T099 Toolbar → T100 PolicyPanel) ∥ (T101 StepTarget → T102 → T103)
+T114 ∥ T115 ∥ T116 ∥ T117 ∥ T119 ∥ T121 ∥ T122   (T118·T120 은 QueryClient 픽스처 공유 — 순차)
+```
 
 ## Parallel Example: Phase 14·19
 
@@ -281,4 +413,5 @@ T066 StepTarget ∥ T067 StepCondition ∥ T068 RecipientSelector → T069 Summa
 
 - MVP = Phase 13~15(서버 발생 이력 목록). 이후 전송·메시지(16) → 확인(17) → 정책 조회(18) → 마법사 조회(19) → 변경(20) → 검증·문서·게이트(21~23).
 - 403(DIFF-031) 상태에서는 코드 task(T040·T042~T050·T052~T054·T056~T058·T060~T064·T066~T069·T071~T074·T076~T081·T087~T089)를 진행하고, 브라우저·실측 task(T041·T051·T055·T059·T065·T070·T075·T083~T086·T090의 API 의존 부분)는 백엔드 수정 후 수행한다.
-- 미확정 DIFF-005·009·019·022는 비활성·안내로 구현하고 백엔드 확인 후 매핑만 추가한다. 변경 동작 검증은 테스트 환경·`[TEST]` 정책·수신자 없이 수행하며 실제 발송을 유발하는 수신자를 넣지 않는다.
+- Phase 3 MVP = Phase 24~26(발생 이력 필터 활성) → 27(정책 필터) → 28(마법사·회귀) → 29·30(교차) → 31(테스트, 승인 시) → 32(실측 검증). 미승인·미해소 항목은 체크하지 않고 사유를 남긴다.
+- 미확정 DIFF-005·009·019·022는 비활성·안내로 구현하고 백엔드 확인 후 매핑만 추가한다(DIFF-005는 2026-09-29 해소 → Phase 3). 변경 동작 검증은 테스트 환경·`[TEST]` 정책·수신자 없이 수행하며 실제 발송을 유발하는 수신자를 넣지 않는다.

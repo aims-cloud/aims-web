@@ -166,8 +166,8 @@ Figma 발생 이력의 표본 행은 "미확인" secondary 버튼만 노출. "�
 ## R-13. 미확정(계약 모순·의미 불명 — 백엔드 확인)
 
 1. 메시지 상세 `recipients`가 `{targetType,targetId}`만 — description(주소·결과·사유·일시)과 불일치(DIFF-009).
-2. 요청 `roleId` vs 응답 `roleName`, deploy-zones `Map<String,Object>` 키(DIFF-005).
-3. `resourceType` 값 체계·`targetResourceIds` 후보 API(DIFF-019).
+2. ~~요청 `roleId` vs 응답 `roleName`, deploy-zones `Map<String,Object>` 키(DIFF-005).~~ → **2026-09-29 해소**: 알람 태그 `role-candidates`(value roleName/label name)·`area-candidates?roleName`(value areaId/label name). 요청·상세 키도 `roleName·areaId`로 변경됨(R-23).
+3. `resourceType` 값 체계(2026-09-29 `node|vm|gpu` 확정)·`targetResourceIds` 후보 API(부재 유지)(DIFF-019·050).
 4. 상세 응답에 condition 구조 없음 → 편집 프리필 불가(DIFF-025).
 5. 카탈로그 `metricType` ↔ trend `metric` enum(DIFF-022).
 6. `OrgNode` 하위 조직 필드 없음(description 불일치 — 1단 트리로 확정 구현, 기록만).
@@ -221,3 +221,18 @@ Figma 발생 이력의 표본 행은 "미확인" secondary 버튼만 노출. "�
 ## R-22. innogrid-ui 재검증 필요 여부
 
 - Table `isLoading/isError`(011 확인), Select `isError`=조회 실패 비활성(010 Phase 1 발견), Modal·Stepper·Checkbox·RadioGroupButton·LineChart는 Phase 1 검증. 신규 컴포넌트 없음 → MCP 재조회 불필요. 단계 상단 안내 텍스트는 기존 오류 문구 스타일(text-xs red-500) 대신 회색 안내(gray-600) 텍스트 — 디자인 시스템 Toast/Alert 미검증이라 텍스트로 처리(보고 시 명시).
+
+## R-23. 역할·배포영역 옵션 재조사 (2026-09-29, 문서 기준)
+
+- **Decision**: 옵션 출처 = `GET /monitoring/alarms/policies/role-candidates`(List, 페이징 없음; `roleName` 값·`name` 표시명·`areaCount`) + `GET .../area-candidates?roleName=`(List; `areaId` 값·`name` 표시명·`areaKind`·행 `roleName`). 배포영역은 역할 종속(역할 변경 → 재조회·초기화). 목록 필터·정책 요청 모두 `roleName`·`areaId` 단일 string, '전체' = 미전달. 요청 body·상세 응답의 `roleId·deploymentId`가 `roleName·areaId`로 바뀐 드리프트를 함께 반영한다.
+- **Rationale**: 두 endpoint description이 "위저드 적용 범위·이력/정책 탭 필터의 드롭다운"과 "roleName/areaId가 정책·필터에 보내는 값"을 명시한다. `root/roles`는 페이징 테이블용, `topology/deploy-zones`는 `DeployZone{name,provider,configured}`(022에서 확정)로 `areaId` 체계(mdcId/TB:{nsId})와 다른 도메인이다.
+- **Alternatives**: `resource-explorer/role/{roleName}/areas`(값 체계 동일하나 페이징·집계 컬럼, description이 탐색기용) — 알람이 지정한 `area-candidates` 우선. `/api/v1/roles`(숫자 id, 사용자 관리) — 토큰 스코프 아님.
+- **미결**: 배포영역 필수 여부(Figma `*` ↔ API "없으면 역할 전체") — 사용자 결정(DIFF-045). 실측은 계정 미보유로 미수행(무인증 403만).
+
+### R-23 보강 (2026-09-29 /speckit-plan — 설계 결정)
+
+- **R-23a 동명 구분**: 식별은 항상 `OptionItem.value`(`roleName`/`areaId`, Select 기본 `getOptionValue`). 한 목록 안에 같은 `name`이 2개 이상일 때만 그 항목들의 라벨을 `name (areaId)`/`name (roleName)`로 구분(mapper). Alternatives: 항상 식별자 병기(Figma 라벨과 불일치), `areaKind` 배지(Figma 없음·미검증 UI) — 기각.
+- **R-23b 경합 방지**: 배포영역 key `['alarms','options','areas', roleName]` + `useQuery` abort `signal` + `placeholderData` 미사용. 이전 역할 응답은 이전 key에만 저장되고 현재 Select는 현재 key만 읽는다. Alternatives: 요청 시퀀스 ref 가드 — 라이브러리 보장과 중복(헌법 III) — 기각.
+- **R-23c key 문맥**: 옵션 범위를 정하는 것은 토큰 역할(서버)과 `roleName`(영역 조회 인자). key에는 `roleName`만. 사용자 id는 넣지 않음 — `src/features/auth/model/authSession.ts`가 로그아웃·세션 교체 시 `queryClient.clear()`로 캐시를 비우므로(023) 사용자 간 옵션 재사용 경로가 없다. 탐색기 `AlarmScope`는 옵션 key와 무관(스코프 모드는 Select 숨김). 세션 중 서버측 역할 회수는 staleTime 5분 내 옛 옵션이 남을 수 있다 → area 404/403 시 역할 옵션 1회 invalidate(T109 ②).
+- **R-23d Select 상태**: innogrid-ui Select MCP 재확인 — `isLoading`(조회 중), `isError`(조회 실패·비활성), `variant='err'`+`errMessage`(입력 검증), `description`(안내). 로딩/없음/오류/권한/검증 5상태를 이 prop만으로 표현(plan Phase 3 §6). 토스트 없음(025는 Mutation 전용).
+- **R-23e 선택 상태 분리**: 옵션 캐시(TanStack) ↔ 필터 선택(`applied`) ↔ 마법사 선택(`draft`)을 분리. 전역 store 없음. 역할 변경 시 하위 정리 규칙은 기존 `resourceType` 변경 → 조건 초기화 패턴(Phase 2 §5)을 따른다.

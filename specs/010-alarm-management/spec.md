@@ -39,6 +39,14 @@ AIMS Cloud 관측 메뉴에 알람 페이지를 추가한다. 사용자는 알�
 - Q: 검색대상 Select·Excel·기간 프리셋은? → A: 검색대상은 API 미지원 → '전체' 고정 비활성(DIFF-004). Excel은 API 부재 → 시각 표시 유지(DIFF-012). 기간 프리셋은 오늘/최근 7일/최근 30일/직접 선택으로 정의해 from/to 한 쌍만 전송, 초기 오늘~오늘(DIFF-003).
 - Q: 미확정으로 남긴 것은? → A: roleId·deploy-zones 키(DIFF-005), 메시지 수신자 상세 필드 부재(DIFF-009), resourceType 값·대상 자원 후보 API(DIFF-019), metricType↔trend metric(DIFF-022), 상세 condition 구조 부재로 편집 프리필 불가(DIFF-025), 전 endpoint 403(DIFF-031). 모두 백엔드 확인 사항이며 확인 전 UI는 비활성·안내로 처리하고 값을 추측하지 않는다.
 
+### Session 2026-09-29 (Phase 2 — 역할·배포영역 계약 재조사, 소스 미구현)
+
+- 배경: DIFF-005(옵션 키 미확정)로 비활성이던 역할·배포영역 Select 3곳(발생 이력 필터·정책 필터·정책 생성 1단계)을 최신 Swagger(2026-09-29, v0.1.0)로 연결하기 위한 조사. 결과는 api-ui-differences.md §G(DIFF-043~051)·contracts/api-contract.md §8·api-query-contract.md §6.
+- (AI 결정) 옵션 출처는 알람 태그 신규 `role-candidates`(value `roleName`, label `name`)·`area-candidates?roleName`(value `areaId`, label `name`)이다. 배포영역은 역할 종속이며 역할 변경 시 재조회·초기화한다. 목록 필터·정책 생성 모두 `roleName`·`areaId` 단일 값을 쓰고 '전체'는 미전달이다(DIFF-043·044·048). 요청·상세 DTO의 `roleId`·`deploymentId`는 계약에서 사라져 `roleName`·`areaId`로 교체한다(DIFF-046·047).
+- (AI 결정) 옵션 조회 실패(403·404·네트워크)는 "옵션 없음"이 아닌 조회 실패로 표시하고, 옵션 API는 List 응답(페이징 없음)이라 첫 페이지 문제는 없다(DIFF-049). 개별 대상 자원 후보 API는 여전히 없어 DIFF-019 비활성은 유지한다(DIFF-050).
+- **Q(미결 — 사용자 결정 필요): 정책 생성 1단계 배포영역은 Figma에 필수(`*`)이나 API는 `areaId` 생략 시 "역할 전체"를 허용한다. Figma대로 필수 유지(항상 areaId 전송)인가, '전체' 옵션을 두고 미전달을 허용하는가?** → 권고: Figma 필수 유지. 결정 전 구현은 권고안(DIFF-045).
+- 실측: 이번 세션은 계정이 없어 무인증 403만 확인. DIFF-031(403) 해소 여부·응답 표본은 미확인.
+
 ### Session 2026-09-08 (Phase 2 — /speckit-clarify)
 
 Swagger 근거가 명확한 항목은 AI가 결정했고(api-ui-differences DIFF-032~040), 근거만으로 정할 수 없는 2건만 질문했다.
@@ -276,7 +284,7 @@ Swagger 근거가 명확한 항목은 AI가 결정했고(api-ui-differences DIFF
 - **FR-033**: 알람 확인 Modal의 확인은 `POST /histories/{alarmId}/acknowledge { content }`를 호출한다. 성공 시 Modal을 닫고 목록을 재조회해 확인 상태를 반영하며, 실패 시 Modal을 유지하고 서버 message를 표시한다. 요청 중 중복 제출을 막는다(DIFF-010).
 - **FR-034**: 확장 행(전송 이력)은 행 확장 시 `getDeliveries`로 지연 조회하고, 확인 내역 Modal은 열 때 `getAcknowledgement`로 조회한다. 개인은 채널별 단일 상태, 조직은 채널별 카운트로 표시한다(DIFF-007·008·011).
 - **FR-035**: 메시지 상세 Modal은 `getMessageDetail(channel)`로 조회한다. 본문은 `messageBody`를 줄바꿈으로 분할해 표시하고 제목 헤더는 두지 않는다. 조직 요약은 `totalRecipientCount`·`resultSummary`로 표시한다. **[미확정 — DIFF-009]** 전송 대상 표의 수신 주소·전송 결과·실패 사유·전송 일시는 스키마에 없어 백엔드 확인 전까지 해당 열을 렌더하지 않는다.
-- **FR-035a**: 필터 — 알람 레벨은 단일 선택 값을 `level[]` 1개로, 기간 프리셋(오늘/최근 7일/최근 30일/직접 선택)과 캘린더는 `from/to` 한 쌍으로, 검색어는 `keyword`로 전송한다. 검색대상 Select는 API 미지원으로 '전체' 고정 비활성이다. 초기 기간은 오늘~오늘, 새로고침은 초기 조건으로 재조회한다. **[미확정 — DIFF-005]** 역할·배포영역 옵션은 `roleId`/deploy-zones 키 확인 전까지 비활성이다(DIFF-002~005).
+- **FR-035a**: 필터 — 알람 레벨은 단일 선택 값을 `level[]` 1개로, 기간 프리셋(오늘/최근 7일/최근 30일/직접 선택)과 캘린더는 `from/to` 한 쌍으로, 검색어는 `keyword`로 전송한다. 검색대상 Select는 API 미지원으로 '전체' 고정 비활성이다. 초기 기간은 오늘~오늘, 새로고침은 초기 조건으로 재조회한다. ~~**[미확정 — DIFF-005]** 역할·배포영역 옵션은 `roleId`/deploy-zones 키 확인 전까지 비활성이다~~ → **2026-09-29 해소(FR-050)**(DIFF-002~005·043·044·048).
 
 #### 정책
 
@@ -287,8 +295,15 @@ Swagger 근거가 명확한 항목은 AI가 결정했고(api-ui-differences DIFF
 - **FR-039**: 마법사 값 변환 — `alarmType METRIC`, `targetScope ALL|INDIVIDUAL`, 연산자 `초과→GT·이상→GTE·미만→LT·이하→LTE`, 임계값 숫자, `durationSeconds 0`('즉시'), 수신자 `{targetType, targetId}`. Figma에 없는 연산자(EQ)·입력은 추가하지 않는다. 서버 검증 실패 message는 마법사 상단에 표시한다(DIFF-021·024·028).
 - **FR-040**: 2단계 유형·메트릭 옵션은 `getMetricCatalog(resourceType)`에서 로드하고 라벨은 `displayName(unit)`이다. 미리보기 기간은 `최근 10분/최근 1시간`(trend `interval`)이며, 노드 자원 1개가 선택된 경우에만 trend API를 호출하고 그 외에는 안내 문구를 표시한다. **[미확정 — DIFF-022]** `metricType`↔trend `metric` 대응 확인 전 미리보기는 비활성이다(DIFF-020·022).
 - **FR-041**: 3단계 수신자 후보는 `getRecipientCandidates`의 1단 트리(조직→멤버)로 표시한다. 하위 조직 중첩은 구현하지 않는다(DIFF-023).
-- **FR-042**: **[미확정 — DIFF-019]** 1단계 개별 대상 자원 선택은 `resourceType` 값 체계·후보 API 확인 전까지 비활성(전체 범위만 제출 가능)이다.
-- **FR-042a**: 편집 마법사 프리필 — 1단계(정책명·역할·배포영역·자원 유형·범위·설명)와 3단계(`getPolicyRecipients`·`channels`)는 상세 응답으로 채운다. 2단계는 상세 응답에 조건 구조가 없어 비어 있는 상태로 시작하고 기존 `criterion` 문자열을 읽기 전용 참고 문구로 표시하며, 메트릭·연산자·임계값을 다시 입력해야 저장할 수 있다(PUT은 전체 교체 — 조건 없이 저장되는 경로를 두지 않는다). criterion 파싱으로 값을 추측하지 않는다(DIFF-025, clarify 2026-09-08).
+- **FR-042**: **[미확정 — DIFF-019]** 1단계 개별 대상 자원 선택은 ~~`resourceType` 값 체계~~(2026-09-29 `node|vm|gpu` 확정, DIFF-050)·후보 API 확인 전까지 비활성(전체 범위만 제출 가능)이다.
+- **FR-042a**: 편집 마법사 프리필 — 1단계(정책명·역할·배포영역·자원 유형·범위·설명 — 역할·배포영역은 상세 `roleName`·`areaId`, DIFF-047)와 3단계(`getPolicyRecipients`·`channels`)는 상세 응답으로 채운다. 2단계는 상세 응답에 조건 구조가 없어 비어 있는 상태로 시작하고 기존 `criterion` 문자열을 읽기 전용 참고 문구로 표시하며, 메트릭·연산자·임계값을 다시 입력해야 저장할 수 있다(PUT은 전체 교체 — 조건 없이 저장되는 경로를 두지 않는다). criterion 파싱으로 값을 추측하지 않는다(DIFF-025, clarify 2026-09-08).
+
+#### 역할·배포영역 옵션 (2026-09-29 갱신, 구현 전)
+
+- **FR-050**: 발생 이력 필터·정책 목록 필터·정책 생성 1단계의 역할 Select는 `getRoleCandidates`(value `roleName`, label `name`)로, 배포영역 Select는 `getAreaCandidates(roleName)`(value `areaId`, label `name`)로 옵션을 채운다. 배포영역은 선택된 역할에 종속되어 역할 변경 시 재조회하고 기존 선택을 초기화한다(DIFF-043·044).
+- **FR-051**: 목록 필터는 `roleName`·`areaId`를 단일 값으로 전송하고 '전체'는 미전달이다(역할 '전체'일 때 배포영역 옵션은 토큰 역할 전체의 영역). 자원 탐색기가 스코프를 주입한 경우 필터 Select는 숨기고 필터 값은 전송하지 않는다(DIFF-048).
+- **FR-052**: 정책 생성·편집 요청은 `roleName`(필수, 토큰 역할)·`areaId`를 전송하고, 상세 응답의 `roleName`·`areaId`로 편집을 프리필한다. `roleId`·`deploymentId`는 사용하지 않는다(DIFF-046·047). **[미확정 — DIFF-045, 사용자 결정]** 배포영역 필수 여부: 결정 전에는 Figma대로 필수(항상 `areaId` 전송).
+- **FR-053**: 옵션 조회 실패(403·404·네트워크)는 Select 조회 실패 상태로 표시하고 빈 목록과 구분한다. 옵션 실패가 목록 조회를 막지 않으며, 편집 중 서버 값이 옵션에 없으면 값을 그대로 표시·보존한다(DIFF-049).
 
 #### 미지원·차단
 

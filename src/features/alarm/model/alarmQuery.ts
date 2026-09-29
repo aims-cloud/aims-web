@@ -19,10 +19,22 @@ export interface AlarmScope {
   resourceId?: string
 }
 
+/**
+ * ALARM-API-UI-DIFF-048 (specs/010-alarm-management/api-ui-differences.md)
+ * 화면: 알람 페이지 역할·배포영역 필터 Select
+ * Swagger: histories·policies query roleName·areaId(단일 string) — 자원 탐색기 스코프(AlarmScope)와 같은 파라미터
+ * 처리: 필터 필드 roleName·areaId(null = 전체 = 미전달)를 query 에 두고 key 에 포함. scope 가 있으면 두 필드는 null 로 고정되어
+ *       두 경로가 동시에 값을 갖지 않는다. 역할 변경 시 areaId 를 null 로 정리하고 page 1
+ * 제한: '전체' 를 빈 문자열·'all' 같은 값으로 보내지 않는다
+ */
 export interface AppliedHistoryQuery {
   level: AlarmLevel | null
   /** 자원 탐색기 스코프 — key에 포함되어 자원별 캐시가 분리된다(DIFF-017) */
   scope: AlarmScope | null
+  /** 역할 필터 값(role-candidates.roleName). null = 전체(미전달). scope 가 있으면 항상 null */
+  roleName: string | null
+  /** 배포영역 필터 값(area-candidates.areaId). null = 전체(미전달). 역할 변경 시 null */
+  areaId: string | null
   /** 'YYYY-MM-DD' 로컬 날짜 */
   from: string | null
   to: string | null
@@ -38,6 +50,8 @@ export interface AppliedHistoryQuery {
 
 export interface AppliedPolicyQuery {
   scope: AlarmScope | null
+  roleName: string | null
+  areaId: string | null
   keyword: string
   page: number
   size: number
@@ -70,6 +84,8 @@ export function initialHistoryQuery(today: Date, policyId: string | null = null,
   return {
     level: null,
     scope,
+    roleName: null,
+    areaId: null,
     from: date,
     to: date,
     keyword: '',
@@ -89,12 +105,29 @@ export function rangeFromPreset(preset: PeriodPreset, today: Date): { from: stri
   return { from: toLocalDateString(start), to: toLocalDateString(today) }
 }
 
+type ScopeFilterPatch = Partial<Pick<AppliedHistoryQuery, 'roleName' | 'areaId'>>
+
+/**
+ * 역할·배포영역 필터 patch 정리(DIFF-048): scope 모드면 무시, 역할이 바뀌면 배포영역을 null 로 되돌린다.
+ * 배포영역만 바뀌면 역할은 유지한다.
+ */
+function normalizeScopeFilterPatch<T extends { scope: AlarmScope | null; roleName: string | null; areaId: string | null }>(
+  query: T,
+  patch: ScopeFilterPatch,
+): ScopeFilterPatch {
+  if (query.scope !== null) return { roleName: null, areaId: null }
+  if (!('roleName' in patch)) return patch
+  const roleName = patch.roleName ?? null
+  if (roleName === query.roleName) return patch
+  return { ...patch, roleName, areaId: null }
+}
+
 /** 필터 변경 → 첫 페이지 (FR-030) */
 export function withHistoryFilter(
   query: AppliedHistoryQuery,
-  patch: Partial<Pick<AppliedHistoryQuery, 'level' | 'from' | 'to' | 'keyword' | 'sort'>>,
+  patch: Partial<Pick<AppliedHistoryQuery, 'level' | 'from' | 'to' | 'keyword' | 'sort' | 'roleName' | 'areaId'>>,
 ): AppliedHistoryQuery {
-  return { ...query, ...patch, page: 1 }
+  return { ...query, ...patch, ...normalizeScopeFilterPatch(query, patch), page: 1 }
 }
 
 export function withHistoryPage(query: AppliedHistoryQuery, page: number): AppliedHistoryQuery {
@@ -102,14 +135,14 @@ export function withHistoryPage(query: AppliedHistoryQuery, page: number): Appli
 }
 
 export function initialPolicyQuery(scope: AlarmScope | null = null): AppliedPolicyQuery {
-  return { scope, keyword: '', page: 1, size: ALARM_PAGE_SIZE, sort: null }
+  return { scope, roleName: null, areaId: null, keyword: '', page: 1, size: ALARM_PAGE_SIZE, sort: null }
 }
 
 export function withPolicyFilter(
   query: AppliedPolicyQuery,
-  patch: Partial<Pick<AppliedPolicyQuery, 'keyword' | 'sort'>>,
+  patch: Partial<Pick<AppliedPolicyQuery, 'keyword' | 'sort' | 'roleName' | 'areaId'>>,
 ): AppliedPolicyQuery {
-  return { ...query, ...patch, page: 1 }
+  return { ...query, ...patch, ...normalizeScopeFilterPatch(query, patch), page: 1 }
 }
 
 export function withPolicyPage(query: AppliedPolicyQuery, page: number): AppliedPolicyQuery {

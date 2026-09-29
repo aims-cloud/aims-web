@@ -1,14 +1,14 @@
 import { apiClient } from '../../../shared/api'
 
 /**
- * 관측 > 알람 API — 태그 `관측 > 알람 (발생 이력)`·`(정책)` 13 endpoint
- * (specs/010-alarm-management/contracts/api-contract.md). 태그 `알람`의 rules/history API 는 사용하지 않는다.
+ * 관측 > 알람 API — 태그 `관측 > 알람 (발생 이력)`·`(정책)` 17 operation(2026-09-29 옵션 2종 추가)
+ * (specs/010-alarm-management/contracts/api-contract.md §8). 태그 `알람`의 rules/history API 는 사용하지 않는다.
  *
  * ALARM-API-UI-DIFF-029 (specs/010-alarm-management/api-ui-differences.md)
  * 화면: 인증 요구 없음(Phase 1 fixture)
  * Swagger: 전역 Bearer JWT
  * 처리: 023 공통 apiClient 가 토큰 주입·갱신·인증 실패 처리 — 이 모듈은 토큰을 다루지 않는다
- * 제한: ALARM-API-UI-DIFF-031 — 13 endpoint 전부 유효 ADMIN 토큰에도 403(2026-09-08 실측, 백엔드 권한 설정).
+ * 제한: ALARM-API-UI-DIFF-031 — 알람 endpoint 전부 유효 ADMIN 토큰에도 403(2026-09-08 실측, 백엔드 권한 설정. 2026-09-29 재실측 불가 — 계정 미보유).
  *       해결 전 화면은 권한 오류 상태로 표시된다. 프론트에서 우회하지 않는다.
  *
  * DTO 는 Swagger 스키마 그대로이며 required·nullable 선언이 없어 전 필드 optional 로 받는다.
@@ -112,19 +112,33 @@ export interface AlarmPolicyListItemResponse {
   createdAt?: string
 }
 
+/**
+ * ALARM-API-UI-DIFF-047 (specs/010-alarm-management/api-ui-differences.md)
+ * 화면: 편집 프리필 — 역할·배포영역 값
+ * Swagger(2026-09-29): 상세 응답 roleId·deploymentId → roleName·areaId·areaKind. targetResourceIds·metricType·metric·operator·threshold·recipients·enabled 추가
+ * 처리: roleName·areaId 로 프리필. 추가 필드는 계약과 어긋나지 않게 optional 로 선언만 하고 이번 범위에서는 읽지 않는다
+ * 제한: 조건 구조·대상·수신자 활용(DIFF-025 재검토)은 별도 단계
+ */
 export interface AlarmPolicyDetailResponse {
   policyId?: number
   alarmType?: string
   policyName?: string
-  roleId?: string
   roleName?: string
-  deploymentId?: string
+  areaId?: string
+  areaKind?: string
   resourceType?: string
   targetScope?: string
+  targetResourceIds?: string[]
+  metricType?: string
+  metric?: string
+  operator?: string
+  threshold?: number
   criterion?: string
   level?: string
   channels?: string[]
   durationSeconds?: number
+  recipients?: AlarmPolicyRecipientResponse[]
+  enabled?: boolean
   createdBy?: string
   createdAt?: string
   updatedAt?: string
@@ -145,11 +159,18 @@ export interface DeliveryRequest {
   recipients: { targetType: 'INDIVIDUAL' | 'ORGANIZATION'; targetId: string }[]
 }
 
+/**
+ * ALARM-API-UI-DIFF-046 (specs/010-alarm-management/api-ui-differences.md)
+ * 화면: 1단계 역할·배포영역 선택값
+ * Swagger(2026-09-29): AlarmPolicyRequest roleId·deploymentId → roleName(토큰 역할이어야, 위반 400)·areaId(mdcId | TB:{nsId}, 없으면 역할 전체)
+ * 처리: 옵션 value(roleName·areaId)를 그대로 전송. 배포영역은 DIFF-045 결정 전 Figma 필수 유지
+ * 제한: 서버 400 message 는 마법사 상단에 그대로 표시(필드 매핑 없음, DIFF-028)
+ */
 export interface AlarmPolicyRequest {
   alarmType: 'METRIC' | 'LOG'
   policyName: string
-  roleId: string
-  deploymentId: string
+  roleName: string
+  areaId: string
   resourceType: string
   targetScope: 'ALL' | 'INDIVIDUAL'
   targetResourceIds: string[]
@@ -185,8 +206,18 @@ export interface AlarmMetricCatalogResponse {
   metrics?: { metric?: string; displayName?: string; unit?: string }[]
 }
 
-export interface RoleListItemResponse {
+/** getRoleCandidates — roleName 이 정책·필터 값, name 은 표시명(roles.description, 없으면 roleName) */
+export interface AlarmRoleCandidateResponse {
   roleName?: string
+  name?: string
+  areaCount?: number
+}
+
+/** getAreaCandidates — areaId 가 정책·필터 값(MDC=mdcId, Namespace=TB:{nsId}), name 은 표시명 */
+export interface AlarmAreaCandidateResponse {
+  roleName?: string
+  areaId?: string
+  areaKind?: string
   name?: string
 }
 
@@ -317,15 +348,17 @@ export function fetchMetricCatalog(resourceType: string | null, signal?: AbortSi
   })
 }
 
-// ── 필터 옵션 (알람 태그 외 — ALARM-API-UI-DIFF-005 확인 전 매핑 보류) ───────────
+// ── 역할·배포영역 옵션 (알람 태그 내, 2026-09-29 — DIFF-043·044) ──────────────
 
-export function fetchRoleOptions(signal?: AbortSignal) {
-  return apiClient.get<PageResponse<RoleListItemResponse>>('/api/v1/monitoring/resource-explorer/root/roles', {
-    params: { page: 1, size: 100 },
-    signal,
-  })
+/** List 응답(페이징 없음) — 토큰에 부여된 역할 전체. page·size 파라미터를 보내지 않는다 */
+export function fetchRoleCandidates(signal?: AbortSignal) {
+  return apiClient.get<AlarmRoleCandidateResponse[]>(`${BASE}/policies/role-candidates`, { signal })
 }
 
-export function fetchDeployZones(signal?: AbortSignal) {
-  return apiClient.get<Record<string, unknown>[]>('/api/v1/topology/deploy-zones', { signal })
+/** roleName 지정 시 그 역할의 MDC·Namespace, null 이면 토큰 역할 전체의 영역. 토큰에 없는 역할은 404 */
+export function fetchAreaCandidates(roleName: string | null, signal?: AbortSignal) {
+  return apiClient.get<AlarmAreaCandidateResponse[]>(`${BASE}/policies/area-candidates`, {
+    params: { roleName: roleName ?? undefined },
+    signal,
+  })
 }

@@ -1,4 +1,6 @@
 import { Input, RadioGroupButton, Select, Textarea } from '@innogrid/ui'
+import { findOptionByValue } from '../api/alarmMapper'
+import { toOptionSelectState, useAreaOptions, useRoleOptions } from '../api/alarmQueries'
 import { RESOURCE_TYPE_OPTIONS } from '../model/options'
 import type { OptionItem, PolicyDraft } from '../types/alarm'
 
@@ -39,28 +41,65 @@ interface WizardStepTargetProps {
   draft: PolicyDraft
   onPatch: (patch: Partial<PolicyDraft>) => void
   showErrors: boolean
-  /** 편집 프리필된 역할·배포영역 표시명(옵션 API 미확정 시 값 대신 표시) */
+  /** 편집 프리필 값이 옵션에 없을 때(권한 변경 등) 값 대신 표시할 라벨 — 상세 응답 표시 문자열 */
   roleLabel?: string
   deployZoneLabel?: string
+  /** 역할 옵션 조회 실패·옵션에 없는 역할 등 1단계 진행 불가 사유(부모가 판정 — AlarmPolicyWizardPage) */
+  notice: string | null
 }
+
+export const ROLE_OPTIONS_UNAVAILABLE_NOTICE = '역할 옵션을 불러오지 못해 정책을 생성할 수 없습니다.'
+export const ROLE_NOT_IN_TOKEN_NOTICE = '현재 계정 권한에 없는 역할입니다. 역할을 다시 선택해주세요.'
 
 /**
  * 마법사 1단계 — 대상 선택 (Figma 24:74640·24:74566).
  *
- * ALARM-API-UI-DIFF-019 / ALARM-API-UI-DIFF-035 (specs/010-alarm-management/api-ui-differences.md)
+ * ALARM-API-UI-DIFF-019 / ALARM-API-UI-DIFF-035 / ALARM-API-UI-DIFF-050 (specs/010-alarm-management/api-ui-differences.md)
  * 화면: 역할·배포영역 Select, 대상 자원 유형 3종, 범위 전체/개별, 개별 시 대상 자원 다중 Select(fixture 옵션)
- * Swagger: AlarmPolicyRequest roleId·deploymentId(옵션 API 키 미확정 DIFF-005), resourceType 자유 문자열(값 체계 미기재),
- *          targetScope ALL|INDIVIDUAL — ALL = 선택한 역할·배포영역·유형 내 전체, INDIVIDUAL = targetResourceIds(id 체계·후보 API 미기재)
- * 처리: 역할·배포영역은 옵션 확인 전 비활성(편집 시 서버 값은 유지·표시). 자원 유형 라벨은 Figma 3종. 개별 대상 Select 는 비활성 + 안내,
- *       ALL 만 제출 가능. 자원 유형 변경 시 2단계 조건·대상을 초기화하고 안내(부모 notice)
- * 제한: DIFF-005·019 백엔드 확인 후 옵션 로딩·활성화. 확인 전에는 역할·배포영역 필수 조건으로 신규 생성이 제출되지 않는다
+ * Swagger(2026-09-29): AlarmPolicyRequest roleName·areaId(옵션 role-candidates·area-candidates), resourceType node|vm|gpu(확정),
+ *          targetScope ALL|INDIVIDUAL — ALL = 선택한 역할·배포영역·유형 내 전체(서버 해석), INDIVIDUAL = targetResourceIds(후보 조회 API 여전히 없음)
+ * 처리: 역할 옵션은 useRoleOptions, 배포영역은 useAreaOptions(draft.role) — 역할 선택 전 비활성, 역할 변경 시 배포영역·대상 자원 선택을 비운다.
+ *       역할·배포영역은 대상 자원 조회 요청에 쓰이지 않는다(후보 API 부재 — 서버 ALL 해석에만 영향). 개별 대상 Select 는 비활성 + 안내, ALL 만 제출.
+ *       자원 유형 변경 시 2단계 조건·대상을 초기화하고 안내(부모 notice). 편집 프리필 값이 옵션에 없으면 값을 그대로 표시(배포영역은 보존 전송,
+ *       역할은 부모가 notice 로 저장 차단 — DIFF-049·계약 §8.2)
+ * 제한: 배포영역 '전체' 옵션은 DIFF-045 사용자 결정 전 두지 않는다(Figma 필수)
  */
-export default function WizardStepTarget({ draft, onPatch, showErrors, roleLabel, deployZoneLabel }: WizardStepTargetProps) {
+export default function WizardStepTarget({ draft, onPatch, showErrors, roleLabel, deployZoneLabel, notice }: WizardStepTargetProps) {
+  const roleOptions = useRoleOptions()
+  const areaOptions = useAreaOptions(draft.role, draft.role !== null)
+  const roleState = toOptionSelectState(roleOptions, 'wizard')
+  const areaState = toOptionSelectState(areaOptions, 'wizard')
+
   const handleResourceTypeChange = (next: OptionItem | null) => {
     const value = next?.value ?? null
     if (value === draft.resourceType) return
     onPatch({ resourceType: value, metricType: null, metric: null, threshold: null, operator: null, targetIds: [] })
   }
+
+  /** 편집 보존 대상(preserve.targetResourceIds)도 함께 비운다 — 바뀐 역할·영역 범위 밖 id 를 PUT 에 실으면 서버가 400 으로 거부할 수 있다(T103) */
+  const clearedPreserve = draft.preserve === null ? null : { ...draft.preserve, targetResourceIds: [] }
+
+  /** 역할 변경 → 배포영역·개별 대상 초기화(하위 선택은 새 역할 범위에서 다시 고른다) */
+  const handleRoleChange = (next: OptionItem | null) => {
+    const value = next?.value ?? null
+    if (value === draft.role) return
+    onPatch({ role: value, deployZone: null, targetIds: [], preserve: clearedPreserve })
+  }
+
+  /** 배포영역 변경 → 개별 대상 초기화 */
+  const handleAreaChange = (next: OptionItem | null) => {
+    const value = next?.value ?? null
+    if (value === draft.deployZone) return
+    onPatch({ deployZone: value, targetIds: [], preserve: clearedPreserve })
+  }
+
+  // 옵션에서 찾되(undefined 금지 → null), 편집 프리필 값이 옵션에 없으면 값 그대로 표시
+  const roleValue =
+    findOptionByValue(roleOptions.data ?? [], draft.role) ??
+    (draft.role === null ? null : { value: draft.role, label: roleLabel ?? draft.role })
+  const areaValue =
+    findOptionByValue(areaOptions.data ?? [], draft.deployZone) ??
+    (draft.deployZone === null ? null : { value: draft.deployZone, label: deployZoneLabel ?? draft.deployZone })
 
   return (
     <div className="flex w-[560px] flex-col gap-5">
@@ -93,26 +132,33 @@ export default function WizardStepTarget({ draft, onPatch, showErrors, roleLabel
 
       <div className="flex flex-col gap-2.5">
         <FieldLabel>적용 범위</FieldLabel>
+        {notice !== null && (
+          <p role="alert" className="text-[13px] font-medium text-red-500">
+            {notice}
+          </p>
+        )}
         <div className="flex gap-2.5 rounded-md border border-gray-75 p-5">
           <div className="flex min-w-0 flex-1 flex-col gap-2.5">
             <FieldLabel required>역할</FieldLabel>
             <Select
-              options={[]}
-              value={draft.role === null ? null : { value: draft.role, label: roleLabel ?? draft.role }}
-              isError={draft.role === null}
-              isDisabled
-              placeholder="-"
+              options={roleOptions.data ?? []}
+              value={roleValue}
+              onChange={handleRoleChange}
+              {...roleState}
+              variant={showErrors && draft.role === null ? 'err' : undefined}
               errMessage={showErrors && draft.role === null ? '역할을 선택해주세요.' : undefined}
             />
           </div>
           <div className="flex min-w-0 flex-1 flex-col gap-2.5">
             <FieldLabel required>배포영역</FieldLabel>
             <Select
-              options={[]}
-              value={draft.deployZone === null ? null : { value: draft.deployZone, label: deployZoneLabel ?? draft.deployZone }}
-              isError={draft.deployZone === null}
-              isDisabled
-              placeholder="-"
+              options={areaOptions.data ?? []}
+              value={areaValue}
+              onChange={handleAreaChange}
+              {...(draft.role === null ? { isLoading: false, isError: false } : areaState)}
+              isDisabled={draft.role === null}
+              placeholder={draft.role === null ? '역할을 먼저 선택해주세요.' : areaState.placeholder}
+              variant={showErrors && draft.deployZone === null ? 'err' : undefined}
               errMessage={showErrors && draft.deployZone === null ? '배포영역을 선택해주세요.' : undefined}
             />
           </div>
@@ -161,7 +207,7 @@ export default function WizardStepTarget({ draft, onPatch, showErrors, roleLabel
                 errMessage={showErrors && draft.targetIds.length === 0 ? '대상 자원을 선택해주세요.' : undefined}
               />
               <span className="text-xs font-medium text-gray-600">
-                개별 대상 선택은 대상 자원 조회 API 확인 전까지 지원되지 않습니다. 범위를 &apos;전체&apos;로 선택해주세요.
+                개별 대상 선택은 대상 자원 후보 조회 API 가 없어 지원되지 않습니다(DIFF-019). 범위를 &apos;전체&apos;로 선택해주세요.
               </span>
             </div>
           )}

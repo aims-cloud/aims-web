@@ -93,7 +93,7 @@ npm run build
 3. 발생 일시 헤더 정렬 → `sort=occurredAt,asc`. 다른 컬럼 정렬 비활성.
 4. 2페이지 → `page=2`. 빠른 조건 변경 시 이전 요청 취소·최종 결과만 표시.
 5. 새로고침 → 오늘~오늘·필터 초기·page 1 재요청.
-6. 역할·배포영역 Select: DIFF-005 확인 전 비활성 + 문구.
+6. 역할·배포영역 Select: ~~DIFF-005 확인 전 비활성 + 문구~~ → 2026-09-29 이후 P2-9 참조(구현 전까지는 비활성 유지).
 
 ## P2-2 확장 행·전송 결과 (FR-034)
 
@@ -119,7 +119,7 @@ npm run build
 
 ## P2-6 정책 생성 (FR-037·039~041·047·048)
 
-1. 생성 → 1단계: 역할·배포영역 Select(DIFF-005 확인 전 비활성), 자원 유형 선택, 범위 '전체'(개별은 DIFF-019 확인 전 비활성).
+1. 생성 → 1단계: 역할·배포영역 Select(~~DIFF-005 확인 전 비활성~~ → P2-9), 자원 유형 선택, 범위 '전체'(개별은 DIFF-019 확인 전 비활성).
 2. 2단계: `GET /metric-catalog?resourceType=` → 유형·메트릭 옵션(단위 라벨). 자원 유형 변경 후 재진입 시 조건 초기화 + 안내 문구. 미리보기는 안내 문구(DIFF-022).
 3. 3단계: `GET /recipient-candidates` → 1단 트리. 같은 사람 두 번 추가 시 1건만. 채널 ≥1 미충족 시 진행 차단.
 4. 4단계 요약 → '생성' → `POST /policies` 1건(body: alarmType METRIC, targetScope ALL, condition{operator GT 등, threshold 숫자}, delivery{durationSeconds 0, channels, recipients}). 성공 → 목록 복귀·새 정책 표시. 실패 → 4단계 유지·오류 문구.
@@ -141,3 +141,17 @@ npm run build
 3. `src/features/alarm/model/fixtures.ts`·`listFilters.ts` 부재, `ALARM_HISTORY|ALARM_POLICIES|ORG_TREE|TARGET_OPTIONS|METRIC_OPTIONS|PREVIEW_SERIES` 참조 0건.
 4. `grep -rn "fetch(\|axios" src/features/alarm` → 0건(apiClient만). `clone` 라우트 부재.
 5. 테스트로 만든 `[TEST]` 정책 삭제 확인.
+
+## P2-9. 역할·배포영역 옵션 (2026-09-29 명세·구현 완료, 브라우저 수행은 403 해소·계정 확보 후 — 2026-09-29 세션은 브라우저 도구 부재로 미수행)
+
+1. 발생 이력 탭: 역할 Select 옵션 = `GET .../role-candidates` 응답의 `name`(값 `roleName`) + '전체'. 배포영역 Select = `GET .../area-candidates`(역할 '전체'면 roleName 미전달) 응답의 `name`(값 `areaId`) + '전체'.
+2. 역할 선택 → 배포영역이 '전체'로 초기화되고 `area-candidates?roleName=`이 재요청된다. 목록 요청에 `roleName`·`areaId`가 붙고 '전체'는 파라미터가 없다. page가 1로 돌아간다.
+3. 정책 탭 툴바 동일. 자원 탐색기 알람 탭(스코프 주입)에서는 두 Select가 보이지 않고 필터 파라미터가 붙지 않는다.
+4. 생성 1단계: 역할 선택 전 배포영역 비활성 → 역할 선택 후 활성·재조회. 역할 변경 시 배포영역 초기화. 요약·요청 body에 `roleName`·`areaId`(옛 `roleId`·`deploymentId` 없음).
+5. 편집: 상세 `roleName`·`areaId`가 프리필되고 옵션에서 다른 값으로 변경 가능. 옵션에 없는 서버 값은 그대로 표시된다.
+6. 옵션 API 403·404: Select가 조회 실패(비활성) 상태이고 목록은 정상 조회된다. 빈 배열: 활성 Select에 옵션 없음.
+7. DIFF-045 결정에 따라 배포영역 '전체' 옵션 유무 확인.
+8. 상태 4종: 네트워크 차단 → Select `isError` + 하단 오류 문구, 목록은 계속 조회됨. 403 → "조회할 권한이 없습니다." 문구. 옵션 0건(역할 `areaCount=0`) → Select가 비활성이고 컴포넌트 기본 없음 문구 표시, 목록 조회는 계속됨. 조회 중 → 로딩 표시. 어느 경우에도 토스트가 뜨지 않는다.
+9. 동명 구분: 같은 이름의 영역이 2개 이상이면 라벨에 `(areaId)`가 붙고, 각각 선택 시 요청 `areaId`가 서로 다르다. 이름이 유일하면 접미 없음.
+10. 빠른 전환: 역할 A→B를 응답 도착 전에 연속 변경 → 배포영역 Select는 로딩만 보이고 A의 영역이 잠시라도 표시되지 않으며, 최종 옵션은 B의 응답(Network 탭에서 A 요청 취소 확인).
+11. 편집 프리필 값이 옵션에 없는 정책(권한 축소 계정) → 배포영역은 그대로 표시·저장 시 전송. 역할은 표시되지만 "현재 계정 권한에 없는 역할입니다" 안내와 함께 다음 진행 불가, 다른 역할 선택 후 진행. 필터에서 같은 상황 → '전체'로 되돌아감.

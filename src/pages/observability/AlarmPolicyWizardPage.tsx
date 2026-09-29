@@ -2,19 +2,24 @@ import { useEffect, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { Button, Stepper } from '@innogrid/ui'
 import { fetchPolicyResources } from '../../features/alarm/api/alarmApi'
-import { draftFromDetail, isValidationError, mapResourcePage, toPolicyRequest } from '../../features/alarm/api/alarmMapper'
+import { draftFromDetail, findOptionByValue, isValidationError, mapResourcePage, toPolicyRequest } from '../../features/alarm/api/alarmMapper'
 import {
   alarmErrorMessage,
   useAlarmPolicy,
   useAlarmPolicyRecipients,
+  useAreaOptions,
   useCreatePolicy,
   useDeletePolicies,
   useMetricCatalog,
+  useRoleOptions,
   useUpdatePolicy,
 } from '../../features/alarm/api/alarmQueries'
 import WizardStepCondition from '../../features/alarm/components/WizardStepCondition'
 import WizardStepSummary from '../../features/alarm/components/WizardStepSummary'
-import WizardStepTarget from '../../features/alarm/components/WizardStepTarget'
+import WizardStepTarget, {
+  ROLE_NOT_IN_TOKEN_NOTICE,
+  ROLE_OPTIONS_UNAVAILABLE_NOTICE,
+} from '../../features/alarm/components/WizardStepTarget'
 import WizardStepTransfer from '../../features/alarm/components/WizardStepTransfer'
 import type { PolicyDraft, WizardMode } from '../../features/alarm/types/alarm'
 
@@ -91,7 +96,7 @@ interface AlarmPolicyWizardPageProps {
  *       편집 = 상세·수신자·(INDIVIDUAL) 대상 전량으로 1·3단계 프리필, 2단계는 criterion 참고 + 재입력 필수, alarmType·durationSeconds·대상 보존.
  *       복제 = 패널에서 duplicate 후 `?from=duplicate` 로 이 편집 마법사 진입, 취소 시 새 정책 삭제.
  *       서버 필드 오류는 스키마 미문서화라 message 만 표시(필드 매핑 없음)
- * 제한: 역할·배포영역 옵션(DIFF-005)·개별 대상(DIFF-019) 확인 전 신규 생성은 1단계 필수를 채울 수 없어 제출되지 않는다
+ * 제한: 개별 대상(DIFF-019) 후보 API 부재 — INDIVIDUAL 은 편집 보존값만 제출. 역할·배포영역은 2026-09-29 옵션 API 연동(DIFF-043~049)
  */
 export default function AlarmPolicyWizardPage({ mode }: AlarmPolicyWizardPageProps) {
   const navigate = useNavigate()
@@ -148,6 +153,25 @@ export default function AlarmPolicyWizardPage({ mode }: AlarmPolicyWizardPagePro
   }, [mode, draft, policy.isSuccess, policy.data, recipients.isSuccess, recipients.data, editId])
 
   const catalog = useMetricCatalog(draft?.resourceType ?? null)
+
+  // 역할·배포영역 옵션(1단계 Select 와 같은 key 공유) — 요약 라벨과 1단계 진행 가능 판정에 쓴다
+  const roleOptions = useRoleOptions()
+  const areaOptions = useAreaOptions(draft?.role ?? null, (draft?.role ?? null) !== null)
+  const roleOption = findOptionByValue(roleOptions.data ?? [], draft?.role ?? null)
+  const areaOption = findOptionByValue(areaOptions.data ?? [], draft?.deployZone ?? null)
+  const roleLabel = roleOption?.label ?? policy.data?.role
+  const deployZoneLabel = areaOption?.label ?? policy.data?.deployZone
+  /**
+   * 1단계 진행 불가 사유(DIFF-049·계약 §8.2 "roleName 은 토큰 역할이어야 — 위반 400"):
+   * 역할 옵션 조회 실패면 어떤 역할도 검증할 수 없고, 옵션 로드 후 draft.role 이 목록에 없으면(편집 프리필·권한 축소) 저장이 항상 실패한다.
+   * 값을 임의로 비우지 않고 안내 + 다음 차단만 한다. 배포영역은 서버 검증 문구가 없어 보존 전송한다.
+   */
+  const targetNotice =
+    roleOptions.isError
+      ? ROLE_OPTIONS_UNAVAILABLE_NOTICE
+      : roleOptions.isSuccess && draft !== null && draft.role !== null && roleOption === null
+        ? ROLE_NOT_IN_TOKEN_NOTICE
+        : null
   const selectedMetric =
     catalog.data?.find((group) => group.metricType === draft?.metricType)?.metrics.find((metric) => metric.value === draft?.metric) ?? null
 
@@ -177,6 +201,12 @@ export default function AlarmPolicyWizardPage({ mode }: AlarmPolicyWizardPagePro
 
   const handleSubmit = () => {
     if (draft === null || isSaving) return
+    if (targetNotice !== null) {
+      setShowErrors(true)
+      setStep(0)
+      setSubmitError(targetNotice)
+      return
+    }
     const request = toPolicyRequest(draft)
     if (isValidationError(request)) {
       setShowErrors(true)
@@ -195,7 +225,7 @@ export default function AlarmPolicyWizardPage({ mode }: AlarmPolicyWizardPagePro
 
   const handleNext = () => {
     if (draft === null) return
-    if (!isStepValid(step, draft)) {
+    if (!isStepValid(step, draft) || (step === 0 && targetNotice !== null)) {
       setShowErrors(true)
       return
     }
@@ -240,6 +270,7 @@ export default function AlarmPolicyWizardPage({ mode }: AlarmPolicyWizardPagePro
               showErrors={showErrors}
               roleLabel={policy.data?.role}
               deployZoneLabel={policy.data?.deployZone}
+              notice={targetNotice}
             />
           )}
           {step === 1 && <WizardStepCondition draft={draft} onPatch={patchDraft} showErrors={showErrors} notice={conditionNotice} />}
@@ -249,8 +280,8 @@ export default function AlarmPolicyWizardPage({ mode }: AlarmPolicyWizardPagePro
               draft={draft}
               metricLabel={selectedMetric?.label ?? null}
               metricUnit={selectedMetric?.unit ?? null}
-              roleLabel={policy.data?.role}
-              deployZoneLabel={policy.data?.deployZone}
+              roleLabel={roleLabel}
+              deployZoneLabel={deployZoneLabel}
             />
           )}
         </div>

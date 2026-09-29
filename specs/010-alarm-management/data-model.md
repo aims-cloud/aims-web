@@ -192,7 +192,7 @@ Phase 1 ViewModel은 이력으로 보존한다. Phase 2에서 ViewModel은 mappe
 | `TransmissionEntryViewModel` | `id = String(deliveryId)` — 메시지 조회 키 | DIFF-007·009 |
 | `MessageDetailViewModel` | `subject` 제거, `recipients: { targetType, targetId }[]`로 축소, `orgSummary` 유지 | DIFF-009 |
 | `AlarmPolicyListItemViewModel` (신설) | 목록 전용: `id, name, role, deployZone, resourceType, criterion, level, creator, createdAtText` | DIFF-013 |
-| `AlarmPolicyViewModel` | 상세 전용으로: `notifyMethodsText`(channels 조합)·`updatedAtText`·`description`·`durationSeconds`·`alarmType`·`targetScope`·`roleId`·`deploymentId` 추가, `targets`·`recipients` 제거(별도 query) | DIFF-014 |
+| `AlarmPolicyViewModel` | 상세 전용으로: `notifyMethodsText`(channels 조합)·`updatedAtText`·`description`·`durationSeconds`·`alarmType`·`targetScope`·~~`roleId`·`deploymentId`~~ 추가, `targets`·`recipients` 제거(별도 query). **2026-09-29**: `roleId·deploymentId` → 원값 `roleName`·`areaId`(표시 문자열 `role`·`deployZone`과 분리) — DIFF-047 | DIFF-014·047 |
 | `OrgTreeNodeViewModel` | `children` 제거(1단), `id = orgId` | DIFF-023 |
 | `OrgMemberViewModel` | `teamId → orgId`, `id = userId` | DIFF-023·038 |
 | `PolicyDraft` | 유지 + `sourceCriterion: string \| null`(편집 참고 문구), `preserve: { alarmType, durationSeconds, targetResourceIds } \| null`(PUT 전체 교체 보존값) | DIFF-025·037 |
@@ -214,3 +214,13 @@ Phase 1 ViewModel은 이력으로 보존한다. Phase 2에서 ViewModel은 mappe
 - 선택(null·''→"-"): `resourceName`, `criterion`, `observedValue`, `roleName`, `deploymentId`, `policyName`, `description`, `updatedAt`.
 - `ChannelSummary`: INDIVIDUAL이면 `status` 필수, ORGANIZATION이면 카운트 3종 필수.
 - 요청: `toPolicyRequest`가 enum·숫자 변환 실패를 필드 오류로 반환(제출 차단).
+
+## 2026-09-29 갱신 — 역할·배포영역 옵션 (구현 전)
+
+- `PolicyDraft.role` = API `roleName`, `PolicyDraft.deployZone` = API `areaId`(옛 주석 "roleId/deploymentId 값" 폐기). 필드명은 유지한다(컴포넌트 시그니처 무변경).
+- 신규 옵션 모델(공통 `OptionItem { value, label }` 재사용): 역할 `{ value: roleName, label: name ?? roleName }`, 배포영역 `{ value: areaId, label: name ?? areaId }`. `areaCount`·`areaKind`·행 `roleName`은 ViewModel에 두지 않는다.
+- `AppliedHistoryQuery`·`AppliedPolicyQuery`: `roleName: string | null`, `areaId: string | null` 추가(초기 null = 전체). `scope` non-null이면 둘 다 null.
+- 필수 검증: 1단계 role 필수(API roleName 필수). deployZone 필수는 **DIFF-045 사용자 결정 전 Figma 기준 유지**.
+- 옵션 상태(컴포넌트 지역, 훅 파생): `loading | empty | error(kind) | ready` — TanStack 상태에서 파생하며 별도 저장 없음. `error.kind`는 `classifyAlarmError` 결과(`forbidden` 분리 표시).
+- 종속 정리 전이: `role 변경 → deployZone=null, targetIds=[]` / `deployZone 변경 → targetIds=[]` / 필터 `roleName 변경 → areaId=null, page=1`.
+- 동명 구분: `OptionItem.label`은 표시 전용, 중복 시 `(식별자)` 접미. 식별·비교·요청은 `value`.

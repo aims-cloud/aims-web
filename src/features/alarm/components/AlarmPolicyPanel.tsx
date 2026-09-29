@@ -1,6 +1,18 @@
 import { useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { useTableSelection } from '@innogrid/ui'
-import { alarmErrorMessage, useAlarmPolicies, useDeletePolicies, useDuplicatePolicy } from '../api/alarmQueries'
+import { findOptionByValue } from '../api/alarmMapper'
+import {
+  alarmErrorMessage,
+  alarmKeys,
+  toOptionSelectState,
+  useAlarmPolicies,
+  useAreaOptions,
+  useDeletePolicies,
+  useDuplicatePolicy,
+  useRoleOptions,
+} from '../api/alarmQueries'
+import { useSyncFilterWithOptions } from './useSyncFilterWithOptions'
 import { initialPolicyQuery, withPolicyFilter, withPolicyPage, type AlarmScope, type AppliedPolicyQuery } from '../model/alarmQuery'
 import type { AlarmPolicyListItemViewModel } from '../types/alarm'
 import AlarmPolicyTable from './AlarmPolicyTable'
@@ -37,6 +49,12 @@ export default function AlarmPolicyPanel({ onNavigateCreate, onNavigateEdit, onN
   const policies = useAlarmPolicies(applied)
   const deletePolicies = useDeletePolicies()
   const duplicate = useDuplicatePolicy()
+  const queryClient = useQueryClient()
+
+  // 역할·배포영역 필터 — 옵션 조회는 이력 패널과 같은 훅(캐시 공유), 선택 상태는 이 패널의 applied(DIFF-043·044·048)
+  const showScopeFilters = scope === undefined
+  const roleOptions = useRoleOptions(showScopeFilters)
+  const areaOptions = useAreaOptions(applied.roleName, showScopeFilters)
 
   const selectedIds = Object.keys(rowSelection).filter((id) => rowSelection[id])
   const selectedPolicy =
@@ -46,11 +64,14 @@ export default function AlarmPolicyPanel({ onNavigateCreate, onNavigateEdit, onN
     setApplied((prev) => withPolicyFilter(prev, patch))
     setRowSelection({})
   }
+  useSyncFilterWithOptions(roleOptions, applied.roleName, () => applyFilter({ roleName: null }))
+  useSyncFilterWithOptions(areaOptions, applied.areaId, () => applyFilter({ areaId: null }))
 
   const handleRefresh = () => {
     setApplied(initialPolicyQuery(scope ?? null))
     setRowSelection({})
     setToolbarKey((key) => key + 1)
+    void queryClient.invalidateQueries({ queryKey: alarmKeys.options })
   }
 
   const handleClone = () => {
@@ -72,7 +93,19 @@ export default function AlarmPolicyPanel({ onNavigateCreate, onNavigateEdit, onN
     <div className="flex flex-col gap-4">
       <AlarmPolicyToolbar
         key={toolbarKey}
-        hideScopeFilters={scope !== undefined}
+        hideScopeFilters={!showScopeFilters}
+        roleFilter={{
+          options: roleOptions.data ?? [],
+          state: toOptionSelectState(roleOptions, 'filter'),
+          value: findOptionByValue(roleOptions.data ?? [], applied.roleName),
+          onChange: (next) => applyFilter({ roleName: next?.value ?? null }),
+        }}
+        areaFilter={{
+          options: areaOptions.data ?? [],
+          state: toOptionSelectState(areaOptions, 'filter'),
+          value: findOptionByValue(areaOptions.data ?? [], applied.areaId),
+          onChange: (next) => applyFilter({ areaId: next?.value ?? null }),
+        }}
         hasSingleSelection={selectedPolicy !== null}
         isCloning={duplicate.isPending}
         onClickCreate={onNavigateCreate}
