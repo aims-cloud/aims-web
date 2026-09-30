@@ -1,3 +1,4 @@
+import accessIcon from '../../../shared/assets/icons/menu/access.svg'
 import assetIcon from '../../../shared/assets/icons/menu/asset.svg'
 import dashboardIcon from '../../../shared/assets/icons/menu/dashboard.svg'
 import diagnosticsIcon from '../../../shared/assets/icons/menu/diagnostics.svg'
@@ -104,6 +105,19 @@ export const menuTree: MenuItem[] = [
       { path: '/asset/rack-layout', label: '랙실장도', depth: 2 },
       { path: '/asset/physical', label: '물리 자산', depth: 2 },
       { path: '/asset/virtual', label: '가상화 자산', depth: 2 },
+    ],
+  },
+  // 권한 관리 (specs/027-permission-management contracts/ui-contract.md §1).
+  // Figma LNB에 없는 메뉴라 아이콘은 신규 자산(ACCESS-API-UI-DIFF-014). 순서: 사용자 → 권한 → 역할(사용자 지정).
+  {
+    path: '/access',
+    label: '권한 관리',
+    depth: 1,
+    icon: accessIcon,
+    children: [
+      { path: '/access/users', label: '사용자', depth: 2 },
+      { path: '/access/permissions', label: '권한', depth: 2 },
+      { path: '/access/roles', label: '역할', depth: 2 },
     ],
   },
 ]

@@ -38,6 +38,11 @@ import VirtualAssetPage from '../pages/asset/VirtualAssetPage'
 import VirtualServerGroupDetailPage from '../pages/topology/VirtualServerGroupDetailPage'
 import VirtualServerGroupPage from '../pages/topology/VirtualServerGroupPage'
 import VirtualServerNetworkMapPage from '../pages/topology/VirtualServerNetworkMapPage'
+import PermissionPage from '../pages/access/PermissionPage'
+import RoleDetailPage from '../pages/access/RoleDetailPage'
+import RolePage from '../pages/access/RolePage'
+import UserDetailPage from '../pages/access/UserDetailPage'
+import UserPage from '../pages/access/UserPage'
 import LoginPage from '../pages/auth/LoginPage'
 import RequireAuth from '../features/auth/components/RequireAuth'
 import type { AppRouteHandle } from '../shared/types/route'
@@ -78,6 +83,10 @@ const pageElements: Partial<Record<string, ReactElement>> = {
   '/asset/virtual': <VirtualAssetPage />,
   '/topology/virtual-server-group': <VirtualServerGroupPage />,
   '/topology/integrated': <IntegratedTopologyPage />,
+  // 권한 관리 (specs/027-permission-management contracts/ui-contract.md §1)
+  '/access/users': <UserPage />,
+  '/access/permissions': <PermissionPage />,
+  '/access/roles': <RolePage />,
 }
 
 /**
@@ -88,6 +97,9 @@ const pageHandles: Partial<Record<string, AppRouteHandle>> = {
   '/dashboard/gpu': { breadcrumb: ['CMP', '대시보드', 'GPU 대시보드'], title: 'GPU 대시보드' },
   '/network/topology': { breadcrumb: ['CMP', '네트워크', '토폴로지 관리'], title: '토폴로지 관리' },
   '/network/zone': { breadcrumb: ['CMP', '네트워크', '네트워크 구역'], title: '네트워크 구역' },
+  '/access/users': { breadcrumb: ['CMP', '권한 관리', '사용자'], title: '사용자' },
+  '/access/permissions': { breadcrumb: ['CMP', '권한 관리', '권한'], title: '권한' },
+  '/access/roles': { breadcrumb: ['CMP', '권한 관리', '역할'], title: '역할' },
   '/network/subnet': { breadcrumb: ['CMP', '네트워크', '서브넷'], title: '서브넷' },
   '/network/ip-address': { breadcrumb: ['CMP', '네트워크', 'IP주소'], title: 'IP주소' },
   '/observability/resource-explorer': {
@@ -167,6 +179,23 @@ export const router = createBrowserRouter([
         handle: {
           breadcrumb: ['CMP', '토폴로지', '가상서버 그룹', '가상서버 네트워크 맵'],
           title: '가상서버 네트워크 맵',
+        } satisfies AppRouteHandle,
+      },
+      // 권한 관리 상세 (specs/027 ui-contract §1). LNB 활성은 prefix 매칭으로 리프가 유지된다.
+      {
+        path: 'access/users/:userId',
+        element: <UserDetailPage />,
+        handle: {
+          breadcrumb: ['CMP', '권한 관리', '사용자', '상세'],
+          title: '사용자 상세',
+        } satisfies AppRouteHandle,
+      },
+      {
+        path: 'access/roles/:roleId',
+        element: <RoleDetailPage />,
+        handle: {
+          breadcrumb: ['CMP', '권한 관리', '역할', '상세'],
+          title: '역할 상세',
         } satisfies AppRouteHandle,
       },
       {
