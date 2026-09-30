@@ -45,6 +45,11 @@
 | 20 | 자산 관리 | 랙실장도 | `/asset/rack-layout` | `1:7233` |
 | 21 | 자산 관리 | 물리 자산 | `/asset/physical` | `1:7234` |
 | 22 | 자산 관리 | 가상화 자산 | `/asset/virtual` | `1:7235` |
+| 23 | 권한 관리 | 사용자 | `/access/users` | — (Figma 없음, specs/027) |
+| 24 | 권한 관리 | 권한 | `/access/permissions` | — (Figma 없음, specs/027) |
+| 25 | 권한 관리 | 역할 | `/access/roles` | — (Figma 없음, specs/027) |
+
+권한 관리 상세(메뉴 리프 아님, 수동 등록 — specs/027 ui-contract §1): `/access/users/:userId`, `/access/roles/:roleId`
 
 ## 라우터 규칙
 

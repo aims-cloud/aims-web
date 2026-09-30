@@ -57,6 +57,35 @@ async function runRestore(): Promise<void> {
   }
 }
 
+/**
+ * 현재 토큰을 재검증해 표시용 사용자 정보(roles 등)만 갱신한다 — status 는 바꾸지 않는다.
+ * 027 권한 관리: 본인 역할 부여·해제·상태 변경 성공 직후 호출(FR-047, ACCESS-API-UI-DIFF-010).
+ * restoreSession 은 status 를 'checking' 으로 바꿔 RequireAuth 가 전면 Loading 을 그리므로(화면 언마운트) 쓰지 않는다.
+ * validate 401/403 → 023 규칙(갱신 1회, 실패 시 세션 정리). 네트워크·서버 오류는 무시(다음 요청이 판정).
+ */
+export async function revalidateUser(): Promise<void> {
+  const store = useAuthStore.getState()
+  const token = store.accessToken
+  if (token === null || store.status !== 'authenticated') return
+  const sessionId = store.sessionId
+  try {
+    const user = await validate(token)
+    if (useAuthStore.getState().sessionId !== sessionId) return
+    if (user !== null) useAuthStore.setState({ user })
+    return
+  } catch (error) {
+    if (useAuthStore.getState().sessionId !== sessionId) return
+    const kind = classifyAuthFailure(error, true)
+    if (kind === 'network' || kind === 'server') return
+  }
+  try {
+    await refreshAccessToken()
+  } catch {
+    if (useAuthStore.getState().sessionId !== sessionId) return
+    useAuthStore.getState().clearSession()
+  }
+}
+
 let inFlight: Promise<string> | null = null
 
 /**
