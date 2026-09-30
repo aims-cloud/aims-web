@@ -1,6 +1,7 @@
 import type { ReactElement } from 'react'
 import { Navigate, createBrowserRouter } from 'react-router-dom'
 import { flattenLeafItems } from '../features/navigation/model/menuTree'
+import { openstackMenuTree } from '../features/navigation/model/openstackMenuTree'
 import AlarmPage from '../pages/observability/AlarmPage'
 import AlarmPolicyDetailPage from '../pages/observability/AlarmPolicyDetailPage'
 import AlarmPolicyWizardPage from '../pages/observability/AlarmPolicyWizardPage'
@@ -20,6 +21,7 @@ import NetworkTopologyPage from '../pages/network/NetworkTopologyPage'
 import NetworkZoneDetailPage from '../pages/network/NetworkZoneDetailPage'
 import NetworkZonePage from '../pages/network/NetworkZonePage'
 import PhysicalAssetPage from '../pages/asset/PhysicalAssetPage'
+import NotImplementedPage from '../pages/NotImplementedPage'
 import PlaceholderPage from '../pages/PlaceholderPage'
 import PricePolicyDetailPage from '../pages/billing/PricePolicyDetailPage'
 import PricePolicyPage from '../pages/billing/PricePolicyPage'
@@ -142,6 +144,20 @@ const leafRoutes = flattenLeafItems().map((item) => ({
   path: item.path.slice(1),
   element: pageElements[item.path] ?? <PlaceholderPage />,
   handle: pageHandles[item.path],
+}))
+
+/**
+ * Openstack 플랫폼 리프 라우트 (specs/002 증분 2026-09-30, contracts/routes.md
+ * 「Openstack 플랫폼」, contracts/platform-switch.md §5).
+ *
+ * `pageElements`·`pageHandles`를 **조회하지 않는다** — 구현된 CMP 페이지가
+ * Openstack 라우트에 연결되면 안 되고(FR-032, SC-012), breadcrumb·title은
+ * 화면 Figma 확인 후 부여한다(FR-033). 빈 그룹(`children: []`)은
+ * `flattenLeafItems`가 리프로 만들지 않아 라우트가 생기지 않는다.
+ */
+const openstackLeafRoutes = flattenLeafItems(openstackMenuTree).map((item) => ({
+  path: item.path.slice(1),
+  element: <NotImplementedPage />,
 }))
 
 export const router = createBrowserRouter([
@@ -363,6 +379,13 @@ export const router = createBrowserRouter([
           title: '스케줄러 편집',
         } satisfies AppRouteHandle,
       },
+      // Openstack 플랫폼 (specs/002 증분 2026-09-30). 경로 접두어 `/openstack`이
+      // 곧 플랫폼 판정 기준이다(features/navigation/model/platform.ts).
+      // 루트는 전환 UI의 진입 경로 — 선택 메뉴 없음, 리프 리다이렉트 없음(FR-028).
+      { path: 'openstack', element: <NotImplementedPage /> },
+      ...openstackLeafRoutes,
+      // Openstack 폴백 — Openstack 메뉴를 유지한 채 미구현 안내(FR-014 확장).
+      { path: 'openstack/*', element: <NotImplementedPage /> },
       { path: '*', element: <PlaceholderPage /> },
     ],
   },

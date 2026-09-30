@@ -147,3 +147,85 @@ npm run build
 **메뉴 규모 메모**: 현재 `menuTree`는 그룹 6개 / 리프 16개다. plan.md 본문의 "1depth 8 / 2depth 22"는 002 작성 시점 값이며 이후 스펙(003~025)에서 메뉴가 바뀌었다. 이번 증분은 메뉴 데이터를 건드리지 않았다.
 
 **구현 중 발견·수정한 결함 1건**: 계약 초안은 chevron 회전을 `transition: transform`으로 적었으나, Tailwind 4의 `rotate-180`은 `transform: rotate(...)`가 아니라 독립 속성 `rotate: 180deg`를 낸다. `transform`을 전환하면 각도는 바뀌지만 애니메이션이 걸리지 않는다(브라우저 실측). `transition: rotate`로 고치고 contracts/navigation-motion.md 4와 `src/index.css` 주석을 함께 정정했다.
+
+
+---
+
+## 증분 검증: 플랫폼 전환 CMP ↔ Openstack (R-015)
+
+계약: `contracts/platform-switch.md`, `contracts/routes.md` 「Openstack 플랫폼」. 순수 함수 `resolvePlatform`만 `npm run test`로 검증하고 나머지는 `npm run dev` + 브라우저 육안/DevTools 확인이다.
+
+**script 메모**: `package.json`에는 이제 `dev`/`build`/`lint`/`test`(`node --test "tests/**/*.test.ts"`)/`preview`가 있다. 위 「전제」의 "4개뿐" 문장은 002 작성 시점 값이다.
+
+### 정적 게이트
+
+```powershell
+npm run lint
+npm run build
+npm run test
+```
+
+### 시나리오
+
+전제: 로그인된 상태(`/dashboard/gpu`)에서 시작한다.
+
+| # | 조작 | 기대 결과 | FR |
+|---|---|---|---|
+| P-1 | 로그인 직후 `/` 진입 | `/dashboard/gpu`로 이동. LNB는 증분 이전과 동일한 CMP 메뉴(그룹·리프 개수·라벨 동일), 플랫폼 영역 `CMP` + `#2AE3D4` 점 | FR-026 |
+| P-2 | 헤더 좌측 앱 버튼 클릭 | 버튼 아래 좌측 정렬로 패널이 열린다. 제목 `플랫폼`, 항목 `CMP`(선택 표시: `#06f` 글자 + `#f5f9ff` 배경), `Openstack`. 다른 플랫폼 항목 없음. 앱 아이콘 모양은 변하지 않음 | FR-023, FR-025 |
+| P-3 | (열린 상태) 바깥 클릭 → 다시 열기 → Esc → 다시 열기 → 앱 버튼 재클릭 | 세 경우 모두 닫힌다. 경로·메뉴·플랫폼 영역 불변 | FR-024 |
+| P-4 | 앱 버튼 → `Openstack` 선택 | 패널 닫힘. 주소 `/openstack`. LNB: 플랫폼 영역 `OPENSTACK` + `#FF7500` 점, 그룹 `컴퓨트`·`네트워크`·`스토리지`·`시스템 / 인프라`(모두 접힘, 선택 없음). 콘텐츠: 미구현 안내 문구, breadcrumb·title 비어 있음. CMP 화면 요소 없음 | FR-028, FR-029, FR-030, FR-032 |
+| P-5 | `컴퓨트` 펼침 → `키페어` 클릭 | 주소 `/openstack/compute/keypair`. `키페어`가 선택 상태(`gray/50` + `#268EFF` Bold), `컴퓨트` 펼침 유지. 리프 6개 라벨이 routes.md 순서와 같다. 콘텐츠는 미구현 안내, breadcrumb 없음 | FR-031, FR-032, FR-033 |
+| P-6 | `네트워크` 클릭 → 다시 클릭 | chevron 회전·펼침/접힘만 일어난다(자식 없음). 주소 불변. `스토리지`·`시스템 / 인프라`도 동일 | FR-029 |
+| P-7 | P-5 상태에서 새로고침(F5) | P-5와 동일한 화면(인증 확인 Loading 후). Openstack 메뉴·선택·펼침 동일 | FR-027 |
+| P-8 | 주소창에 `/openstack/compute/image` 직접 입력 | Openstack 메뉴, `이미지` 선택, `컴퓨트` 펼침, 미구현 안내 | FR-027 |
+| P-9 | P-8 상태 → 앱 버튼 → `CMP` → 뒤로 가기 → 앞으로 가기 | 뒤로: `/openstack/compute/image` + Openstack 메뉴. 앞으로: `/dashboard/gpu` + CMP 메뉴. 메뉴가 경로에 따라 즉시 바뀐다 | FR-027 |
+| P-10 | Openstack 상태에서 앱 버튼 → `CMP` 선택 | 주소 `/` → `/dashboard/gpu`. CMP 메뉴, `GPU 대시보드` 선택, GPU 대시보드 페이지 렌더. 패널에서 `CMP` 재선택 시 이동 없음(패널만 닫힘) | FR-028 |
+| P-11 | `/openstack/compute/keypair`에서 로그아웃 아이콘 클릭 | `/login`으로 이동(기존 동작). 오류 없음 | FR-035 |
+| P-12 | 로그아웃된 상태에서 `/openstack/compute/keypair` 직접 진입 → 로그인 | `/login?returnTo=%2Fopenstack%2Fcompute%2Fkeypair` → 로그인 후 같은 Openstack 경로로 복귀, Openstack 메뉴·선택 상태 | FR-035 |
+| P-13 | CMP 경로 5개(`/dashboard/gpu`, `/network/zone`, `/observability/alarm`, `/asset/rack-layout`, `/access/users`) 순회 | 증분 이전과 라벨·선택·펼침·breadcrumb·페이지 컴포넌트가 동일. `menuTree.ts` diff 0 | FR-026, SC-011 |
+| P-14 | 주소창에 `/openstack/unknown` 입력 | Openstack 메뉴(선택 없음, 모두 접힘), `OPENSTACK` 표기, 미구현 안내. 문서 전체 스크롤 없음 | FR-014, FR-027 |
+
+### 단위 테스트 (`npm run test`)
+
+`tests/navigation/resolvePlatform.test.ts` — contracts/platform-switch.md §2 표:
+
+| 입력 | 기대 |
+|---|---|
+| `/openstack` | openstack |
+| `/openstack/compute/keypair` | openstack |
+| `/openstackx` | cmp |
+| `/`, `/dashboard/gpu`, `/unknown` | cmp |
+
+### 회귀 확인
+
+- 문서 전체 스크롤바 없음, 1depth 44px / 2depth 40px, 콘솔 오류 0건 — 두 플랫폼 모두
+- CMP: `menuTree.ts`·`pageElements`·`pageHandles`·상세 라우트 diff 0
+- Openstack 라우트 8개(`/openstack`, 리프 6, `/openstack/*`)에서 CMP 페이지 컴포넌트 마운트 0건(SC-012)
+- R-014 애니메이션(hover·chevron·펼침)이 Openstack 트리에서도 동일하게 동작
+
+### 검증 결과 기록 (2026-09-30, `npm run dev`(포트 5173) + Chrome MCP)
+
+정적 게이트: `npm run lint` ✅ / `npm run build`(tsc -b + vite build) ✅ / `npm run test` ✅ 45 pass(신규 4 포함).
+
+전제: 자격 증명이 없어 `authStore.setSession`으로 authenticated 상태를 만들고 `window.fetch`를 감싸 `/api/v1/auth/validate`만 성공 응답, 그 외 `/api/*`는 404로 스텁했다(R-014 검증과 같은 방식, 백엔드 데이터 무변경). **전체 리로드는 스텁이 사라져 실제 백엔드 validate가 실패하므로 P-7·P-12의 인증 복원은 확인할 수 없었다.** 직접 URL 진입(P-8)은 `history.pushState` + `popstate`로 라우터에 동일하게 전달해 확인했다. Chrome MCP 탭은 `visibilityState: hidden`이라 CSS 전환·exit 애니메이션이 멈춘 채 측정될 수 있어, 스타일 값은 스크린샷 후 재측정했다.
+
+| # | 결과 | 실측 |
+|---|---|---|
+| P-1 | ✅ | `/` → `/dashboard/gpu`. LNB 그룹 7 / 리프 19(증분 전과 동일), `플랫폼 CMP`. 트리거 `aria-haspopup="menu" aria-expanded="false" data-testid="dropdownMenu-trigger"` |
+| P-2 | ✅ | 패널 x=14(트리거 x=14, start 정렬), top=51(트리거 bottom 46 → 5px 아래), 106×119px. 제목 `플랫폼`, 항목 `CMP`(`role=menuitemcheckbox aria-checked=true`, `rgb(0,102,255)` / `rgb(245,249,255)`), `Openstack`(`rgb(82,82,82)`). 체크 표시(indicator) 없음. 항목 높이 36px. 앱 아이콘 불변 |
+| P-3 | ✅ | Esc → `aria-expanded=false`, 패널 제거. 바깥 클릭 → 닫힘, 경로·플랫폼 불변. 트리거 재클릭 → 토글. Openstack 상태에서 `Openstack` 재선택 → 경로 `/openstack` 유지, `history.length` 불변, 패널 닫힘 |
+| 키보드 | ✅ | 트리거 포커스 + Enter → 열림, 포커스 `CMP`(menuitemcheckbox) → ArrowDown → `Openstack` → Enter → `/openstack` 이동·닫힘. Esc 후 포커스는 트리거로 강제 복귀하지 않음(`DDM-SYS-FOCUS` 규약 그대로) |
+| P-4 | ✅ | `/openstack`. LNB `OPENSTACK` + 점 `rgb(255,117,0)`. 그룹 `컴퓨트`·`네트워크`·`스토리지`·`시스템 / 인프라`, 배포영역 `Select` placeholder 표시·`disabled`. 콘텐츠 `준비 중인 화면입니다.`, `h1` 없음, breadcrumb 없음 |
+| P-5 | ✅ | `컴퓨트` 펼침 → `키페어` 클릭 → `/openstack/compute/keypair`, `aria-current=page`, `rgb(232,232,232)` 배경 + `rgb(38,142,255)` Bold. 리프 6개 순서 routes.md와 동일 |
+| P-6 | ✅ | `네트워크` 클릭 → `aria-expanded=true`, 자식 `li` 0개, 경로 불변. 재클릭 → 접힘 |
+| P-7 | ⚠️ 부분 | 전체 리로드 시 실제 validate 실패로 `/login?returnTo=%2Fopenstack%2Fcompute%2Fkeypair`로 이동 — Openstack 경로가 `returnTo`에 보존됨은 확인. 인증 유지 상태의 리로드는 실제 로그인으로 재확인 필요 |
+| P-8 | ✅ | `/openstack/compute/image`(SPA 진입) → Openstack 메뉴, `이미지` 선택, `컴퓨트` 펼침, 미구현 안내 |
+| P-9 | ✅ | 뒤로 ×4: `/openstack/compute/image`(이미지 선택) → `/openstack/compute/keypair`(키페어) → `/openstack`(선택 없음) → `/dashboard/gpu`(CMP, `GPU 대시보드` 선택, `h1` GPU 대시보드, 리프 19). 앞으로 → `/openstack` OPENSTACK. 매 단계 플랫폼·메뉴·콘텐츠·h1이 경로와 일치 |
+| P-10 | ✅ | 패널 → `CMP` 클릭 → `/` → `/dashboard/gpu`, CMP 메뉴 그룹 7/리프 19, `GPU 대시보드` 선택·h1, 배포영역 Select 없음 |
+| P-11 | ✅ | `/openstack/compute/keypair`에서 로그아웃 → `/login`, 오류 없음 |
+| P-12 | ⚠️ 부분 | `/login?returnTo=%2Fopenstack%2Fcompute%2Fkeypair` 생성 확인. 실제 로그인 후 복귀는 자격 증명 부재로 미확인 |
+| P-13 | ✅ | `menuTree.ts` diff 0(git). CMP 라우트 블록 무변경. `/dashboard/gpu` 라벨·선택·h1 동일 |
+| P-14 | ✅ | `/openstack/unknown` → OPENSTACK, 선택 없음, 미구현 안내. 문서 전체 스크롤 없음(`scrollHeight <= innerHeight`) |
+
+**회귀**: 콘솔 오류 0건(추적 시작 이후). Openstack 라우트 8종 모두 `준비 중인 화면입니다.`만 렌더(SC-012). `expandedGroups`는 플랫폼 전환 후에도 유지되어 `/openstack` 복귀 시 `컴퓨트`가 펼쳐진 채 남는다(data-model 9 의도 동작).

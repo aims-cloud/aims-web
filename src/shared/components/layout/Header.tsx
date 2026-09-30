@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import appIcon from '../../assets/icons/gnb-app.svg'
 import logoutIcon from '../../assets/icons/gnb-logout.svg'
 import profileIcon from '../../assets/icons/gnb-profile.svg'
@@ -15,6 +16,10 @@ import logo from '../../assets/icons/logo.svg'
  *
  * 표시 전용이다. 클릭 이후 열리는 패널·드롭다운·이동 대상이 참조 노드에
  * 정의되어 있지 않아 이번 범위에 포함하지 않는다(spec Assumptions).
+ * 예외: 좌측 앱 버튼은 플랫폼 전환 UI를 연다(specs/002 FR-023, 증분
+ * 2026-09-30, Figma 593:79754). shared는 features를 import하지 않으므로
+ * 전환 컴포넌트는 `platformSwitcher` 슬롯으로 app 계층이 주입한다 — 슬롯이
+ * 비어 있으면 동작 없는 앱 버튼을 그대로 렌더한다.
  *
  * 디자인 시스템 사용 (Constitution I, plan.md 매핑표):
  * - 검색창 → `SearchInput` (research R-006)
@@ -43,9 +48,11 @@ const ACTION_ICONS = [
 interface HeaderProps {
   /** 로그아웃 아이콘 클릭. shared 는 features 를 import 하지 않으므로 app 계층이 주입한다(specs/023 FR-013). */
   onLogout?: () => void
+  /** 좌측 앱 버튼 자리에 렌더할 플랫폼 전환 컴포넌트(specs/002 FR-023). 미주입 시 동작 없는 앱 버튼. */
+  platformSwitcher?: ReactNode
 }
 
-export default function Header({ onLogout }: HeaderProps) {
+export default function Header({ onLogout, platformSwitcher }: HeaderProps) {
   /** 검색창 입력값. 이 컴포넌트 밖에서 쓰이지 않는 지역 상태다. */
   // const [keyword, setKeyword] = useState('')
 
@@ -67,13 +74,15 @@ export default function Header({ onLogout }: HeaderProps) {
           >
             <img src={foldIcon} alt="" aria-hidden className="size-[16px]" />
           </button> */}
-          <button
-            type="button"
-            aria-label="앱"
-            className="flex size-[32px] items-center justify-center"
-          >
-            <img src={appIcon} alt="" aria-hidden className="size-[32px]" />
-          </button>
+          {platformSwitcher ?? (
+            <button
+              type="button"
+              aria-label="앱"
+              className="flex size-[32px] items-center justify-center"
+            >
+              <img src={appIcon} alt="" aria-hidden className="size-[32px]" />
+            </button>
+          )}
         </div>
         <div className="flex items-center gap-[12px]">
           {/* 로고는 이미지 자산이다 — 대응하는 디자인 시스템 컴포넌트 개념이 없다. */}

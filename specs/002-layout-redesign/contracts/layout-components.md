@@ -127,10 +127,14 @@ type NavigationItemProps = {
 ### `PlatformSelector`
 
 ```tsx
-function PlatformSelector(): JSX.Element
+function PlatformSelector({ platform }: { platform: Platform }): JSX.Element
 ```
 
-props 없음. CMP 플랫폼을 표시만 한다. 선택 동작·플랫폼 목록은 범위 외다.
+(2026-09-30 증분으로 변경) 현재 플랫폼의 `navLabel`과 상태 점 색을 표시한다. **여전히 표시 전용**이다 — 전환 조작은 Header의 `PlatformSwitcher`에서만 일어난다(FR-030). 상세는 [platform-switch.md](./platform-switch.md) §3.
+
+### `PlatformSwitcher` (증분 2026-09-30)
+
+Header 좌측 앱 버튼을 트리거로 하는 플랫폼 전환 UI. 디자인 시스템 `DropdownMenu`로 구성한다. 계약 전문은 [platform-switch.md](./platform-switch.md) §1.
 
 ## C. 라우터 계약
 

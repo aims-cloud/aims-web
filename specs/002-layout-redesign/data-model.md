@@ -116,3 +116,79 @@ Figma에 hover·focus·disabled 상태 정의가 없어 만들지 않는다(rese
 | 탭 포커스 도달 | 불가 | 불가 (`inert`) |
 | 접근성 트리 노출 | 안 됨 | 안 됨 (`inert`) |
 
+
+
+---
+
+## 7. Platform — 플랫폼 (증분 R-015, 2026-09-30)
+
+`src/features/navigation/model/platform.ts` (가칭)
+
+정적 상수다. 서버 조회·영속 저장이 없다(FR-025, FR-027).
+
+```ts
+export type PlatformId = 'cmp' | 'openstack'
+
+export type Platform = {
+  id: PlatformId
+  /** 전환 UI 라벨 (Figma 593:79754 이미지: `CMP`, `Openstack`) */
+  label: string
+  /** LNB 플랫폼 영역 표기 (Figma 591:78893 `CMP`, 591:78944 `OPENSTACK`) */
+  navLabel: string
+  /** LNB 상태 점 색 토큰 (CMP `--color-platform-active` #2AE3D4, Openstack 신규 #FF7500) */
+  dotColorClass: string
+  /** 경로 접두어. CMP는 '' (기존 경로 보존), Openstack은 '/openstack' */
+  pathPrefix: '' | '/openstack'
+  /** 전환 UI에서 선택했을 때 이동하는 경로. CMP '/', Openstack '/openstack' */
+  entryPath: string
+  menuTree: MenuItem[]
+}
+```
+
+| id | label | navLabel | pathPrefix | entryPath | menuTree |
+|---|---|---|---|---|---|
+| `cmp` | CMP | CMP | `''` | `/` (→ 기존 `Navigate to /dashboard/gpu`) | 기존 `menuTree` **그대로** |
+| `openstack` | Openstack | OPENSTACK | `/openstack` | `/openstack` | `openstackMenuTree` (contracts/routes.md §Openstack) |
+
+### 검증 규칙
+
+- `PLATFORMS` 배열 순서 = 전환 UI 표시 순서 = Figma 이미지 순서(CMP → Openstack).
+- Openstack 트리의 모든 `path`는 `'/openstack/'`로 시작한다. CMP 트리의 어떤 `path`도 `/openstack`으로 시작하지 않는다(접두어 충돌 금지 — 깨지면 플랫폼 판정이 어긋난다).
+- 기본 플랫폼 = `cmp`. 판정 함수가 어떤 접두어에도 맞지 않으면 `cmp`를 돌려준다.
+
+## 8. CurrentPlatform — 현재 플랫폼 (파생 상태)
+
+`src/features/navigation/hooks/usePlatform.ts` (가칭)
+
+| 필드 | 타입 | 설명 |
+|---|---|---|
+| `platform` | `Platform` | `pathname === '/openstack' \|\| pathname.startsWith('/openstack/')` 이면 openstack, 아니면 cmp. 세그먼트 경계 규칙은 `useMenuActivation`의 `matchesPrefix`와 동일 |
+
+입력은 `useLocation().pathname`뿐이다. 따라서 전환 UI 선택·주소 직접 입력·새로고침·뒤로/앞으로·로그인 복귀(`returnTo`)에서 동일하게 동작한다(FR-027, research R-015-6). **저장하지 않는다** — Zustand·sessionStorage 사용 안 함.
+
+## 9. 기존 엔티티에 미치는 변경
+
+| 엔티티 | 변경 |
+|---|---|
+| `MenuItem` (1) | 타입 변경 없음. **`children: []`(빈 배열)를 허용**하고 의미를 "하위 미확인 그룹"으로 정의한다 — 그룹으로 렌더(chevron·펼침/접힘), 라우트 없음, 펼쳐도 자식 없음. `Boolean(item.children)`이 이미 빈 배열을 그룹으로 판정하므로 코드 변경 없이 성립한다. `flattenLeafItems`는 빈 그룹을 리프로 만들지 않는다(`children ? flatten(children) : [item]` → 빈 배열 반환) |
+| `MenuTree` (2) | CMP 트리 변경 없음(FR-026). Openstack 트리 신설. `flattenLeafItems(items)`는 이미 인자를 받으므로 그대로 재사용 |
+| `MenuActivation` (3) | 입력에 **현재 플랫폼의 트리**가 추가된다(`useMenuActivation(platform.menuTree)` 형태 또는 훅 내부에서 `usePlatform()` 호출). 알고리즘 불변. 다른 플랫폼 항목은 후보에 들어가지 않는다(FR-031) |
+| `ExpandedGroups` (4) | 변경 없음. 두 플랫폼의 경로가 접두어로 분리돼 집합이 충돌하지 않는다. 플랫폼 전환 시 초기화하지 않는다 |
+| 표시 상태 (5) | 변경 없음 |
+| `PlatformSelector` 표시 | props 없음 → `platform: Platform`을 받아 `navLabel`·점 색을 렌더. 여전히 표시 전용(FR-030) |
+
+## 10. PlatformSwitcher 상태 (전환 UI)
+
+| 상태 | 출처 | 저장 위치 |
+|---|---|---|
+| 열림/닫힘 | `DropdownMenu` 비제어(`defaultOpen` 없음) 또는 제어 `open`/`onOpenChange` | 컴포넌트 지역(필요 시 `useState`). 전역화하지 않는다 |
+| 현재 선택 항목 | `usePlatform().platform.id` | 파생 — `checked: item.id === current.id` |
+
+전이:
+
+| 계기 | 동작 |
+|---|---|
+| 앱 버튼 클릭 | 열림 토글(라이브러리 기본) |
+| 다른 플랫폼 항목 선택 | `navigate(platform.entryPath)` → 경로 변경 → `usePlatform`이 새 플랫폼 파생 → Navigation 트리 교체. 패널은 라이브러리 기본으로 닫힘 |
+| 현재 플랫폼 항목 선택 | 이동 없음. 패널 닫힘 |
+| 바깥 클릭 / Esc | 닫힘(`DDM-INTERACTION-OPEN`) |

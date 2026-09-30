@@ -1,8 +1,11 @@
+import type { Platform } from '../hooks/usePlatform'
+
 /**
  * Navigation 최상단 플랫폼 영역 (`LNB_연동 클라우드`).
  *
- * Figma: PuiZBVgfA7nUCKunjFessY 14:179909 내 1:11803 (`property1=CMP`)
- * 높이 58px, 좌우 패딩 25px, 하단 보더 gray-50 (research R-002).
+ * Figma: PuiZBVgfA7nUCKunjFessY 591:78893 (`Property 1=CMP`) /
+ * 591:78944 (`Property 1=Openstack`). 높이 58px, 좌우 패딩 25px, 하단 보더
+ * gray-50, 상태 점 10px + 14px SemiBold 플랫폼명 (research R-002, R-015-3).
  *
  * 직접 구현 근거 (FR-017, plan.md 매핑표 「LNB 플랫폼 영역」 행):
  * 대응하는 디자인 시스템 컴포넌트가 없다. `Badge`를 검토했으나 MCP
@@ -11,21 +14,20 @@
  * `BadgeProps`는 `className`·`style`을 타입에서 제외해 크기·색을
  * Figma 규격에 맞출 수단도 없다.
  *
- * Figma에 표시된 상태를 그대로 렌더링한다. 플랫폼 전환 동작과 선택 가능한
- * 플랫폼 목록은 참조 노드에 정의되어 있지 않아 범위에 포함하지 않는다
- * (spec Assumptions). Openstack variant는 하위 메뉴 미확인으로 제외한다
- * (research R-012-1).
+ * **표시 전용**이다(FR-030). 현재 플랫폼은 경로에서 파생되어 props로 오고,
+ * 전환 조작은 Header의 `PlatformSwitcher`에서만 일어난다 — Figma에 이 영역을
+ * 눌러 전환하는 정의가 없다(specs/002 Assumptions, 증분 2026-09-30).
  */
-export default function PlatformSelector() {
+export default function PlatformSelector({ platform }: { platform: Platform }) {
   return (
     <div className="flex h-[58px] w-full shrink-0 items-center justify-between border-b border-gray-50 px-[25px]">
       <span className="whitespace-nowrap text-[13px] leading-[1.4] text-gray-300">
         플랫폼
       </span>
       <span className="flex shrink-0 items-center gap-[10px]">
-        <span className="size-[10px] shrink-0 rounded-[8px] bg-platform-active" />
+        <span className={`size-[10px] shrink-0 rounded-[8px] ${platform.dotColorClass}`} />
         <span className="whitespace-nowrap text-[14px] font-semibold leading-[1.4] text-gray-900">
-          CMP
+          {platform.navLabel}
         </span>
       </span>
     </div>

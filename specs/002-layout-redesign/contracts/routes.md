@@ -1,6 +1,8 @@
 # Contract: 메뉴 ↔ 라우트 매핑
 
-**Source of Truth**: Figma `PuiZBVgfA7nUCKunjFessY` node `14:179909`, variant `property1 = CMP`
+**Source of Truth**: Figma `PuiZBVgfA7nUCKunjFessY` node `14:179909`, variant `property1 = CMP` (2026-09-30 재확인: `591:78892`의 보이는 항목과 동일 — research R-015-2)
+
+**현재 구현 메모(2026-09-30)**: 아래 표는 002 작성 시점의 Figma 전량이다. 이후 스펙(003~027)의 사용자 결정으로 `menuTree.ts`는 `보고서`·`미터링/빌링`·`네트워크 > 토폴로지 관리`를 주석 처리하고 `권한 관리`를 추가한 상태다. 플랫폼 전환 증분은 **CMP 트리를 변경하지 않는다**(FR-026).
 
 경로 규칙(FR-022): 메뉴 계층을 그대로 반영한 소문자 하이픈 영문. 1depth는 그룹이므로 라우트를 등록하지 않고 접두어 역할만 한다.
 
@@ -58,6 +60,66 @@
 - `*` 폴백도 `AppLayout` 안에서 렌더한다. 선택 상태 없이 레이아웃이 정상 동작해야 한다(FR-014).
 - 이번 범위의 모든 라우트는 `PlaceholderPage`를 렌더한다(페이지 콘텐츠는 범위 외).
 
-## 범위 제외
+## 범위 제외 → 증분으로 대체 (2026-09-30)
 
-Openstack variant(`14:179632`)의 메뉴는 포함하지 않는다. `네트워크`·`스토리지`·`시스템/인프라`의 하위 항목이 Figma에서 접힌 상태여서 확인할 수 없다(research R-012-1). 플랫폼 전환 동작 자체도 범위 외다.
+~~Openstack variant의 메뉴는 포함하지 않는다. 플랫폼 전환 동작 자체도 범위 외다.~~ 아래 「Openstack 플랫폼」 절로 대체한다(spec FR-023~FR-035, research R-015).
+
+---
+
+# Openstack 플랫폼 (증분 2026-09-30)
+
+**Source of Truth**: Figma `PuiZBVgfA7nUCKunjFessY` node `591:78943` (`LNB_AIMSCloud / Property 1=Openstack`). **보이는 레이어만** 사용한다. hidden 프레임(`591:78957`, `591:78965`, `591:78948`, `591:78963`)은 근거로 쓰지 않는다(research R-015-3).
+
+경로 규칙: 플랫폼 접두어 `/openstack` + FR-022(메뉴 계층을 반영한 소문자 하이픈 영문). 접두어가 곧 플랫폼 판정 기준이다(FR-027) — CMP 경로는 어떤 것도 `/openstack`으로 시작하지 않는다.
+
+## 플랫폼 루트
+
+| 경로 | element | handle | 비고 |
+|---|---|---|---|
+| `/openstack` | 미구현 안내 자리표시 | 없음 | 전환 UI에서 Openstack 선택 시 진입 경로(FR-028). 선택 메뉴 없음. 기본 리프로 리다이렉트하지 않는다(Figma에 정의 없음, R-015-9-5) |
+| `/openstack/*` | 미구현 안내 자리표시 | 없음 | Openstack 폴백. Openstack 메뉴 유지, 선택 없음 |
+
+## 1depth 그룹 (라우트 없음)
+
+| # | 라벨 | 경로 접두어 | Figma 노드 | 아이콘 노드 | 아이콘 자산 | 하위 |
+|---|---|---|---|---|---|---|
+| 1 | 컴퓨트 | `/openstack/compute` | `591:78949` | `I591:78949;4772:54290` | 신규 `menu/compute.svg` | 6 leaf |
+| 2 | 네트워크 | `/openstack/network` | `591:78961` | `I591:78961;4772:54282` | 기존 `menu/network.svg` 재사용(path 데이터 동일 확인) | **없음 — 빈 그룹** |
+| 3 | 스토리지 | `/openstack/storage` | `591:78962` | `I591:78962;4772:54282` | 신규 `menu/storage.svg` | **없음 — 빈 그룹** |
+| 4 | 시스템 / 인프라 | `/openstack/system-infra` | `591:78964` | `I591:78964;4772:54282` | 신규 `menu/system-infra.svg` | **없음 — 빈 그룹** |
+
+빈 그룹(`children: []`)은 chevron을 가진 그룹으로 렌더되고 라우트를 만들지 않는다(data-model 9). 하위가 Figma에 공개되면 이 표에 행을 추가하고 FR-020 절차로 차이를 기록한다.
+
+## 2depth leaf (라우트 6개)
+
+| # | 그룹 | 라벨 | 경로 | Figma 노드 | element |
+|---|---|---|---|---|---|
+| 1 | 컴퓨트 | 가상서버 | `/openstack/compute/virtual-server` | `591:78951` | 미구현 안내 자리표시 |
+| 2 | 컴퓨트 | 하이퍼바이저(노드) | `/openstack/compute/hypervisor` | `591:78952` | 미구현 안내 자리표시 |
+| 3 | 컴퓨트 | 호스트 집합 | `/openstack/compute/host-aggregate` | `591:78953` | 미구현 안내 자리표시 |
+| 4 | 컴퓨트 | 사양 | `/openstack/compute/flavor` | `591:78954` | 미구현 안내 자리표시 |
+| 5 | 컴퓨트 | 이미지 | `/openstack/compute/image` | `591:78955` | 미구현 안내 자리표시 |
+| 6 | 컴퓨트 | 키페어 | `/openstack/compute/keypair` | `591:78956` | 미구현 안내 자리표시 |
+
+경로 영문명은 OpenStack 공식 용어(Hypervisor·Host Aggregate·Flavor·Image·Key Pair)를 FR-022 형식으로 옮긴 것이다. Figma 키페어 행의 선택 상태는 표현 예시이며 기본 진입 지정이 아니다(R-015-3).
+
+## Openstack 라우터 규칙
+
+- Openstack 리프 라우트는 `flattenLeafItems(openstackMenuTree)`로 파생한다(CMP와 같은 구조, R-011).
+- **`pageElements`를 조회하지 않는다.** 모든 Openstack 리프는 미구현 안내 자리표시를 렌더한다(FR-032). 구현된 CMP 페이지를 연결하면 SC-012 위반이다.
+- **handle을 부여하지 않는다**(FR-033). 화면 Figma가 확인되면 그때 `pageHandles`와 같은 방식으로 추가한다. breadcrumb 첫 요소 표기(`Openstack` vs `OPENSTACK`)도 그때 확정한다.
+- 모든 Openstack 라우트는 CMP와 같은 `RequireAuth > AuthenticatedShell` 아래에 둔다 — 보호 라우트이며 Navigation 상태가 보존된다(FR-003, FR-035).
+
+## 플랫폼 판정·진입 (FR-027, FR-028)
+
+| 현재 경로 | 플랫폼 | Navigation 트리 |
+|---|---|---|
+| `/openstack`, `/openstack/...` | openstack | `openstackMenuTree` |
+| 그 외 전부 (`/`, `/dashboard/gpu`, `/access/users/:id`, 미정의 경로 포함) | cmp | 기존 `menuTree` |
+
+| 전환 UI 선택 | 이동 |
+|---|---|
+| CMP (현재 openstack) | `/` → 기존 index 리다이렉트 `/dashboard/gpu` |
+| Openstack (현재 cmp) | `/openstack` |
+| 현재 플랫폼 재선택 | 이동 없음 |
+

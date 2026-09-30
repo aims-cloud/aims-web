@@ -1,7 +1,8 @@
+import { Select } from '@innogrid/ui'
 import { useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { useMenuActivation } from '../hooks/useMenuActivation'
-import { menuTree } from '../model/menuTree'
+import { usePlatform } from '../hooks/usePlatform'
 import type { MenuItem } from '../types/menu'
 import NavigationItem from './NavigationItem'
 import PlatformSelector from './PlatformSelector'
@@ -14,10 +15,15 @@ import PlatformSelector from './PlatformSelector'
  *
  * 폭과 세로 스크롤은 이 컴포넌트가 아니라 `MainNav` 슬롯이 제공한다
  * (`width: 248px`, `overflow-y: auto`, research R-005).
+ *
+ * 메뉴 트리는 현재 플랫폼에서 온다(증분 2026-09-30, FR-029). 플랫폼은 경로에서
+ * 파생되므로(`usePlatform`) 전환·새로고침·뒤로/앞으로에서 메뉴와 경로가
+ * 어긋나지 않는다. CMP 트리는 기존 `menuTree` 그대로다(FR-026).
  */
 export default function Navigation() {
   const { pathname } = useLocation()
-  const { activePath, ancestorPaths } = useMenuActivation()
+  const { platform } = usePlatform()
+  const { activePath, ancestorPaths } = useMenuActivation(platform.menuTree)
 
   /**
    * 사용자가 펼친 그룹 경로. AppLayout 하위에서만 쓰이는 지역 상태다 —
@@ -37,6 +43,10 @@ export default function Navigation() {
   /**
    * 경로가 바뀌면 새 조상을 펼침 집합에 **합집합으로** 더한다(FR-012).
    * 대입이 아니어야 사용자가 직접 펼쳐 둔 다른 그룹이 접히지 않는다(FR-010).
+   *
+   * 플랫폼이 바뀌어도 이 집합을 초기화하지 않는다 — 두 플랫폼의 그룹 경로는
+   * `/openstack` 접두어로 분리되어 충돌하지 않고, 렌더되지 않는 트리의 경로가
+   * 남아 있어도 무해하다(data-model 9).
    *
    * 이펙트가 아니라 렌더 중에 조정한다 — 이펙트에서 setState하면
    * 조상 그룹이 한 프레임 접힌 채로 먼저 그려진다.
@@ -114,9 +124,31 @@ export default function Navigation() {
   */
   return (
     <div className="flex w-full flex-col">
-      <PlatformSelector />
+      <PlatformSelector platform={platform} />
+      {/*
+        배포영역 드롭다운 — Figma Openstack variant에만 존재한다(591:78946:
+        높이 48px, p 8px, 하단 보더 gray/50, 내부 32px 드롭다운).
+
+        옵션 데이터 출처(API)가 이번 범위에 없어 **표시 전용**이다 — 디자인
+        시스템 `Select`를 옵션 없음·비활성·placeholder만으로 둔다
+        (specs/002 FR-034, clarify 2026-09-30 D-1). 데이터 출처가 확정되면
+        options·value·onChange만 연결한다.
+      */}
+      {platform.id === 'openstack' ? (
+        <div className="w-full shrink-0 border-b border-gray-50 p-[8px]">
+          <Select
+            options={[]}
+            value={null}
+            isDisabled
+            placeholder="배포영역을 선택해주세요."
+            size="medium"
+            customSize={{ width: '100%' }}
+            aria-label="배포영역"
+          />
+        </div>
+      ) : null}
       <ul className="flex flex-col gap-[4px] px-[8px] pb-[20px] pt-[8px]">
-        {renderItems(menuTree)}
+        {renderItems(platform.menuTree)}
       </ul>
     </div>
   )

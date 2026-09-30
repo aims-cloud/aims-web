@@ -80,7 +80,9 @@ specs/002-layout-redesign/
 ├── quickstart.md        # Phase 1
 ├── contracts/
 │   ├── layout-components.md
-│   └── routes.md
+│   ├── navigation-motion.md      # 증분 R-014
+│   ├── platform-switch.md        # 증분 R-015 (2026-09-30)
+│   └── routes.md                 # CMP + Openstack 플랫폼 절
 ├── checklists/requirements.md
 └── tasks.md             # /speckit-tasks 산출물 (여기서 만들지 않음)
 ```
@@ -216,3 +218,134 @@ src/
 3. press 표현의 존재 여부 자체 — Figma에 pressed variant가 없다
 
 이전에 남긴 R-012-6("마우스 오버 시 시각 피드백이 없다는 점을 디자이너 질의 시 전달할 것")은 이 증분으로 **해소**되며, 질의 항목은 위 3건으로 대체된다.
+
+
+---
+
+# 증분 계획: 플랫폼 전환 (CMP ↔ Openstack)
+
+**Date**: 2026-09-30 | **요청**: 헤더 좌측 앱 버튼 → 플랫폼 전환 UI, CMP·Openstack 2개, 기본 CMP, 선택 시 LNB 메뉴 교체, CMP 보존, Openstack 메뉴는 Figma에 보이는 것만, 플랫폼·목록 API 추가 금지. **이번 단계는 문서 갱신만이며 소스 코드는 구현하지 않는다.**
+
+**Phase 0**: [research.md](./research.md) R-015 | **Phase 1**: [contracts/platform-switch.md](./contracts/platform-switch.md), [contracts/routes.md](./contracts/routes.md) 「Openstack 플랫폼」, [data-model.md](./data-model.md) 7~10, [quickstart.md](./quickstart.md) 「증분 검증: 플랫폼 전환」 | **Spec**: FR-023~FR-035, US5, SC-009~SC-012
+
+## Summary
+
+002 본구현은 플랫폼 영역을 표시 전용으로 두고 Openstack 메뉴를 제외했다(R-003, R-012-1). 이번 요청은 그 두 제한을 해제한다. 핵심 판단 다섯 가지.
+
+1. **현재 플랫폼은 URL에서 파생한다.** `/openstack/*`이면 Openstack, 아니면 CMP. 새 Zustand store·영속 키를 만들지 않는다. 새로고침·직접 URL·뒤로/앞으로·로그인 복귀(`returnTo`)가 별도 동기화 없이 일관된다(R-015-6). CMP 경로는 접두어 없이 그대로라 회귀가 없다.
+2. **전환 UI는 설치본 `DropdownMenu`다.** 트리거 위임·그룹 제목·체크형 선택 표시·바깥 클릭/Esc 닫힘이 MCP `DDM-*`로 검증됐고 `exports/overlay.d.ts`에 export된다. Figma 패널은 래스터 이미지라 픽셀 규격을 읽을 수 없으므로 컴포넌트 기본 표현을 쓰고 차이를 기록한다(R-015-5). `Popover`는 트리거를 넘길 수 없고 MCP 문서가 없어 기각.
+3. **Openstack 메뉴는 보이는 것만.** 컴퓨트(6 leaf) + 네트워크·스토리지·시스템 / 인프라(하위 미확인 → `children: []` 빈 그룹, 라우트 없음). hidden 레이어는 근거로 쓰지 않는다(R-015-3).
+4. **Openstack 라우트는 전용 미구현 안내 화면만 렌더한다.** `pageElements`를 조회하지 않아 CMP 페이지가 연결될 수 없다(FR-032). handle은 화면 Figma 확인 후(FR-033).
+5. **CMP는 건드리지 않는다.** `menuTree.ts`·`pageElements`·`pageHandles`·상세 라우트·auth 모듈 변경 0건.
+
+## Technical Context
+
+본계획 승계. 이 증분이 바꾸는 항목만.
+
+**Primary Dependencies**: 변경 없음. 신규 패키지 0개. `DropdownMenu`는 설치본에 이미 있다.
+
+**Storage**: N/A — 플랫폼은 경로 파생. 영속 없음.
+
+**Testing**: `package.json` scripts는 현재 `dev`/`build`/`lint`/`test`(`node --test "tests/**/*.test.ts"`)/`preview`다(002 작성 시점 이후 `test`가 추가됨). `resolvePlatform(pathname)` 순수 함수는 `tests/`의 기존 패턴으로 단위 테스트를 둘 수 있다(tasks T1xx). UI는 `npm run dev` + quickstart P-1~P-14 육안.
+
+**Constraints**: API 추가 금지(플랫폼 목록·메뉴·배포영역). 추측 금지 — 접힌 그룹 하위·안내 문구·진입 기본 페이지는 결정 항목으로 남긴다.
+
+**Scale/Scope**: 신규 파일 4개(`platform.ts`, `openstackMenuTree.ts`, `usePlatform.ts`, `PlatformSwitcher.tsx`) + `NotImplementedPage.tsx` + 자산 3개 + 테스트 1개. 수정 6개(`Header.tsx`, `AppLayout.tsx`, `AuthenticatedShell.tsx`, `Navigation.tsx`, `PlatformSelector.tsx`, `useMenuActivation.ts`, `router.tsx`, `index.css`).
+
+## Constitution Check
+
+*GATE: Phase 0 이후 재확인 — PASS (D-1~D-3은 /speckit-clarify 2026-09-30에서 확정됨)*
+
+| 원칙 | 판정 | 근거 |
+|---|---|---|
+| I. Design System First | PASS | 전환 UI = `DropdownMenu`(MCP 6개 기능 ID + 설치본 타입·CSS 확인). 배포영역 = `Select` 후보(결정 대기). 직접 구현 신규 0건 — LNB 행·플랫폼 영역은 기존 직접 구현(R-008~R-010 근거 유효)을 재사용 |
+| II. Spec-Driven Development | PASS | Figma 두 노드를 `get_metadata`/`get_design_context`/`get_screenshot`으로 읽고 래스터·hidden·접힘 등 확인 불가 항목 6건을 R-015-9에 남김. 요청과 Figma의 차이(플랫폼 5개 vs 2개)를 Clarifications에 기록 |
+| III. Reuse Before Creation | PASS | `flattenLeafItems`·`useMenuActivation` 알고리즘·`NavigationItem`·`network.svg`·`gnb-app.svg`·`returnTo` 재사용. 새 store 없음 |
+| IV. Type Safety / Error Handling | PASS | `PlatformId` union, `Platform` 명시 타입. 네트워크 호출 없음 → 예외 경로 없음 |
+| V. Minimal Change Scope | PASS | CMP 트리·페이지·handle·auth 무변경. `Header`는 슬롯 1개 추가만. `useMenuActivation`은 인자 추가만 |
+
+## 사용자 요청 ↔ 명세 변경 대응
+
+| 요청 | 명세 변경 |
+|---|---|
+| 1 앱 버튼 → 전환 UI | FR-023, FR-024 신설. Assumptions "Header 클릭 이후 동작 범위 외"에 앱 버튼 예외 추가 |
+| 2 CMP·Openstack 2개 | FR-025 신설. Clarifications에 Figma 5개 vs 2개 차이 기록 |
+| 3 기본 CMP | FR-026 신설 |
+| 4 선택 시 LNB 교체 | FR-029, FR-030, FR-031 신설. Assumptions "플랫폼 선택 후 동작 범위 외" **삭제(취소선)** |
+| 5 CMP 보존 | FR-026 회귀 금지, SC-011 |
+| 6 Openstack 메뉴 = Figma 보이는 것만 | FR-029 + Assumptions 신설. R-003 "Openstack 미포함"·R-012-1 **대체** |
+| 7 API 추가 금지 | FR-025, Assumptions "정적 데이터" |
+| 미구현 페이지 처리 | FR-032, FR-033, US5 시나리오 6, SC-012 |
+
+## Figma → innogrid-ui 매핑표 (증분 행)
+
+| Figma 요소 / 노드 | 시각·행동 요구 | innogrid-ui | Props / Variant | MCP 근거 | 설치본 export | 기존 코드 재사용 | 직접 구현 및 사유 |
+|---|---|---|---|---|---|---|---|
+| 전환 패널 (593:79754 → 이미지 591:78971) | 앱 버튼 아래 패널, 제목 `플랫폼`, 항목 목록, 현재 항목 선택 강조, 바깥 클릭·Esc 닫힘 | `DropdownMenu` | `side="bottom" align="start" menus=[{label:'플랫폼', groupItems:[{label, checked, onCheckedChange}]}]` | `DDM-LAYOUT-TRIGGER/GROUP/CHECKBOX/PLACEMENT`, `DDM-INTERACTION-OPEN/CHECK`, `DDM-FEEDBACK-CHECKED` | `exports/overlay.d.ts` → `DropdownMenuProps`, `DropdownMenuWithGroupItems` | 앱 버튼 마크업 그대로 트리거 | 아니오. 래스터로 측정 불가한 세부는 기본 표현(R-015-9-3) |
+| 앱 버튼 열림 상태 (591:78970 내 `GNB_아이콘`) | 아이콘 동일 | — | — | — | — | `gnb-app.svg` | 상태 표현 없음(Figma 미정의) |
+| LNB 플랫폼 영역 Openstack (591:78944) | `OPENSTACK` + `#FF7500` 점 | 없음(본계획과 동일 사유) | — | — | — | `PlatformSelector` 구조 그대로, props 추가 | 기존 직접 구현 유지 |
+| LNB Openstack 1depth·2depth (591:78949~78964) | CMP와 동일 컴포넌트 인스턴스 | 없음(R-009/R-010) | — | — | — | `NavigationItem` 그대로 | 기존 직접 구현 유지 |
+| LNB 배포영역 드롭다운 (591:78946) | 32px Select, placeholder `배포영역을 선택해주세요.` | `Select` (후보) | `size="medium"`, `placeholder`, `options=[]`, `isDisabled` | Select `SEL-LAYOUT-SIZE`, `SEL-FEEDBACK-*` | specs/010·027에서 확인 | — | **결정 대기(R-015-9-2)** — 데이터 출처 없음 |
+| 미구현 안내 화면 | Figma 정의 없음 | 없음(Empty 컴포넌트 미존재) | — | `list_components` 46종 확인 | — | `PlaceholderPage` 패턴 | 예 — 텍스트 1줄. 문구 확정 대기(R-015-9-4) |
+
+## Project Structure (증분)
+
+```text
+src/
+├── app/
+│   ├── AuthenticatedShell.tsx            # 수정 — <PlatformSwitcher/> 주입 (onLogout과 동일 방식)
+│   └── router.tsx                        # 수정 — openstack 루트·리프·폴백 라우트 추가 (CMP 부분 무변경)
+├── features/navigation/
+│   ├── components/
+│   │   ├── PlatformSwitcher.tsx          # 신규 — DropdownMenu 래핑 (contracts/platform-switch.md §1)
+│   │   ├── PlatformSelector.tsx          # 수정 — platform prop, OPENSTACK 표기·점 색
+│   │   └── Navigation.tsx                # 수정 — usePlatform → platform.menuTree 렌더
+│   ├── hooks/
+│   │   ├── usePlatform.ts                # 신규 — resolvePlatform(pathname)
+│   │   └── useMenuActivation.ts          # 수정 — 대상 트리 인자
+│   └── model/
+│       ├── platform.ts                   # 신규 — PLATFORMS 상수
+│       ├── menuTree.ts                   # 무변경 (CMP)
+│       └── openstackMenuTree.ts          # 신규 — contracts/routes.md §Openstack
+├── pages/NotImplementedPage.tsx          # 신규
+├── shared/
+│   ├── assets/icons/menu/{compute,storage,system-infra}.svg   # 신규 자산
+│   └── components/layout/
+│       ├── Header.tsx                    # 수정 — platformSwitcher 슬롯
+│       └── AppLayout.tsx                 # 수정 — 슬롯 전달
+├── index.css                             # 수정 — --color-platform-openstack
+tests/navigation/resolvePlatform.test.ts  # 신규 (기존 tests/ 패턴 확인 후)
+```
+
+## 변경 범위와 검증 방법 (파일 단위)
+
+| 파일 | 변경 | 검증 |
+|---|---|---|
+| `model/platform.ts` | `PlatformId`, `Platform`, `PLATFORMS` | 타입 통과. 접두어 충돌 검사(CMP 트리에 `/openstack` 없음) |
+| `model/openstackMenuTree.ts` | routes.md §Openstack 1:1 | 화면 라벨 4 그룹 / 6 리프 대조 |
+| `hooks/usePlatform.ts` | 경로 파생 | 단위 테스트 4 케이스(contracts §2) |
+| `hooks/useMenuActivation.ts` | 트리 인자 | P-5, P-13 |
+| `components/PlatformSwitcher.tsx` | DropdownMenu | P-2, P-3, P-4, P-10 |
+| `components/PlatformSelector.tsx` | prop | P-4 스크린샷 대조(`OPENSTACK`, `#FF7500`) |
+| `components/Navigation.tsx` | 플랫폼 트리 | P-4~P-6, P-13 |
+| `shared/.../Header.tsx`, `AppLayout.tsx`, `app/AuthenticatedShell.tsx` | 슬롯 주입 | P-2; 슬롯 미주입 시 기존 표시 유지 |
+| `app/router.tsx` | Openstack 라우트 | P-5, P-7, P-8, P-14; CMP 라우트 diff 0 |
+| `pages/NotImplementedPage.tsx` | 안내 1줄 | P-4, P-5 |
+| `index.css` | 토큰 1개 | P-4 |
+| 자산 3개 | Figma 내려받기 | 빈 사각형 없음, 24px |
+
+공통 게이트: `npm run lint` → `npm run build` → `npm run test` → `npm run dev` P-1~P-14.
+
+## 착수 전 사용자 결정 (구현 차단) — 2026-09-30 clarify로 전부 확정
+
+| # | 항목 | 권고 | 근거 |
+|---|---|---|---|
+| D-1 ✅ | **배포영역 드롭다운**(Openstack LNB) | **확정: 권고안 채택** — Figma대로 배치, `Select` `options=[]` + `isDisabled` + placeholder, 표시 전용 | 데이터 출처(API) 없음, API 추가 금지. 검색창 표시 전용 선례(R-006). 대안: 생략 |
+| D-2 ✅ | **접힌 그룹 3개** 처리 | **확정: 권고안 채택** — `children: []` 빈 그룹(chevron 있음, 이동 없음) | 하위 미확인. 대안: 아이콘만 있는 비활성 행 — 그러나 Figma에 disabled 표현이 없어 기각 권고 |
+| D-3 ✅ | **미구현 안내 문구** | **확정: 권고안 채택** — `준비 중인 화면입니다.` 1줄, breadcrumb·title 없음 | Figma 정의 없음. 확정 시 교체 |
+
+추가 확정(clarify): Openstack 진입 경로는 `/openstack` 루트(리프 리다이렉트 없음), CMP 복귀는 항상 `/`(이전 페이지 복원 없음). Phase 19 착수 조건이 충족됐다.
+
+## 남은 결정 (디자이너 확인, 구현 비차단)
+
+research R-015-9의 3(전환 패널 세부·플랫폼 아이콘 벡터), 6(열림 상태 트리거 표현). 1·2·4·5는 clarify 2026-09-30으로 확정됐다. 이전 R-012-1은 R-015-9-1로 승계된다.

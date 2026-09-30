@@ -313,7 +313,7 @@ Task: "이전 Figma 잔여 자산 제거 → src/shared/assets/icons/"
 - 자동화 테스트 작업이 없는 것은 의도적이다. 프로젝트에 테스트 하네스가 없고 명세도 요구하지 않는다. 존재하지 않는 npm script를 만들지 않는다(Constitution 품질 게이트).
 - **직접 구현 작업 4건과 부재 근거**: T027 → research R-008 / T032 → plan 매핑표 「LNB 플랫폼 영역」 행 / T033·T034 → research R-009 + R-010. 이 연결이 끊기면 Constitution I 위반이다.
 - research R-012의 미해결 6건은 구현 중 임의로 결정하지 않는다. T063에서 관찰 결과만 기록한다.
-- Openstack variant 메뉴는 이번 범위에 없다 — Figma에서 하위 항목이 접혀 있어 확인 불가(R-012-1).
+- ~~Openstack variant 메뉴는 이번 범위에 없다~~ → 2026-09-30 증분(Phase 18~23)에서 보이는 항목만 포함한다(R-015-3). 접힌 그룹 하위는 여전히 만들지 않는다.
 - 커밋은 작업 단위 또는 Phase 단위로 한다. Phase 체크포인트마다 멈춰 검증할 수 있다.
 
 ---
@@ -465,3 +465,169 @@ Phase 12~14까지만 해도 사용자가 체감하는 핵심(마우스를 올렸
 - **T077은 선택 작업이 아니다.** 기존 주석이 "hover를 만들지 않는다"고 명시하고 있어 고치지 않으면 코드와 구현이 모순된다.
 - Phase 15는 접힌 자식을 DOM에 남긴다. `inert`(T080)를 빠뜨리면 접힌 메뉴가 탭 포커스에 노출되는 접근성 회귀가 된다 — 이 증분에서 가장 놓치기 쉬운 지점이다.
 - R-014-8의 3건(hover 배경 위계, 선택+hover 표현, press 존재 여부)은 구현 중 임의로 바꾸지 않는다. T090에서 질의 자료만 정리한다.
+
+
+---
+---
+
+# 증분: 플랫폼 전환 CMP ↔ Openstack (2026-09-30)
+
+**Input**: [plan.md](./plan.md) 「증분 계획: 플랫폼 전환」, [research.md](./research.md) R-015, [contracts/platform-switch.md](./contracts/platform-switch.md), [contracts/routes.md](./contracts/routes.md) 「Openstack 플랫폼」, [data-model.md](./data-model.md) 7~10, [quickstart.md](./quickstart.md) 「증분 검증: 플랫폼 전환」
+
+**Tests**: `package.json`에 `test`(`node --test "tests/**/*.test.ts"`)가 존재한다(002 작성 이후 추가). 순수 함수 `resolvePlatform`에만 단위 테스트를 둔다. UI는 quickstart P-1~P-14 육안.
+
+**Story 매핑**: spec.md **US5**(플랫폼을 전환해 해당 플랫폼의 메뉴를 본다, FR-023~FR-035). 구현 작업에 `[US5]`를 붙인다. CMP 회귀 방지 작업은 `[US1]`·`[US3]`(기존 스토리 보존).
+
+**독립 테스트 기준**: 002 본구현 + R-014 증분이 동작하는 상태에서 이 증분만 적용해도 P-1~P-14로 단독 검증되며, CMP 회귀는 P-13으로 확인된다.
+
+**선행 조건**: Phase 5~8 완료(LNB·라우팅 동작). D-1~D-3은 2026-09-30 clarify로 확정 — Phase 19 착수 가능.
+
+**이번 단계 범위**: Phase 18(근거 확정)까지가 문서 단계 산출물이다. Phase 19 이후는 구현 단계에서 실행한다. **이번 요청에서는 소스 코드를 구현하지 않는다.**
+
+---
+
+## Phase 18: 증분 근거 확정 (코드 변경 없음) ⛔ 구현 차단 게이트
+
+**Purpose**: Figma·설치본 근거와 사용자 결정을 고정한다. 통과 전 Phase 19 착수 금지.
+
+- [X] T091 Figma `593:79754`의 열림·닫힘 상태와 패널이 래스터 이미지(`591:78971`)임을 `get_metadata`/`get_design_context`로 확인하고 research R-015-1에 기록한다 (FR-023)
+- [X] T092 [P] Figma `591:78943`(Openstack variant)의 **보이는** 항목 인벤토리(1depth 4 / 2depth 6)와 hidden 프레임 목록을 research R-015-3·contracts/routes.md 「Openstack 플랫폼」에 기록한다. 접힌 그룹 하위는 만들지 않는다 (FR-029)
+- [X] T093 [P] Figma `591:78892`(CMP variant)가 R-003 표와 동일함을 재확인하고, 현재 `menuTree.ts`와의 차이(003~027 결정)를 R-015-2에 기록한다 (FR-020, FR-026)
+- [X] T094 [P] innogrid-ui MCP `DropdownMenu`(`DDM-*`)와 설치본 `exports/overlay.d.ts`·`DropdownMenuContent.css`를 대조해 트리거 위임·그룹 제목·checked·닫힘 규칙·실측 CSS를 R-015-5에 기록한다. `Popover` 기각 사유 포함 (FR-016, FR-018)
+- [X] T095 [P] 앱 아이콘 SVG(열림/닫힘 인스턴스)와 `src/shared/assets/icons/gnb-app.svg`의 바이트 동일, Openstack `네트워크` 아이콘과 `menu/network.svg`의 path 동일을 확인해 기록한다 (R-015-1, R-015-3)
+- [X] T096 [P] `features/auth/*`(`useLogout`, `RequireAuth`, `returnTo`)를 읽어 플랫폼 전환이 인증 흐름에 영향이 없음을 R-015-8에 기록한다 (FR-035)
+- [X] T097 **사용자 결정 D-1**(배포영역 드롭다운: 표시 전용 vs 생략)을 받아 plan 「착수 전 사용자 결정」 표와 contracts/platform-switch.md §4에 결과를 기록한다. → 2026-09-30 clarify: 표시 전용(A). D-2·D-3도 권고안으로 확정
+- [X] T098 [P] `tests/` 디렉터리의 기존 테스트 파일 형식(import 방식·`node:test` 사용법)을 확인해 T101의 파일 형태를 정한다
+
+**Checkpoint**: 값·구조를 발명한 항목 0개. 결정 대기 항목은 R-015-9와 plan D-1~D-3에 있다.
+
+---
+
+## Phase 19: Foundational — 플랫폼 모델·메뉴 데이터·토큰·자산 (Blocking Prerequisites)
+
+**Purpose**: 이후 모든 컴포넌트가 의존하는 정적 데이터를 먼저 만든다.
+
+- [X] T099 [P] [US5] `src/features/navigation/model/platform.ts`를 신규 작성한다 — `PlatformId`, `Platform`, `PLATFORMS`(CMP → Openstack 순), `DEFAULT_PLATFORM = cmp`. 값은 data-model 7 표 그대로. `cmp.menuTree`는 기존 `menuTree` import (FR-025, FR-026)
+- [X] T100 [P] [US5] `src/features/navigation/model/openstackMenuTree.ts`를 신규 작성한다 — contracts/routes.md 「Openstack 플랫폼」 1:1(그룹 4, 리프 6, 접힌 그룹 3개는 `children: []`). 파일 주석에 Figma 노드·hidden 제외 근거를 남긴다 (FR-029)
+- [X] T101 [P] [US5] `src/features/navigation/hooks/usePlatform.ts`를 신규 작성한다 — 순수 함수 `resolvePlatform(pathname)`(세그먼트 경계 접두어 일치, 기본 cmp) + `usePlatform()`(`useLocation` 기반). `tests/navigation/resolvePlatform.test.ts`에 contracts §2 표의 4케이스를 둔다 (FR-027)
+- [X] T102 [P] [US5] Figma에서 Openstack 1depth 아이콘 3종(`I591:78949;4772:54290` 컴퓨트, `I591:78962;4772:54282` 스토리지, `I591:78964;4772:54282` 시스템 / 인프라)을 내려받아 `src/shared/assets/icons/menu/compute.svg`·`storage.svg`·`system-infra.svg`로 저장한다. 손으로 그리지 않는다(R-014 자산 규칙). `네트워크`는 기존 `network.svg` 재사용
+- [X] T103 [P] [US5] `src/index.css` `@theme`에 `--color-platform-openstack: #ff7500`을 추가한다(출처 주석: Figma `I591:78944;4861:17711;4861:17680`, raw hex). 다른 토큰은 추가하지 않는다
+- [X] T104 [P] [US5] `src/pages/NotImplementedPage.tsx`를 신규 작성한다 — 안내 문구 1줄(D-3 권고 `준비 중인 화면입니다.`), handle 없음. 기존 `PlaceholderPage`는 변경하지 않는다 (FR-032)
+
+**Checkpoint**: `npm run build`·`npm run test` 통과. 아직 화면 변화 없음.
+
+---
+
+## Phase 20: User Story 5(a) — Navigation 플랫폼 분기 (P1)
+
+**Purpose**: 경로에 따라 LNB가 플랫폼 트리를 그린다. 전환 UI 없이도 `/openstack` 직접 진입으로 검증 가능.
+
+- [X] T105 [US5] `src/features/navigation/hooks/useMenuActivation.ts`가 대상 트리를 인자로 받도록 바꾼다(`useMenuActivation(items: MenuItem[])`). 알고리즘·주석의 규칙 설명은 그대로 (FR-031)
+- [X] T106 [US5] `src/features/navigation/components/PlatformSelector.tsx`에 `platform: Platform` prop을 추가하고 `navLabel`·점 색 클래스(`bg-platform-active` / `bg-platform-openstack`)를 렌더한다. 주석의 "플랫폼 전환 동작·목록은 범위 외 / Openstack 제외" 문구를 R-015 근거로 교체한다 (FR-030)
+- [X] T107 [US5] `src/features/navigation/components/Navigation.tsx`에서 `usePlatform()`으로 `platform`을 얻어 `PlatformSelector platform`·`renderItems(platform.menuTree)`·`useMenuActivation(platform.menuTree)`를 연결한다. `expandedGroups`는 초기화하지 않는다(data-model 9). 빈 그룹(`children: []`)이 그룹으로 렌더되는지 확인한다 (FR-029)
+- [X] T108 [US5] `src/app/router.tsx`에 Openstack 라우트를 추가한다 — `{ path: 'openstack', element: <NotImplementedPage/> }`, `...flattenLeafItems(openstackMenuTree).map(→ NotImplementedPage, handle 없음)`, `{ path: 'openstack/*', element: <NotImplementedPage/> }`. **`pageElements`·`pageHandles`를 조회하지 않는다.** CMP 라우트 블록은 diff 0 (FR-032, FR-033)
+
+**Checkpoint**: `/openstack/compute/keypair` 직접 진입 → Openstack 메뉴, `키페어` 선택, `컴퓨트` 펼침, `OPENSTACK` + 주황 점, 미구현 안내, breadcrumb 없음. quickstart P-5·P-7·P-8·P-14.
+
+---
+
+## Phase 21: User Story 5(b) — 전환 UI (P1)
+
+**Purpose**: 앱 버튼으로 플랫폼을 바꾼다.
+
+- [X] T109 [US5] `src/features/navigation/components/PlatformSwitcher.tsx`를 신규 작성한다 — contracts/platform-switch.md §1 그대로(`DropdownMenu side="bottom" align="start"`, 그룹 제목 `플랫폼`, `checked`, `onCheckedChange`→`navigate(entryPath)`, 현재 플랫폼 재선택 시 이동 없음). 트리거는 기존 앱 버튼 마크업 + `aria-label="플랫폼 전환"` (FR-023, FR-024, FR-025, FR-028)
+- [X] T110 [US5] `src/shared/components/layout/Header.tsx`에 `platformSwitcher?: ReactNode` prop을 추가한다. 있으면 좌측 첫 자리에 렌더, 없으면 기존 앱 버튼(동작 없음)을 그대로 렌더한다. 주석의 "표시 전용 / 클릭 이후 동작 범위 외"에 앱 버튼 예외를 적는다
+- [X] T111 [US5] `src/shared/components/layout/AppLayout.tsx`가 `platformSwitcher`를 받아 `Header`에 전달하도록 바꾼다(`onLogout`과 동일 방식)
+- [X] T112 [US5] `src/app/AuthenticatedShell.tsx`에서 `<AppLayout onLogout={…} platformSwitcher={<PlatformSwitcher />} />`로 주입한다(shared → features import 금지 규칙 유지)
+- [X] T113 [US5] 구현 중 실측 (결과: research R-015-10) — `checked` 항목 클릭 시 `onSelect`도 호출되는지, 패널이 헤더 위에 뜨는지(`zIndex` 필요 여부), 패널 위치(트리거 대비 offset)를 research R-015-10에 기록한다. 필요 시 `zIndex`만 추가한다
+
+**Checkpoint**: 앱 버튼 → 패널(`플랫폼`, CMP 선택, Openstack) → Openstack 선택 → `/openstack` + Openstack 메뉴 → CMP 선택 → `/dashboard/gpu` + CMP 메뉴. quickstart P-2·P-3·P-4·P-10.
+
+---
+
+## Phase 22: 배포영역 드롭다운 (D-1 결정에 따름)
+
+**Purpose**: Openstack LNB의 `LNB_배포영역`(591:78946). **D-1 확정: 표시 전용 → T114 실행, T115 스킵.**
+
+- [X] T114 [US5] (D-1 확정: 표시 전용) `Navigation.tsx`에서 `platform.id === 'openstack'`일 때 `PlatformSelector` 아래에 48px 영역(`p 8px`, 하단 보더 `gray/50`)과 `Select size="medium" placeholder="배포영역을 선택해주세요." options={[]} isDisabled`를 렌더한다. `SelectProps`는 설치본 `.d.ts`에서 `isDisabled`·`placeholder`·`options` 존재를 재확인한다. API 호출 없음 (FR-034)
+- [ ] ~~T115~~ [US5] (스킵 — D-1이 생략이 아님) contracts/platform-switch.md §4와 spec FR-034에 "생략, 데이터 출처 확정 후 추가"를 기록한다. 코드 변경 없음
+
+---
+
+## Phase 23: 정적 검증·회귀·시각 대조
+
+- [X] T116 `npm run lint`를 통과시킨다
+- [X] T117 `npm run build`(= `tsc -b && vite build`)를 통과시킨다
+- [X] T118 `npm run test`를 통과시킨다(T101 테스트 포함)
+- [X] T119 (P-7 전체 리로드·P-12 재로그인은 자격 증명 부재로 부분 확인 — quickstart 기록 참조) `npm run dev` 후 quickstart 「증분 검증: 플랫폼 전환」 P-1~P-14를 순서대로 수행하고 결과를 같은 파일에 기록한다
+- [X] T120 [P] **CMP 회귀 확인(SC-011)** — 증분 전후 `menuTree.ts` diff 0, CMP 라우트 목록·element·handle 동일, `/dashboard/gpu`·`/network/zone`·`/access/users` 라벨·선택 상태 동일, 문서 전체 스크롤 없음, 콘솔 오류 0
+- [X] T121 [P] **SC-012 확인** — Openstack 리프 6개 + `/openstack` + `/openstack/unknown` 모두 `NotImplementedPage`만 렌더(React DevTools 또는 DOM 텍스트로 확인). CMP 페이지 컴포넌트 마운트 0건
+- [X] T122 [P] Figma `591:78943` 스크린샷 ↔ `/openstack/compute/keypair` 실행 화면 대조 — 플랫폼 영역 `OPENSTACK`·`#FF7500`, 4 그룹 라벨·아이콘, 6 리프 라벨, 선택 표현. 배포영역은 D-1 결정대로
+- [X] T123 [P] Figma `593:79754` 스크린샷 ↔ 열림 상태 대조 — 패널 위치(앱 버튼 아래 좌측), 제목·항목 순서·선택 강조. 래스터 기인 차이는 R-015-9-3에 추가 기록
+- [X] T124 R-015-9의 확인 항목 6건과 R-015-10 실측 결과를 디자이너·사용자 질의 자료로 정리한다
+
+**Checkpoint**: 증분 완료. 게이트 9(lint/build/test)·게이트 10(시각 대조) 통과.
+
+---
+
+## 증분 Dependencies
+
+```text
+Phase 18 (근거 확정 + D-1 결정)
+   ↓  ← 통과 전 구현 금지
+Phase 19 (모델·데이터·토큰·자산·안내 페이지)  — 전부 병렬
+   ↓
+Phase 20 (Navigation 분기 + 라우터)          — T105 → T107, T106 → T107, T108 은 T100·T104 뒤
+   ↓
+Phase 21 (전환 UI)                          — T109 는 T101·T099 뒤, T110 → T111 → T112
+   ↓
+Phase 22 (배포영역, D-1 조건부)
+   ↓
+Phase 23 (검증)
+```
+
+**파일 단위 충돌**: T106·T107·T114가 `Navigation.tsx`/`PlatformSelector.tsx`를 만진다 → 순차. T110·T111·T112는 서로 다른 파일이지만 prop 체인이라 순차. T108(router)은 Phase 20 안에서 T105~T107과 병렬 가능.
+
+## 증분 Parallel Execution
+
+```text
+# Phase 18
+T091 → T092, T093, T094, T095, T096, T098 동시 → T097 (사용자 대기)
+
+# Phase 19 — 전부 병렬
+T099 | T100 | T101 | T102 | T103 | T104
+
+# Phase 20
+흐름 A: T105 → T106 → T107
+흐름 B: T108              (A와 병렬)
+
+# Phase 21
+T109 → T110 → T111 → T112 → T113
+
+# Phase 23
+T116 → T117 → T118 → T119 → T120 | T121 | T122 | T123 동시 → T124
+```
+
+## 증분 Implementation Strategy
+
+### MVP (Phase 18~20)
+
+전환 UI 없이도 `/openstack` 직접 진입으로 "플랫폼별 메뉴"가 동작한다. P-5·P-7·P-8·P-14로 검증 가능하며, 경로 파생 설계(FR-027)가 올바른지 여기서 확인된다.
+
+### Incremental Delivery
+
+1. Phase 18 → 근거·결정 고정 (코드 0줄) — **이번 요청의 산출물은 여기까지**
+2. Phase 19 → 데이터·토큰·자산. 화면 변화 없음, 테스트 통과
+3. Phase 20 → URL로 Openstack 메뉴 도달
+4. Phase 21 → 앱 버튼 전환. **요청의 핵심이 여기서 충족된다**
+5. Phase 22 → D-1 결정 반영
+6. Phase 23 → 회귀·시각 대조
+
+### 증분 Notes
+
+- **신규 패키지 0개, 신규 store 0개.** 플랫폼은 경로에서 파생한다(R-015-6). Zustand에 플랫폼을 넣으면 뒤로/앞으로와 어긋난다.
+- **CMP 트리·`pageElements`·`pageHandles`·상세 라우트·auth 모듈은 diff 0이어야 한다.** T120이 이를 확인한다.
+- **Openstack 라우트에 `pageElements`를 절대 조회하지 않는다.** 경로가 다르므로 우연히 매칭될 일은 없지만, 코드 구조로도 막는다(FR-032, SC-012).
+- **hidden 레이어·접힌 그룹 하위는 만들지 않는다.** 디자이너가 공개하면 routes.md에 행 추가 + FR-020 차이 기록.
+- **플랫폼 컬러 아이콘·패널 세부 규격은 래스터라 검증 불가** → 컴포넌트 기본 표현. SVG를 손으로 그리지 않는다.
+- D-1~D-3은 clarify 2026-09-30으로 확정됐다(spec Clarifications 참조). 진입 경로 `/openstack`, CMP 복귀 `/`(복원 없음)도 같은 세션에서 확정.

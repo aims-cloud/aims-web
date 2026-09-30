@@ -1,4 +1,5 @@
 import { BreadCrumb, MainContainer, MainContent, MainHeader, MainNav } from '@innogrid/ui'
+import type { ReactNode } from 'react'
 import { Outlet, useMatches } from 'react-router-dom'
 import Navigation from '../../../features/navigation/components/Navigation'
 import { isAppRouteHandle, type AppRouteHandle } from '../../types/route'
@@ -29,9 +30,11 @@ import Header from './Header'
 interface AppLayoutProps {
   /** Header 로그아웃 동작 — app 계층이 주입한다(specs/023-common-api-auth FR-013). */
   onLogout?: () => void
+  /** Header 좌측 플랫폼 전환 컴포넌트 — app 계층이 주입한다(specs/002 FR-023). */
+  platformSwitcher?: ReactNode
 }
 
-export default function AppLayout({ onLogout }: AppLayoutProps) {
+export default function AppLayout({ onLogout, platformSwitcher }: AppLayoutProps) {
   /*
    * MainContent는 breadcrumb·title 슬롯을 항상 렌더하므로(002 research R-012-3
    * 보류 지점), 라우트 handle이 있는 페이지는 슬롯을 props로 채운다
@@ -50,7 +53,7 @@ export default function AppLayout({ onLogout }: AppLayoutProps) {
         Figma가 정의한 슬롯 배경을 채우는 것이다(research R-005).
       */}
       <MainHeader className="bg-neutral-800">
-        <Header onLogout={onLogout} />
+        <Header onLogout={onLogout} platformSwitcher={platformSwitcher} />
       </MainHeader>
       <MainNav className="bg-gray-10">
         <Navigation />

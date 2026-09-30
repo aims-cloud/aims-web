@@ -1,6 +1,5 @@
 import { useMemo } from 'react'
 import { useLocation } from 'react-router-dom'
-import { menuTree } from '../model/menuTree'
 import type { MenuItem } from '../types/menu'
 
 export type MenuActivation = {
@@ -49,13 +48,18 @@ function collectMatches(
  *
  * 입력이 경로뿐이므로 메뉴 클릭·주소 직접 입력·새로고침·브라우저
  * 뒤로/앞으로에서 동일하게 동작한다.
+ *
+ * `items`는 **현재 플랫폼의 메뉴 트리**다(specs/002 FR-031, 증분 2026-09-30).
+ * 다른 플랫폼의 항목은 후보에 들어가지 않는다. 두 트리의 경로가 `/openstack`
+ * 접두어로 분리되어 있어 어느 트리를 넘기든 오판이 없지만, 대상 트리를
+ * 명시적으로 받아 렌더 대상과 판정 대상을 일치시킨다.
  */
-export function useMenuActivation(): MenuActivation {
+export function useMenuActivation(items: MenuItem[]): MenuActivation {
   const { pathname } = useLocation()
 
   return useMemo(() => {
     const candidates: Candidate[] = []
-    collectMatches(menuTree, pathname, [], candidates)
+    collectMatches(items, pathname, [], candidates)
 
     // 어떤 메뉴에도 대응하지 않는 경로에서도 레이아웃은 정상 동작한다(FR-014).
     if (candidates.length === 0) {
@@ -70,5 +74,5 @@ export function useMenuActivation(): MenuActivation {
       activePath: deepest.item.path,
       ancestorPaths: new Set(deepest.ancestors),
     }
-  }, [pathname])
+  }, [items, pathname])
 }

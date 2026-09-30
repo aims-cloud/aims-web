@@ -39,6 +39,11 @@
 
   /* LNB 플랫폼 선택 영역의 CMP 상태 점. Figma에 변수 바인딩 없이 raw hex로 정의되어 있다. */
   --color-platform-active: #2ae3d4;
+  /*
+   * LNB 플랫폼 영역의 Openstack 상태 점 (specs/002 증분 2026-09-30,
+   * Figma I591:78944;4861:17711;4861:17680 — 변수 바인딩 없는 raw hex).
+   */
+  --color-platform-openstack: #ff7500;
 
   /* Primitive/light/red/500 — 입력 필드 필수 마크·오류 문구 (specs/004-network-topology) */
   --color-red-500: #dc4646;
