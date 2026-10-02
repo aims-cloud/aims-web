@@ -180,8 +180,8 @@ Header와 Navigation의 각 구성 요소는 디자인 시스템이 제공하는
 - **FR-029**: Navigation은 현재 플랫폼의 메뉴 트리를 표시해야 한다. CMP 메뉴 트리는 현재 구현(`menuTree`)을 변경 없이 사용하고, Openstack 메뉴 트리는 Figma 591:78943에 보이는 항목만으로 구성한다(인벤토리는 `contracts/routes.md`). 접힌 그룹의 미확인 하위 항목은 만들지 않는다.
 - **FR-030**: Navigation 상단 플랫폼 영역은 현재 플랫폼의 이름과 상태 점 색을 Figma variant대로 표시해야 한다(CMP: `CMP`·`#2AE3D4`, Openstack: `OPENSTACK`·`#FF7500`).
 - **FR-031**: 현재 위치 판정(FR-011~FR-014)은 현재 플랫폼의 메뉴 트리만 대상으로 해야 한다. 다른 플랫폼의 항목이 선택 상태로 표시되어서는 안 된다.
-- **FR-032**: Openstack 메뉴 leaf 라우트는 모두 등록되어야 하며, 전용 화면이 구현되기 전까지는 미구현 안내 자리표시 화면(안내 문구 1줄 `준비 중인 화면입니다.`, 그 외 요소 없음)을 렌더해야 한다. 기존 CMP 페이지 컴포넌트를 Openstack 라우트에 연결해서는 안 된다.
-- **FR-033**: Openstack 메뉴 leaf에 대응하는 라우트 handle(breadcrumb·title)은 해당 화면의 Figma 정의가 확인된 뒤에 부여한다. 확인 전에는 handle을 두지 않는다(콘텐츠 슬롯의 breadcrumb·title 비표시).
+- **FR-032**: Openstack 메뉴 leaf 라우트는 모두 등록되어야 하며, 전용 화면이 구현되기 전까지는 미구현 안내 자리표시 화면(안내 문구 1줄 `준비 중인 화면입니다.`, 그 외 요소 없음)을 렌더해야 한다. 기존 CMP 페이지 컴포넌트를 Openstack 라우트에 연결해서는 안 된다. (예외 2026-10-02: specs/028 가상서버 `/openstack/compute/virtual-server`는 전용 맵 `openstackPageElements`·`openstackPageHandles`로 화면·handle을 연결한다. CMP `pageElements` 미조회 원칙은 유지.)
+- **FR-033**: Openstack 메뉴 leaf에 대응하는 라우트 handle(breadcrumb·title)은 해당 화면의 Figma 정의가 확인된 뒤에 부여한다. 확인 전에는 handle을 두지 않는다(콘텐츠 슬롯의 breadcrumb·title 비표시). (예외 2026-10-02: specs/028 가상서버 `/openstack/compute/virtual-server`는 전용 맵 `openstackPageElements`·`openstackPageHandles`로 화면·handle을 연결한다. CMP `pageElements` 미조회 원칙은 유지.)
 - **FR-034**: Figma Openstack variant에만 있는 「배포영역」 드롭다운은 Openstack 플랫폼에서만 Figma대로 배치하고, 옵션 없음·비활성·placeholder `배포영역을 선택해주세요.`의 표시 전용으로 둔다. 옵션 데이터 출처(API)는 이번 범위에 없으며 선택 동작은 구현하지 않는다. (Clarify 2026-09-30 확정)
 - **FR-035**: 플랫폼 전환은 인증 상태·로그인·로그아웃 동작을 변경하지 않아야 한다. 로그아웃 후 재로그인 시 복귀 경로 규칙은 기존 그대로이며, 복귀 경로가 Openstack 경로면 Openstack으로 복원된다.
 

@@ -45,6 +45,8 @@ import RoleDetailPage from '../pages/access/RoleDetailPage'
 import RolePage from '../pages/access/RolePage'
 import UserDetailPage from '../pages/access/UserDetailPage'
 import UserPage from '../pages/access/UserPage'
+import OpenstackVirtualServerDetailPage from '../pages/openstack/OpenstackVirtualServerDetailPage'
+import OpenstackVirtualServerPage from '../pages/openstack/OpenstackVirtualServerPage'
 import LoginPage from '../pages/auth/LoginPage'
 import RequireAuth from '../features/auth/components/RequireAuth'
 import type { AppRouteHandle } from '../shared/types/route'
@@ -148,16 +150,26 @@ const leafRoutes = flattenLeafItems().map((item) => ({
 
 /**
  * Openstack 플랫폼 리프 라우트 (specs/002 증분 2026-09-30, contracts/routes.md
- * 「Openstack 플랫폼」, contracts/platform-switch.md §5).
+ * 「Openstack 플랫폼」, contracts/platform-switch.md §5; 예외 규칙은 specs/028 research R-01).
  *
- * `pageElements`·`pageHandles`를 **조회하지 않는다** — 구현된 CMP 페이지가
- * Openstack 라우트에 연결되면 안 되고(FR-032, SC-012), breadcrumb·title은
- * 화면 Figma 확인 후 부여한다(FR-033). 빈 그룹(`children: []`)은
- * `flattenLeafItems`가 리프로 만들지 않아 라우트가 생기지 않는다.
+ * CMP `pageElements`·`pageHandles`는 **조회하지 않는다** — 구현된 CMP 페이지가
+ * Openstack 라우트에 연결되면 안 된다(002 FR-032, SC-012). Openstack 화면은 아래
+ * 전용 맵에만 등록하며, 맵에 없는 리프는 미구현 안내를 유지한다(002 FR-033).
+ * 빈 그룹(`children: []`)은 `flattenLeafItems`가 리프로 만들지 않아 라우트가 생기지 않는다.
  */
+const openstackPageElements: Partial<Record<string, ReactElement>> = {
+  // specs/028-openstack-virtual-server (Figma 606:179133). breadcrumb 첫 라벨은 Figma 표기 `OPENSTACK`.
+  '/openstack/compute/virtual-server': <OpenstackVirtualServerPage />,
+}
+
+const openstackPageHandles: Partial<Record<string, AppRouteHandle>> = {
+  '/openstack/compute/virtual-server': { breadcrumb: ['OPENSTACK', '컴퓨트', '가상서버'], title: '가상서버' },
+}
+
 const openstackLeafRoutes = flattenLeafItems(openstackMenuTree).map((item) => ({
   path: item.path.slice(1),
-  element: <NotImplementedPage />,
+  element: openstackPageElements[item.path] ?? <NotImplementedPage />,
+  handle: openstackPageHandles[item.path],
 }))
 
 export const router = createBrowserRouter([
@@ -384,6 +396,16 @@ export const router = createBrowserRouter([
       // 루트는 전환 UI의 진입 경로 — 선택 메뉴 없음, 리프 리다이렉트 없음(FR-028).
       { path: 'openstack', element: <NotImplementedPage /> },
       ...openstackLeafRoutes,
+      // Openstack 가상서버 상세 (specs/028 contracts/ui-contract.md §1, 사용자 결정 B).
+      // LNB 활성은 prefix 매칭으로 '가상서버' 리프가 유지된다.
+      {
+        path: 'openstack/compute/virtual-server/:serverId',
+        element: <OpenstackVirtualServerDetailPage />,
+        handle: {
+          breadcrumb: ['OPENSTACK', '컴퓨트', '가상서버', '상세'],
+          title: '가상서버',
+        } satisfies AppRouteHandle,
+      },
       // Openstack 폴백 — Openstack 메뉴를 유지한 채 미구현 안내(FR-014 확장).
       { path: 'openstack/*', element: <NotImplementedPage /> },
       { path: '*', element: <PlaceholderPage /> },

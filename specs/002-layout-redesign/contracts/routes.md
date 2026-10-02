@@ -94,7 +94,7 @@
 
 | # | 그룹 | 라벨 | 경로 | Figma 노드 | element |
 |---|---|---|---|---|---|
-| 1 | 컴퓨트 | 가상서버 | `/openstack/compute/virtual-server` | `591:78951` | 미구현 안내 자리표시 |
+| 1 | 컴퓨트 | 가상서버 | `/openstack/compute/virtual-server` | `591:78951` | **구현 — specs/028** (`OpenstackVirtualServerPage`, handle `['OPENSTACK','컴퓨트','가상서버']`/`가상서버`). 상세 `/openstack/compute/virtual-server/:serverId` → `OpenstackVirtualServerDetailPage`, handle `[…,'상세']` |
 | 2 | 컴퓨트 | 하이퍼바이저(노드) | `/openstack/compute/hypervisor` | `591:78952` | 미구현 안내 자리표시 |
 | 3 | 컴퓨트 | 호스트 집합 | `/openstack/compute/host-aggregate` | `591:78953` | 미구현 안내 자리표시 |
 | 4 | 컴퓨트 | 사양 | `/openstack/compute/flavor` | `591:78954` | 미구현 안내 자리표시 |
@@ -106,8 +106,9 @@
 ## Openstack 라우터 규칙
 
 - Openstack 리프 라우트는 `flattenLeafItems(openstackMenuTree)`로 파생한다(CMP와 같은 구조, R-011).
-- **`pageElements`를 조회하지 않는다.** 모든 Openstack 리프는 미구현 안내 자리표시를 렌더한다(FR-032). 구현된 CMP 페이지를 연결하면 SC-012 위반이다.
-- **handle을 부여하지 않는다**(FR-033). 화면 Figma가 확인되면 그때 `pageHandles`와 같은 방식으로 추가한다. breadcrumb 첫 요소 표기(`Openstack` vs `OPENSTACK`)도 그때 확정한다.
+- **CMP `pageElements`를 조회하지 않는다.** 구현된 CMP 페이지를 연결하면 SC-012 위반이다. Openstack 화면은 전용 맵 `openstackPageElements`·`openstackPageHandles`(router.tsx)에만 등록하고, 맵에 없는 리프는 미구현 안내 자리표시를 렌더한다(FR-032 — 2026-10-02 specs/028 R-01로 예외 규칙 추가).
+- **handle은 화면 Figma가 확인된 리프에만 부여한다**(FR-033). 028 가상서버에서 breadcrumb 첫 요소 표기를 Figma 606:179133 원문대로 **`OPENSTACK`**으로 확정했다. 나머지 리프는 handle 없음 유지.
+- (기록) 코드 `openstackMenuTree.ts`의 리프(컴퓨트: 가상서버·사양·이미지 / 네트워크: 보안 그룹·유동 IP / 스토리지: 볼륨)와 위 표(컴퓨트 6, 나머지 빈 그룹)가 어긋나 있다. 028은 가상서버 행만 갱신했으며 나머지 정합은 별도 작업으로 남긴다.
 - 모든 Openstack 라우트는 CMP와 같은 `RequireAuth > AuthenticatedShell` 아래에 둔다 — 보호 라우트이며 Navigation 상태가 보존된다(FR-003, FR-035).
 
 ## 플랫폼 판정·진입 (FR-027, FR-028)
