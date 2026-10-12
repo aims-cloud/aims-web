@@ -84,7 +84,7 @@
 | # | 라벨 | 경로 접두어 | Figma 노드 | 아이콘 노드 | 아이콘 자산 | 하위 |
 |---|---|---|---|---|---|---|
 | 1 | 컴퓨트 | `/openstack/compute` | `591:78949` | `I591:78949;4772:54290` | 신규 `menu/compute.svg` | 6 leaf |
-| 2 | 네트워크 | `/openstack/network` | `591:78961` | `I591:78961;4772:54282` | 기존 `menu/network.svg` 재사용(path 데이터 동일 확인) | **없음 — 빈 그룹** |
+| 2 | 네트워크 | `/openstack/network` | `591:78961` | `I591:78961;4772:54282` | 기존 `menu/network.svg` 재사용(path 데이터 동일 확인) | 2 leaf (2026-10-12 specs/031에서 갱신) |
 | 3 | 스토리지 | `/openstack/storage` | `591:78962` | `I591:78962;4772:54282` | 신규 `menu/storage.svg` | **없음 — 빈 그룹** |
 | 4 | 시스템 / 인프라 | `/openstack/system-infra` | `591:78964` | `I591:78964;4772:54282` | 신규 `menu/system-infra.svg` | **없음 — 빈 그룹** |
 
@@ -100,6 +100,8 @@
 | 4 | 컴퓨트 | 사양 | `/openstack/compute/flavor` | `591:78954` | **구현 — specs/029** (`OpenstackFlavorPage`, handle `['OPENSTACK','컴퓨트','사양']`/`사양`). 상세 `/openstack/compute/flavor/:flavorId` → `OpenstackFlavorDetailPage`, handle `[…,'상세']`/`사양 상세` |
 | 5 | 컴퓨트 | 이미지 | `/openstack/compute/image` | `591:78955` | **구현 — specs/030** (`OpenstackImagePage`, handle `['OPENSTACK','컴퓨트','이미지']`/`이미지`). 상세 `/openstack/compute/image/:imageId` → `OpenstackImageDetailPage`, handle `[…,'상세']`/`이미지 상세` |
 | 6 | 컴퓨트 | 키페어 | `/openstack/compute/keypair` | `591:78956` | 미구현 안내 자리표시 |
+| 7 | 네트워크 | 보안 그룹 | `/openstack/network/security-groups` | — (Figma 섹션 611:21709) | **구현 — specs/031** (`OpenstackSecurityGroupPage`, handle `['OPENSTACK','네트워크','보안 그룹']`/`보안 그룹`). 상세 `/openstack/network/security-groups/:securityGroupId` → `OpenstackSecurityGroupDetailPage`, handle `[…,'상세']`/`보안 그룹 상세` |
+| 8 | 네트워크 | 유동 IP | `/openstack/network/floating-ips` | — | 미구현 안내 자리표시 |
 
 경로 영문명은 OpenStack 공식 용어(Hypervisor·Host Aggregate·Flavor·Image·Key Pair)를 FR-022 형식으로 옮긴 것이다. Figma 키페어 행의 선택 상태는 표현 예시이며 기본 진입 지정이 아니다(R-015-3).
 
@@ -108,7 +110,7 @@
 - Openstack 리프 라우트는 `flattenLeafItems(openstackMenuTree)`로 파생한다(CMP와 같은 구조, R-011).
 - **CMP `pageElements`를 조회하지 않는다.** 구현된 CMP 페이지를 연결하면 SC-012 위반이다. Openstack 화면은 전용 맵 `openstackPageElements`·`openstackPageHandles`(router.tsx)에만 등록하고, 맵에 없는 리프는 미구현 안내 자리표시를 렌더한다(FR-032 — 2026-10-02 specs/028 R-01로 예외 규칙 추가).
 - **handle은 화면 Figma가 확인된 리프에만 부여한다**(FR-033). 028 가상서버에서 breadcrumb 첫 요소 표기를 Figma 606:179133 원문대로 **`OPENSTACK`**으로 확정했다. 나머지 리프는 handle 없음 유지.
-- (기록) 코드 `openstackMenuTree.ts`의 리프(컴퓨트: 가상서버·사양·이미지 / 네트워크: 보안 그룹·유동 IP / 스토리지: 볼륨)와 위 표(컴퓨트 6, 나머지 빈 그룹)가 어긋나 있다. 028은 가상서버 행만 갱신했으며 나머지 정합은 별도 작업으로 남긴다.
+- (기록) 코드 `openstackMenuTree.ts`의 리프(컴퓨트: 가상서버·사양·이미지 / 네트워크: 보안 그룹·유동 IP / 스토리지: 볼륨)와 위 표가 일부 어긋나 있다. 028은 가상서버 행, 031(2026-10-12)은 네트워크 그룹·보안 그룹·유동 IP 행을 갱신했다. 스토리지(볼륨) 정합은 별도 작업으로 남긴다.
 - 모든 Openstack 라우트는 CMP와 같은 `RequireAuth > AuthenticatedShell` 아래에 둔다 — 보호 라우트이며 Navigation 상태가 보존된다(FR-003, FR-035).
 
 ## 플랫폼 판정·진입 (FR-027, FR-028)

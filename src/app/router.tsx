@@ -51,6 +51,8 @@ import OpenstackFlavorDetailPage from '../pages/openstack/OpenstackFlavorDetailP
 import OpenstackFlavorPage from '../pages/openstack/OpenstackFlavorPage'
 import OpenstackImageDetailPage from '../pages/openstack/OpenstackImageDetailPage'
 import OpenstackImagePage from '../pages/openstack/OpenstackImagePage'
+import OpenstackSecurityGroupDetailPage from '../pages/openstack/OpenstackSecurityGroupDetailPage'
+import OpenstackSecurityGroupPage from '../pages/openstack/OpenstackSecurityGroupPage'
 import LoginPage from '../pages/auth/LoginPage'
 import RequireAuth from '../features/auth/components/RequireAuth'
 import type { AppRouteHandle } from '../shared/types/route'
@@ -168,12 +170,15 @@ const openstackPageElements: Partial<Record<string, ReactElement>> = {
   '/openstack/compute/flavor': <OpenstackFlavorPage />,
   // specs/030-openstack-image (Figma 611:18317).
   '/openstack/compute/image': <OpenstackImagePage />,
+  // specs/031-openstack-security-group (Figma 611:20882).
+  '/openstack/network/security-groups': <OpenstackSecurityGroupPage />,
 }
 
 const openstackPageHandles: Partial<Record<string, AppRouteHandle>> = {
   '/openstack/compute/virtual-server': { breadcrumb: ['OPENSTACK', '컴퓨트', '가상서버'], title: '가상서버' },
   '/openstack/compute/flavor': { breadcrumb: ['OPENSTACK', '컴퓨트', '사양'], title: '사양' },
   '/openstack/compute/image': { breadcrumb: ['OPENSTACK', '컴퓨트', '이미지'], title: '이미지' },
+  '/openstack/network/security-groups': { breadcrumb: ['OPENSTACK', '네트워크', '보안 그룹'], title: '보안 그룹' },
 }
 
 const openstackLeafRoutes = flattenLeafItems(openstackMenuTree).map((item) => ({
@@ -434,6 +439,16 @@ export const router = createBrowserRouter([
         handle: {
           breadcrumb: ['OPENSTACK', '컴퓨트', '이미지', '상세'],
           title: '이미지 상세',
+        } satisfies AppRouteHandle,
+      },
+      // Openstack 보안 그룹 상세 (specs/031 research R-02, SG-DIFF-005: breadcrumb 4단계·제목 "보안 그룹 상세").
+      // LNB 활성은 prefix 매칭으로 '보안 그룹' 리프가 유지된다. 직접 진입·새로고침은 URL 파라미터만으로 동작한다.
+      {
+        path: 'openstack/network/security-groups/:securityGroupId',
+        element: <OpenstackSecurityGroupDetailPage />,
+        handle: {
+          breadcrumb: ['OPENSTACK', '네트워크', '보안 그룹', '상세'],
+          title: '보안 그룹 상세',
         } satisfies AppRouteHandle,
       },
       // Openstack 폴백 — Openstack 메뉴를 유지한 채 미구현 안내(FR-014 확장).
