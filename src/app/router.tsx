@@ -47,6 +47,10 @@ import UserDetailPage from '../pages/access/UserDetailPage'
 import UserPage from '../pages/access/UserPage'
 import OpenstackVirtualServerDetailPage from '../pages/openstack/OpenstackVirtualServerDetailPage'
 import OpenstackVirtualServerPage from '../pages/openstack/OpenstackVirtualServerPage'
+import OpenstackFlavorDetailPage from '../pages/openstack/OpenstackFlavorDetailPage'
+import OpenstackFlavorPage from '../pages/openstack/OpenstackFlavorPage'
+import OpenstackImageDetailPage from '../pages/openstack/OpenstackImageDetailPage'
+import OpenstackImagePage from '../pages/openstack/OpenstackImagePage'
 import LoginPage from '../pages/auth/LoginPage'
 import RequireAuth from '../features/auth/components/RequireAuth'
 import type { AppRouteHandle } from '../shared/types/route'
@@ -160,10 +164,16 @@ const leafRoutes = flattenLeafItems().map((item) => ({
 const openstackPageElements: Partial<Record<string, ReactElement>> = {
   // specs/028-openstack-virtual-server (Figma 606:179133). breadcrumb 첫 라벨은 Figma 표기 `OPENSTACK`.
   '/openstack/compute/virtual-server': <OpenstackVirtualServerPage />,
+  // specs/029-openstack-flavor (Figma 608:198910).
+  '/openstack/compute/flavor': <OpenstackFlavorPage />,
+  // specs/030-openstack-image (Figma 611:18317).
+  '/openstack/compute/image': <OpenstackImagePage />,
 }
 
 const openstackPageHandles: Partial<Record<string, AppRouteHandle>> = {
   '/openstack/compute/virtual-server': { breadcrumb: ['OPENSTACK', '컴퓨트', '가상서버'], title: '가상서버' },
+  '/openstack/compute/flavor': { breadcrumb: ['OPENSTACK', '컴퓨트', '사양'], title: '사양' },
+  '/openstack/compute/image': { breadcrumb: ['OPENSTACK', '컴퓨트', '이미지'], title: '이미지' },
 }
 
 const openstackLeafRoutes = flattenLeafItems(openstackMenuTree).map((item) => ({
@@ -404,6 +414,26 @@ export const router = createBrowserRouter([
         handle: {
           breadcrumb: ['OPENSTACK', '컴퓨트', '가상서버', '상세'],
           title: '가상서버',
+        } satisfies AppRouteHandle,
+      },
+      // Openstack 사양 상세 (specs/029 research R-13, DIFF-005: breadcrumb 4단계·제목 Figma 원문 "사양 상세").
+      // LNB 활성은 prefix 매칭으로 '사양' 리프가 유지된다. 직접 진입·새로고침은 URL 파라미터만으로 동작한다.
+      {
+        path: 'openstack/compute/flavor/:flavorId',
+        element: <OpenstackFlavorDetailPage />,
+        handle: {
+          breadcrumb: ['OPENSTACK', '컴퓨트', '사양', '상세'],
+          title: '사양 상세',
+        } satisfies AppRouteHandle,
+      },
+      // Openstack 이미지 상세 (specs/030 research R-02, DIFF-004: breadcrumb 4단계·제목 Figma 원문 "이미지 상세").
+      // LNB 활성은 prefix 매칭으로 '이미지' 리프가 유지된다. 직접 진입·새로고침은 URL 파라미터만으로 동작한다.
+      {
+        path: 'openstack/compute/image/:imageId',
+        element: <OpenstackImageDetailPage />,
+        handle: {
+          breadcrumb: ['OPENSTACK', '컴퓨트', '이미지', '상세'],
+          title: '이미지 상세',
         } satisfies AppRouteHandle,
       },
       // Openstack 폴백 — Openstack 메뉴를 유지한 채 미구현 안내(FR-014 확장).

@@ -97,8 +97,8 @@
 | 1 | 컴퓨트 | 가상서버 | `/openstack/compute/virtual-server` | `591:78951` | **구현 — specs/028** (`OpenstackVirtualServerPage`, handle `['OPENSTACK','컴퓨트','가상서버']`/`가상서버`). 상세 `/openstack/compute/virtual-server/:serverId` → `OpenstackVirtualServerDetailPage`, handle `[…,'상세']` |
 | 2 | 컴퓨트 | 하이퍼바이저(노드) | `/openstack/compute/hypervisor` | `591:78952` | 미구현 안내 자리표시 |
 | 3 | 컴퓨트 | 호스트 집합 | `/openstack/compute/host-aggregate` | `591:78953` | 미구현 안내 자리표시 |
-| 4 | 컴퓨트 | 사양 | `/openstack/compute/flavor` | `591:78954` | 미구현 안내 자리표시 |
-| 5 | 컴퓨트 | 이미지 | `/openstack/compute/image` | `591:78955` | 미구현 안내 자리표시 |
+| 4 | 컴퓨트 | 사양 | `/openstack/compute/flavor` | `591:78954` | **구현 — specs/029** (`OpenstackFlavorPage`, handle `['OPENSTACK','컴퓨트','사양']`/`사양`). 상세 `/openstack/compute/flavor/:flavorId` → `OpenstackFlavorDetailPage`, handle `[…,'상세']`/`사양 상세` |
+| 5 | 컴퓨트 | 이미지 | `/openstack/compute/image` | `591:78955` | **구현 — specs/030** (`OpenstackImagePage`, handle `['OPENSTACK','컴퓨트','이미지']`/`이미지`). 상세 `/openstack/compute/image/:imageId` → `OpenstackImageDetailPage`, handle `[…,'상세']`/`이미지 상세` |
 | 6 | 컴퓨트 | 키페어 | `/openstack/compute/keypair` | `591:78956` | 미구현 안내 자리표시 |
 
 경로 영문명은 OpenStack 공식 용어(Hypervisor·Host Aggregate·Flavor·Image·Key Pair)를 FR-022 형식으로 옮긴 것이다. Figma 키페어 행의 선택 상태는 표현 예시이며 기본 진입 지정이 아니다(R-015-3).
