@@ -53,6 +53,8 @@ import OpenstackImageDetailPage from '../pages/openstack/OpenstackImageDetailPag
 import OpenstackImagePage from '../pages/openstack/OpenstackImagePage'
 import OpenstackSecurityGroupDetailPage from '../pages/openstack/OpenstackSecurityGroupDetailPage'
 import OpenstackSecurityGroupPage from '../pages/openstack/OpenstackSecurityGroupPage'
+import OpenstackFloatingIpDetailPage from '../pages/openstack/OpenstackFloatingIpDetailPage'
+import OpenstackFloatingIpPage from '../pages/openstack/OpenstackFloatingIpPage'
 import LoginPage from '../pages/auth/LoginPage'
 import RequireAuth from '../features/auth/components/RequireAuth'
 import type { AppRouteHandle } from '../shared/types/route'
@@ -172,6 +174,8 @@ const openstackPageElements: Partial<Record<string, ReactElement>> = {
   '/openstack/compute/image': <OpenstackImagePage />,
   // specs/031-openstack-security-group (Figma 611:20882).
   '/openstack/network/security-groups': <OpenstackSecurityGroupPage />,
+  // specs/032-openstack-floating-ip (Figma 611:24532).
+  '/openstack/network/floating-ips': <OpenstackFloatingIpPage />,
 }
 
 const openstackPageHandles: Partial<Record<string, AppRouteHandle>> = {
@@ -179,6 +183,7 @@ const openstackPageHandles: Partial<Record<string, AppRouteHandle>> = {
   '/openstack/compute/flavor': { breadcrumb: ['OPENSTACK', '컴퓨트', '사양'], title: '사양' },
   '/openstack/compute/image': { breadcrumb: ['OPENSTACK', '컴퓨트', '이미지'], title: '이미지' },
   '/openstack/network/security-groups': { breadcrumb: ['OPENSTACK', '네트워크', '보안 그룹'], title: '보안 그룹' },
+  '/openstack/network/floating-ips': { breadcrumb: ['OPENSTACK', '네트워크', '유동 IP'], title: '유동 IP' },
 }
 
 const openstackLeafRoutes = flattenLeafItems(openstackMenuTree).map((item) => ({
@@ -449,6 +454,16 @@ export const router = createBrowserRouter([
         handle: {
           breadcrumb: ['OPENSTACK', '네트워크', '보안 그룹', '상세'],
           title: '보안 그룹 상세',
+        } satisfies AppRouteHandle,
+      },
+      // Openstack 유동 IP 상세 (specs/032 research R-02, FIP-DIFF-007: breadcrumb 4단계·제목 "유동 IP 상세").
+      // 파라미터는 유동 IP ID(IP 주소 아님). LNB 활성은 prefix 매칭으로 '유동 IP' 리프가 유지된다.
+      {
+        path: 'openstack/network/floating-ips/:floatingIpId',
+        element: <OpenstackFloatingIpDetailPage />,
+        handle: {
+          breadcrumb: ['OPENSTACK', '네트워크', '유동 IP', '상세'],
+          title: '유동 IP 상세',
         } satisfies AppRouteHandle,
       },
       // Openstack 폴백 — Openstack 메뉴를 유지한 채 미구현 안내(FR-014 확장).

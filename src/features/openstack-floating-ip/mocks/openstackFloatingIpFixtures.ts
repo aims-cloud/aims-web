@@ -1,0 +1,207 @@
+import type { OsFloatingIp, OsFloatingIpHistory } from '../types/openstackFloatingIp'
+
+/**
+ * 결정적 유동 IP·행위 이력 fixture (specs/032 data-model.md §4, repository-contract C-4).
+ * 모든 값은 리터럴·고정 ID다 — Math.random·Date.now 금지(FR-060). 생성 헬퍼로 분산 생성하지 않고 행마다 명시한다(R-07).
+ * Figma 예시 IP(192.168.110.221 / 192.168.110.152)는 서로 상충하므로 어느 쪽도 복사하지 않고(FIP-DIFF-002)
+ * RFC 5737 문서용 대역(203.0.113.0/24 = A팜, 198.51.100.0/24 = B팜)을 항목별로 하나씩 둔다. IP 주소는 유일하다.
+ *
+ * 분포(FR-062~064): 유동 IP 27건(A팜 15·B팜 12, pool external/public/dmz-ext, Active 11·Down 14·Error 2,
+ * Active 행만 Fixed 주소 보유(R-09), 설명 null 16건, 60자 초과 설명 1건, `.250` 1건), 행위 이력 12건(유동 IP 8개에
+ * 1×5·2×2·3×1, Active·Down 양쪽 포함, 결과 3종, 진행 중 1건). 이력 content는 현재 상태와의 인과를 암시하지 않는다.
+ * 무결성은 tests/openstack-floating-ip/fixtureIntegrity.test.ts가 검증한다.
+ */
+
+const fid = (n: number): string => `00000000-0000-4000-8003-${String(n).padStart(12, '0')}`
+const hid = (n: number): string => `00000000-0000-4000-8023-${String(n).padStart(12, '0')}`
+
+const A = 'Openstack-A팜'
+const B = 'Openstack-B팜'
+
+export const FLOATING_IP_FIXTURES = [
+  { id: fid(1), deploymentZone: A, pool: 'external', ipAddress: '203.0.113.10', fixedIpAddress: '10.0.1.10', status: 'Active', description: 'web-01 외부 접속용' },
+  { id: fid(2), deploymentZone: B, pool: 'external', ipAddress: '198.51.100.20', fixedIpAddress: null, status: 'Down', description: null },
+  { id: fid(3), deploymentZone: A, pool: 'external', ipAddress: '203.0.113.11', fixedIpAddress: '10.0.1.11', status: 'Active', description: null },
+  { id: fid(4), deploymentZone: B, pool: 'public', ipAddress: '198.51.100.21', fixedIpAddress: null, status: 'Down', description: 'B팜 공용 풀 예약' },
+  { id: fid(5), deploymentZone: A, pool: 'public', ipAddress: '203.0.113.30', fixedIpAddress: null, status: 'Down', description: null },
+  { id: fid(6), deploymentZone: B, pool: 'external', ipAddress: '198.51.100.22', fixedIpAddress: '10.0.2.22', status: 'Active', description: 'db-01 관리 접속' },
+  { id: fid(7), deploymentZone: A, pool: 'external', ipAddress: '203.0.113.12', fixedIpAddress: null, status: 'Error', description: '오류 상태 샘플' },
+  { id: fid(8), deploymentZone: B, pool: 'dmz-ext', ipAddress: '198.51.100.40', fixedIpAddress: '10.0.3.40', status: 'Active', description: null },
+  { id: fid(9), deploymentZone: A, pool: 'external', ipAddress: '203.0.113.13', fixedIpAddress: null, status: 'Down', description: null },
+  { id: fid(10), deploymentZone: B, pool: 'external', ipAddress: '198.51.100.23', fixedIpAddress: null, status: 'Down', description: null },
+  { id: fid(11), deploymentZone: A, pool: 'public', ipAddress: '203.0.113.31', fixedIpAddress: '10.0.1.31', status: 'Active', description: 'bastion-01 운영자 접속' },
+  {
+    id: fid(12),
+    deploymentZone: A,
+    pool: 'external',
+    ipAddress: '203.0.113.14',
+    fixedIpAddress: null,
+    status: 'Down',
+    description: '레거시 포털 마이그레이션 기간 동안 예약된 유동 IP — 이전 완료 후 반납 예정인 임시 주소(설명 길이 검증용 샘플)',
+  },
+  { id: fid(13), deploymentZone: B, pool: 'public', ipAddress: '198.51.100.24', fixedIpAddress: '10.0.2.24', status: 'Active', description: null },
+  { id: fid(14), deploymentZone: A, pool: 'external', ipAddress: '203.0.113.15', fixedIpAddress: null, status: 'Down', description: null },
+  { id: fid(15), deploymentZone: B, pool: 'external', ipAddress: '198.51.100.25', fixedIpAddress: null, status: 'Error', description: null },
+  { id: fid(16), deploymentZone: A, pool: 'dmz-ext', ipAddress: '203.0.113.50', fixedIpAddress: '10.0.1.50', status: 'Active', description: 'DMZ 게이트웨이' },
+  { id: fid(17), deploymentZone: A, pool: 'external', ipAddress: '203.0.113.16', fixedIpAddress: null, status: 'Down', description: null },
+  { id: fid(18), deploymentZone: B, pool: 'external', ipAddress: '198.51.100.26', fixedIpAddress: '10.0.2.26', status: 'Active', description: 'k8s-ingress-b' },
+  { id: fid(19), deploymentZone: A, pool: 'public', ipAddress: '203.0.113.32', fixedIpAddress: null, status: 'Down', description: null },
+  { id: fid(20), deploymentZone: B, pool: 'public', ipAddress: '198.51.100.27', fixedIpAddress: null, status: 'Down', description: 'B팜 예비' },
+  { id: fid(21), deploymentZone: A, pool: 'external', ipAddress: '203.0.113.17', fixedIpAddress: '10.0.1.17', status: 'Active', description: null },
+  { id: fid(22), deploymentZone: A, pool: 'external', ipAddress: '203.0.113.250', fixedIpAddress: null, status: 'Down', description: '대역 마지막 호스트 주소 샘플' },
+  { id: fid(23), deploymentZone: B, pool: 'external', ipAddress: '198.51.100.28', fixedIpAddress: null, status: 'Down', description: null },
+  { id: fid(24), deploymentZone: A, pool: 'external', ipAddress: '203.0.113.18', fixedIpAddress: '10.0.1.18', status: 'Active', description: 'monitoring-01' },
+  { id: fid(25), deploymentZone: B, pool: 'dmz-ext', ipAddress: '198.51.100.41', fixedIpAddress: null, status: 'Down', description: null },
+  { id: fid(26), deploymentZone: A, pool: 'public', ipAddress: '203.0.113.33', fixedIpAddress: null, status: 'Down', description: null },
+  { id: fid(27), deploymentZone: B, pool: 'external', ipAddress: '198.51.100.29', fixedIpAddress: '10.0.2.29', status: 'Active', description: null },
+] as const satisfies readonly OsFloatingIp[]
+
+export const FLOATING_IP_HISTORY_FIXTURES = [
+  {
+    id: hid(1),
+    targetId: fid(1),
+    user: 'fixture-user-01',
+    clientIp: '192.0.2.10',
+    operation: '프로젝트에 IP 할당',
+    content: '203.0.113.10 프로젝트 할당 (external)',
+    result: '성공',
+    description: '샘플 이력',
+    createdAt: '2026-05-02 09:12:00',
+    completedAt: '2026-05-02 09:12:03',
+  },
+  {
+    id: hid(2),
+    targetId: fid(1),
+    user: 'fixture-user-02',
+    clientIp: '192.0.2.11',
+    operation: 'IP 연결',
+    content: '203.0.113.10 연결 (web-01)',
+    result: '성공',
+    description: null,
+    createdAt: '2026-05-02 09:20:15',
+    completedAt: '2026-05-02 09:20:16',
+  },
+  {
+    id: hid(3),
+    targetId: fid(1),
+    user: 'fixture-user-01',
+    clientIp: '198.51.100.7',
+    operation: '설명 변경',
+    content: '203.0.113.10 설명 변경',
+    result: '실패',
+    description: '샘플 실패 이력',
+    createdAt: '2026-05-03 14:05:40',
+    completedAt: '2026-05-03 14:05:41',
+  },
+  {
+    id: hid(4),
+    targetId: fid(2),
+    user: 'fixture-user-03',
+    clientIp: '192.0.2.21',
+    operation: '프로젝트에 IP 할당',
+    content: '198.51.100.20 프로젝트 할당 (external)',
+    result: '성공',
+    description: null,
+    createdAt: '2026-05-04 10:00:00',
+    completedAt: '2026-05-04 10:00:01',
+  },
+  {
+    id: hid(5),
+    targetId: fid(2),
+    user: 'fixture-user-01',
+    clientIp: '192.0.2.21',
+    operation: 'IP 연결 해제',
+    content: '198.51.100.20 연결 해제',
+    result: '진행 중',
+    description: '샘플 진행 중 이력',
+    createdAt: '2026-05-05 16:30:00',
+    completedAt: null,
+  },
+  {
+    id: hid(6),
+    targetId: fid(6),
+    user: 'fixture-user-02',
+    clientIp: '198.51.100.12',
+    operation: 'IP 연결',
+    content: '198.51.100.22 연결 (db-01)',
+    result: '성공',
+    description: null,
+    createdAt: '2026-05-06 11:45:10',
+    completedAt: '2026-05-06 11:45:12',
+  },
+  {
+    id: hid(7),
+    targetId: fid(7),
+    user: 'fixture-user-03',
+    clientIp: '192.0.2.33',
+    operation: 'IP 연결',
+    content: '203.0.113.12 연결 시도',
+    result: '실패',
+    description: '샘플 실패 이력',
+    createdAt: '2026-05-07 08:15:00',
+    completedAt: '2026-05-07 08:15:02',
+  },
+  {
+    id: hid(8),
+    targetId: fid(12),
+    user: 'fixture-user-01',
+    clientIp: '192.0.2.10',
+    operation: '프로젝트에 IP 할당',
+    content: '203.0.113.14 프로젝트 할당 (external)',
+    result: '성공',
+    description: '샘플 이력',
+    createdAt: '2026-05-08 13:00:00',
+    completedAt: '2026-05-08 13:00:01',
+  },
+  {
+    id: hid(9),
+    targetId: fid(12),
+    user: 'fixture-user-02',
+    clientIp: '192.0.2.11',
+    operation: '설명 변경',
+    content: '203.0.113.14 설명 변경',
+    result: '성공',
+    description: null,
+    createdAt: '2026-05-08 13:10:00',
+    completedAt: '2026-05-08 13:10:01',
+  },
+  {
+    id: hid(10),
+    targetId: fid(16),
+    user: 'fixture-user-03',
+    clientIp: '198.51.100.9',
+    operation: 'IP 연결',
+    content: '203.0.113.50 연결 (dmz-gw-01)',
+    result: '성공',
+    description: '샘플 이력',
+    createdAt: '2026-05-09 17:22:30',
+    completedAt: '2026-05-09 17:22:31',
+  },
+  {
+    id: hid(11),
+    targetId: fid(22),
+    user: 'fixture-user-01',
+    clientIp: '192.0.2.44',
+    operation: '프로젝트에 IP 할당',
+    content: '203.0.113.250 프로젝트 할당 (external)',
+    result: '성공',
+    description: null,
+    createdAt: '2026-05-10 09:00:00',
+    completedAt: '2026-05-10 09:00:02',
+  },
+  {
+    id: hid(12),
+    targetId: fid(27),
+    user: 'fixture-user-02',
+    clientIp: '198.51.100.12',
+    operation: 'IP 연결',
+    content: '198.51.100.29 연결 (api-02)',
+    result: '성공',
+    description: '샘플 이력',
+    createdAt: '2026-05-11 15:40:00',
+    completedAt: '2026-05-11 15:40:01',
+  },
+] as const satisfies readonly OsFloatingIpHistory[]
+
+/** 이력 0건·미존재 ID에 공유하는 빈 배열(C-3 — 같은 인자 같은 참조) */
+export const EMPTY_HISTORIES: readonly OsFloatingIpHistory[] = []
