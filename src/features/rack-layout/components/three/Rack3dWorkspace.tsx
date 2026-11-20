@@ -26,6 +26,7 @@ export interface Rack3dWorkspaceProps {
   visible: boolean
   /** 페이지 Modal(하드웨어 상세)이 열려 있으면 Esc 를 Modal 이 소비한다 */
   modalOpen: boolean
+  /** 툴바 숨김 중(사용자 결정) — 패널 토글은 페이지 측에서 처리, 추후 툴바 복원 시 사용 */
   panelOpen: boolean
   onTogglePanel: () => void
 }
@@ -36,7 +37,7 @@ export interface Rack3dWorkspaceProps {
  * 포커스 랙은 선택에서 파생한다(`focusedRackIdOf`, data-model §22). 2026-09-22 의 캔버스·조명·품질 규칙은 그대로다.
  */
 export default function Rack3dWorkspace({
-  racks, layouts, selected, onSelectRack, onSelectDevice, onStepUp, onBackTo2d, visible, modalOpen, panelOpen, onTogglePanel,
+  racks, layouts, selected, onSelectRack, onSelectDevice, onStepUp, onBackTo2d, visible, modalOpen,
 }: Rack3dWorkspaceProps) {
   const quality = useQualityTier()
   // const [resetToken, setResetToken] = useState(0)
