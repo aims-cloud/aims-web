@@ -50,6 +50,11 @@ export interface RackSummary {
   positionNo: string
   /** RACK-LAYOUT-API-UI-DIFF-004: 42 하드코딩 대신 서버 값을 쓴다. */
   totalUnits: number
+  /**
+   * RACK-LAYOUT-API-UI-DIFF-032: 정격 전력 용량(kW, 서버 값). 0 은 0 으로 표시하고 소비 전력로 해석하지 않는다.
+   * 누락은 null("미제공").
+   */
+  powerCapacityKw: number | null
 }
 
 export interface RackLayout {
@@ -63,6 +68,14 @@ export interface RackLayout {
    * 0 초과면 랙에 경고를 표시한다 — 조용히 버리지 않는다.
    */
   excludedUnitCount: number
+  /**
+   * RACK-LAYOUT-API-UI-DIFF-031: layout 응답의 usedUnits/freeUnits 를 대조용으로 보존한다.
+   * 표시 권위값은 슬롯 집계(rackOperationsSummary)이며 다르면 불일치로 표기한다. 누락은 null.
+   */
+  serverUsedUnits: number | null
+  serverFreeUnits: number | null
+  /** layout 응답의 powerCapacityKw(정격 용량) — 목록 값과 같은 의미, 누락은 null(DIFF-032). */
+  powerCapacityKw: number | null
 }
 
 export interface RackUnitHardwareDetail {

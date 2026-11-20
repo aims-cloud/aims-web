@@ -80,6 +80,8 @@ export function mapRacks(raw: RackResponse[] | undefined): RackSummary[] {
       positionNo: stringOrEmpty(it.positionNo, `${field}.positionNo`),
       // RACK-LAYOUT-API-UI-DIFF-004: 42 하드코딩 대신 서버 값
       totalUnits: requireNumber(it.totalUnits, `${field}.totalUnits`),
+      // RACK-LAYOUT-API-UI-DIFF-032: 정격 용량 — 0 유지, 누락 null
+      powerCapacityKw: nullableNumber(it.powerCapacityKw, `${field}.powerCapacityKw`),
     }
   })
 }
@@ -171,6 +173,10 @@ export function mapRackLayout(rack: RackSummary, raw: RackLayoutResponse | undef
     totalUnits,
     devices,
     excludedUnitCount: merged.length - devices.length,
+    // RACK-LAYOUT-API-UI-DIFF-031/032: 서버 집계·전력 용량은 보존만(표시 권위값은 슬롯 집계, 0 유지)
+    serverUsedUnits: nullableNumber(raw.usedUnits, 'layout.usedUnits'),
+    serverFreeUnits: nullableNumber(raw.freeUnits, 'layout.freeUnits'),
+    powerCapacityKw: nullableNumber(raw.powerCapacityKw, 'layout.powerCapacityKw'),
   }
 }
 

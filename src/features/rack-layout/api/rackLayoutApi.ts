@@ -18,7 +18,7 @@ export interface RackResponse {
   /** RACK-LAYOUT-API-UI-DIFF-007: 화면 요소·MDC 목록 API 가 없어 필터·표시에 사용하지 않는다. */
   mdcId?: string
   totalUnits?: number
-  /** RACK-LAYOUT-API-UI-DIFF-012: Figma 에 대응 영역이 없어 렌더하지 않는다. */
+  /** RACK-LAYOUT-API-UI-DIFF-012 → 032 개정: 정격 전력 용량(kW). Phase 3 운영 패널에 "서버 값" 으로 표시한다. */
   powerCapacityKw?: number
   category?: string
   location?: string
@@ -54,9 +54,11 @@ export interface RackLayoutResponse {
   rackId?: number
   name?: string
   totalUnits?: number
-  /** RACK-LAYOUT-API-UI-DIFF-012: 미렌더(사용/여유 U·전력 KPI 영역 없음). */
+  /** RACK-LAYOUT-API-UI-DIFF-012 → 031 개정: 운영 패널 용량 대조용으로 보존(권위값은 슬롯 집계). */
   usedUnits?: number
   freeUnits?: number
+  /** RACK-LAYOUT-API-UI-DIFF-032: 정격 용량(kW) — 실측(09-17) 0.0. */
+  powerCapacityKw?: number
   /**
    * RACK-LAYOUT-API-UI-DIFF-012/021: 목록 응답의 위치 필드와 중복이고 3D 좌표가 아니다.
    * 이 값으로 3D 배치를 만들지 않는다.
