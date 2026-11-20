@@ -53,7 +53,16 @@ export interface AlarmHistoryItemViewModel {
   /** 알림 전송 이력 셀 숫자 — API deliveryCount */
   transmissionCount: number
   ack: AlarmAckState
+  /**
+   * 처리 상태(Swagger enum OPEN|ACKNOWLEDGED|RESOLVED). 누락·미지 값은 null — 활성으로 세지 않는다.
+   * 2026-11-19 019 Phase 3(RACK-LAYOUT-API-UI-DIFF-038) 요구로 가산. 010 화면은 사용하지 않는다.
+   */
+  status: AlarmLifecycleStatus | null
+  /** 억제 여부 — 누락은 null */
+  inhibited: boolean | null
 }
+
+export type AlarmLifecycleStatus = 'OPEN' | 'ACKNOWLEDGED' | 'RESOLVED'
 
 /** 알람 확인 내역 Modal(10:24910) — getAcknowledgement 응답 */
 export interface AlarmAckDetailViewModel {

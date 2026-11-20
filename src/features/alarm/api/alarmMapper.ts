@@ -248,6 +248,9 @@ export function mapHistoryItem(dto: AlarmHistoryListItemResponse): AlarmHistoryI
     policyName: text(dto.policyName),
     transmissionCount: typeof dto.deliveryCount === 'number' ? dto.deliveryCount : 0,
     ack: { status: dto.acknowledged === true ? 'acked' : 'unacked' },
+    // RACK-LAYOUT-API-UI-DIFF-038: 019 운영 패널의 활성 판정용 가산 필드 — enum 밖 값은 null(추측 금지)
+    status: dto.status === 'OPEN' || dto.status === 'ACKNOWLEDGED' || dto.status === 'RESOLVED' ? dto.status : null,
+    inhibited: typeof dto.inhibited === 'boolean' ? dto.inhibited : null,
   }
 }
 
