@@ -175,3 +175,49 @@ export const rackLayoutKeys = {
 - 재시도: `401·403·404` 와 `MappingError` 는 재시도하지 않고 그 외 1회(024 `shouldRetry` 선례).
 - polling·`refetchOnWindowFocus`·`refetchOnReconnect` 는 끈다. 갱신은 새로고침 버튼(DIFF-019)만.
 - mutation 이 없으므로 공통 토스트(025 `meta.toast`)는 사용하지 않는다.
+
+
+---
+
+# Phase 3 보강 (2026-11-19) — 운영 정보 패널
+
+**실측 없음**(이 세션 계정 부재). 아래는 `/v3/api-docs` 2026-11-19 문서 기준이며, 상세 해석·Tier·미제공 처리는 **`operational-data-contract.md`** 가 기준이다. 이 절은 기존 §1~5 와의 차이만 적는다.
+
+## 6. 기존 3종의 추가 사용 필드
+
+| endpoint | 추가로 읽는 필드 | 해석 |
+|---|---|---|
+| `GET /racks` | `powerCapacityKw` | 정격 **용량**(kW). `0.0` 그대로 표시. 소비 전력 아님(DIFF-032) |
+| `GET /racks/{id}/layout` | `usedUnits`·`freeUnits`·`powerCapacityKw`(실측 09-17 형태) | mapper 가 `RackLayout` 에 보존. 권위값은 `units[].occupied` 집계(DIFF-031) |
+| `GET /racks/{id}/units/{unitId}/hardware` | `live`·`collectedAt`·`hardware.health`·`hardware.powerState` | 상태 4단계·신선도 원천(DIFF-037). 3분기 계약(§3) 불변 |
+
+## 7. 조건부 사용(Tier B — 연결 키 확정 전 호출하지 않음)
+
+| endpoint | 태그 | 파라미터 | 응답 | 사용 조건 |
+|---|---|---|---|---|
+| `GET /api/v1/scheduler/nodes/{nodeId}` | 스케줄러 | `nodeId: string` | `ApiResponseNodeResponse` — `powerWatts`·`powerCapacityWatts`·`temperatureCelsius`·`gpuTemperatureCelsius`·`gpuPowerWatts`(double)·`thermalState`·`powerSource`(string) 외 20필드. **수집 시각 없음** | layout → `nodeId` 연결 키(DIFF-033) + 권한 실측 |
+| `GET /api/v1/monitoring/alarms/histories` | 관측 > 알람 (발생 이력) | `resourceType=node`·`resourceId`·`size≤100`·`sort=occurredAt,desc` | `PageResponse<AlarmHistoryListItemResponse>` — `status OPEN\|ACKNOWLEDGED\|RESOLVED`, `inhibited`, `level`, `occurredAt`, `policyName`, `criterion`, `observedValue` | 동일 연결 키 + 알람 권한(09-15 ADMIN 403) |
+
+## 8. 조사했으나 사용하지 않는 API
+
+| API | 판정 |
+|---|---|
+| `GET /monitoring/physical/{serverId}` | summary·description 공백, `ApiResponseObject` 무형식, `serverId` 의미 미기재 → 실측 후 재판정(R-27-2) |
+| `GET /monitoring/physical/temperature/trend`, `/power/trend` | `mdcId?`·`from*`·`to*` MDC 단위 추세, 무형식 → 최근값·랙 단위 아님 |
+| `GET /monitoring/resource-explorer/node/{nodeId}/gpu/devices/{gpuId}/summary` | GPU 장치 fan/온도/전력 — 서버 센서 아님 |
+| `GET /monitoring/resource-explorer/node/{nodeId}/system/info` | `hostname`·`lastCollectedAt` — 연결 키 **가설** 대조용(research R-22). 프론트 매칭에 쓰지 않음 |
+| `GET /monitoring/resource-explorer/role/{roleName}/physical-root/summary`, `/mdc/summary` | 역할·MDC 노드 수·RUNNING/ERROR 카운트 — 랙·health 와 무관(R-23) |
+| `GET /assets*` | 조인 키 없음(DIFF-010·028 유지) |
+
+## 9. Query Key 추가
+
+```ts
+export const rackOperationsKeys = {
+  all: ['rack-layout', 'ops'] as const,
+  node: (nodeId: string) => ['rack-layout', 'ops', 'node', nodeId] as const,
+  alarms: (nodeId: string) => ['rack-layout', 'ops', 'alarms', nodeId] as const,
+}
+// 장비 상태는 기존 rackLayoutKeys.hardware(rackId, unitId) 재사용(동일 응답)
+```
+
+- 재시도 규약 §5 동일. 자동 갱신(60s)은 선택 대상의 `hardware`·`node`·`alarms` 키만 invalidate(DIFF-040).

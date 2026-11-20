@@ -46,3 +46,39 @@
 - [x] 미확정 사항 5건을 /speckit-clarify 로 확정하고 Clarifications(Session 2026-09-17 — 미확정 사항 확인)에 기록했다 — U 방향, 검색 완전성, 다중 U 병합, 이상 슬롯 표시, 새로고침 정책
 - [x] 데이터에 없는 값(U 방향·배치 면·장비 높이·색상 의미)을 추측으로 채우지 않았다 — DIFF-024, DIFF-010 "미확정(백엔드 확인)"
 - [ ] 구현 시 동일 DIFF ID 주석 반영(T040 에서 검사)
+
+## 2026-11-19 Phase 3 (3D 운영 정보 패널) 점검
+
+**Feature**: [spec.md — 2026-11-19 범위 확장 (Phase 3)](../spec.md)
+
+### Content Quality
+
+- [x] No implementation details (languages, frameworks, APIs) — FR-051~065 는 화면 동작·표시 규칙만 기술. Assumptions 의 API 명칭은 "제공 범위" 기록 목적(2026-09-17 선례)
+- [x] Focused on user value and business needs — 운영자가 3D 에서 용량·상태·전력·센서·알람·수집 시각을 읽는 가치(US10)
+- [x] Written for non-technical stakeholders
+- [x] All mandatory sections completed — US10·FR·Key Entities·SC·Edge Cases·Out of Scope·Assumptions
+
+### Requirement Completeness
+
+- [x] No [NEEDS CLARIFICATION] markers remain — 0건. 미결 2건은 Assumptions 에 기본값과 함께 기록(① FR-052a 장비 클릭 1차 동작 = 패널 전환, ② 센서·소비 전력·알람 연결 키의 서버 제공 여부 = plan 실측)
+- [x] Requirements are testable and unambiguous — 각 FR 에 표시 항목·계산식·미제공 표기 규칙 명시
+- [x] Success criteria are measurable — SC-028~036 횟수·비율·시간·건수 기준
+- [x] Success criteria are technology-agnostic
+- [x] All acceptance scenarios are defined — US10 시나리오 12건(3단계·불일치·미연동·스냅샷·섹션 실패·미제공·해제·탭 유지·알람·레이아웃)
+- [x] Edge cases are identified — 9건
+- [x] Scope is clearly bounded — Out of Scope 6항(추세 그래프·알람 조작·임계값·전원 제어·형상 LED·합산 센서)
+- [x] Dependencies and assumptions identified — 데이터 원천 제공 범위(문서 조회·미실측), 상태 매핑 입력, 집계 조회 방식, Figma 부재, DIFF-012 개정
+
+### Feature Readiness
+
+- [x] All functional requirements have clear acceptance criteria
+- [x] User scenarios cover primary flows
+- [x] Feature meets measurable outcomes defined in Success Criteria
+- [x] No implementation details leak into specification
+
+### Notes
+
+- **plan 착수 전 필수**: 소비 전력·온도·팬 속도(랙/장비 단위)·알람↔장비 연결 키는 API 문서에서 확인되지 않았다. plan 에서 실측해 제공 항목만 섹션으로 확정하고 DIFF-031 이후로 기록한다. 미제공이면 FR-063 에 따라 "미제공" 표시로 구현한다(추정·생성 금지).
+- **2026-11-19 clarify 완료(10항목)**: 사용자 결정 7건(Q2 건수만, Q4 미해제+억제 제외, Q5 60초 자동 갱신, Q6 임계 없음·경과 시간, Q7 4단계+사유 부제, Q9 알람 화면 이동+URL 필터, Q10 패널=운영/Modal=사양) → FR-052a·055·056·057·059·060 개정, FR-066~068·SC-037~039 신설. 백엔드 확인 사실 6건(B-1~B-6: 연결 식별자·소비 전력 원천·집계 API·미수집 판정·수집 주기·랙 상태값)은 Clarifications 표에 기록 — plan 실측 전 프론트엔드 추정 금지.
+- **plan 착수 조건**: B-1(센서·알람 연결 식별자)·B-2(소비 전력 원천) 실측. 미제공이면 해당 섹션 "미제공" 구현.
+- **010 영향**: FR-067 의 알람 화면 URL 초기 필터 확장을 010 spec 에 기록.

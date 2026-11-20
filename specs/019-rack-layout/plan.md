@@ -1,8 +1,8 @@
 # Implementation Plan: 랙실장도 UI
 
-**Branch**: `develop` | **Date**: 2026-09-04 | **Updated**: 2026-09-17 (API 연동) | **Spec**: [spec.md](./spec.md)
+**Branch**: `main` | **Date**: 2026-09-04 | **Updated**: 2026-11-19 (Phase 3 — 3D 운영 정보 패널, §N) · 2026-09-22 (3D 확장, §L·M) · 2026-09-17 (API 연동) | **Spec**: [spec.md](./spec.md)
 
-> 2026-09-04 계획(아래 전체)은 **fixture 기반 UI 구현** 기준이며 T001~T023 으로 완료됐다. API 연동 계획은 **"## API 연동 계획 (2026-09-17)"** 절이며, 충돌 시 그 절이 기준이다.
+> 2026-09-04 계획(아래 전체)은 **fixture 기반 UI 구현** 기준이며 T001~T023 으로 완료됐다. API 연동 계획은 **"## API 연동 계획 (2026-09-17)"** 절, 3D 확장은 **§L·M**, Phase 3 운영 정보 패널은 **§N** 이며, 각 범위에서 충돌 시 해당 절이 기준이다. Phase 3 데이터 원천은 `contracts/operational-data-contract.md`.
 
 **Input**: Feature specification from `/specs/019-rack-layout/spec.md`
 
@@ -482,3 +482,138 @@ RackLayoutPage
 5. **장면 조립** — 조명·HDRI·카메라·Rack3d·Device3d·hover/click·Html 상태·범례
 6. **품질 2단계·성능** — tier 파생, PerformanceMonitor, LOD, Preload
 7. **검증** — S14~S22, R-12·manifest 동기화, 문서 갱신
+
+
+---
+
+# N. Phase 3 — 3D 운영 정보 패널 계획 (2026-11-19, 구현 전)
+
+**보존**: 2026-09-04 계획(§Summary~K)·API 연동(§A~K)·3D 확장(§L·M)과 T001~T116 은 그대로다. 이 절은 **US10·FR-051~068·SC-028~039** 만 다루며 태스크는 `/speckit-tasks` 에서 **T117 부터** 이어 붙인다. 충돌 시 이 절이 Phase 3 범위에서 기준이다.
+
+## N-1. Summary
+
+3D 탭 오른쪽에 **운영 정보 패널**(선택 없음/랙/장비 3단계)을 붙인다. 데이터 원천을 **Tier A(랙 API 3종 — 확정) / B(노드 최근값·알람 — 연결 키·권한 확인 전 비활성) / C(소비 전력·팬·요약 집계 — 백엔드 선행)** 로 나눠, A 만 확정 기능으로 구현하고 B 는 어댑터·UI 까지 만들되 상수 1곳(`OPERATIONAL_LINK_SOURCE`)으로 잠근다. 선택 모델(`selectedTarget`)을 페이지로 승격해 기존 포커스 모드·하드웨어 Modal 과 통합하고, 운영 정보는 **선택 대상에 대해서만 지연 조회**하며 섹션 단위로 격리한다. 3D 장면 모델·형상·2D 는 수정하지 않는다.
+
+## N-2. Technical Context (변경분)
+
+| 항목 | 내용 |
+|---|---|
+| 신규 의존성 | **없음**. innogrid `MultiAccordion`·`Badge`·`Progress`·`Skeleton`·`Tooltip`·`Button`·`IconButton`(설치 0.0.54 d.ts 확인) |
+| 데이터 원천 | Tier A: `GET /racks`·`/layout`·`/hardware`(기존 api 모듈). Tier B: `GET /scheduler/nodes/{nodeId}`, `GET /monitoring/alarms/histories`(features/alarm `fetchHistories` 재사용). Tier C: 없음 — `operational-data-contract.md` |
+| 실측 상태 | **미실측**(계정 부재). 문서 기준 설계 + 스텁 검증. 실측 필요 항목 research R-27 |
+| 상태 | `selectedTarget`(페이지), 섹션별 TanStack Query, 패널 접힘(지역), 60s 틱(페이지 effect) |
+| 성능 목표 | 패널 열림 상태 High p95 ≤16.7ms(SC-035). 패널 조회는 R3F 렌더 루프 밖(일반 React) |
+| 제약 | 추정·보간·임계 판정 금지(FR-063), 전체 랙 상세 선제 호출 금지(DIFF-036), R3F 내부에 정보 패널 금지, 형상·2D 무수정(SC-036), feature 간 import 는 features/alarm 의 api/components 만(선례) |
+
+## N-3. Constitution Check (재점검)
+
+| 원칙 | 판정 | 근거 |
+|---|---|---|
+| I. Design System First | PASS | 패널 전부 설치 컴포넌트(MultiAccordion·Badge·Progress·Skeleton·Button·IconButton·Tooltip·Modal). 직접 구현은 섹션 레이아웃(Tailwind 구조)과 키-값 표 재사용뿐. 신선도 줄·사유 문구는 텍스트 |
+| II. Spec-Driven | PASS | 명세 B-1~B-6 을 R-20~R-27 로 조사, 부재 API 는 Tier B/C 로 분리해 확정 기능으로 넣지 않음. spec 과의 1건 충돌(FR-062 선택 없음 집계)은 DIFF-036 으로 기록하고 spec 에 개정 주석 |
+| III. Reuse | PASS | `useUnitHardwareQuery`·`rackLayoutKeys`·`shouldRetry`·`RackKeyValueTable`·`useAvailableHeight`·`CONCURRENCY_LIMIT`·alarm `fetchHistories`/`AlarmLevelBadge`/`LEVEL_LABELS`·`formatHistoryDateTime`·`useWidgetQuery` 선례·ResourceExplorerPage 60s 패턴 |
+| IV. Type Safety | PASS | `SelectedTarget`·`HealthLevel`·`DataFreshness`·`DeviceHealthReading`·`SectionResult<T>` 명시(data-model §22~28). null 보존, 0 변환 금지 |
+| V. Minimal Scope | PASS(1건 경계 확장 기록) | 010 알람 화면 URL 초기 필터(DIFF-039)·alarm mapper 2필드(DIFF-038)는 clarify Q9·Q4 결정에 따른 최소 가산. 3D 형상·2D·layout 조회 로직 무수정 |
+
+**Post-Design Re-check**: PASS — Tier C 기능을 구현 목록에서 제외했고, Tier B 는 잠금 상수로 "확정처럼" 동작하지 않는다.
+
+## N-4. 데이터 원천 Tier 와 폴백 (사용자 지시 — 확정/조건부/선행 분리)
+
+| Tier | 섹션 | 활성 조건 | 비활성 시 표시 |
+|---|---|---|---|
+| A 확정 | 용량·전력 용량·장비 수·유형 분포·장비 상태(4단계)·전원·수집 시각·신선도 | 없음(구현 즉시) | — |
+| B 조건부 | 장비 온도·소비 전력·전력 용량(W)(`scheduler/nodes`), 활성 알람(`alarms/histories`) | ① layout 에 `nodeId`/`resourceId` 제공(R-27-1) ② 태그 권한 실측(R-27-3) → `OPERATIONAL_LINK_SOURCE='layout.nodeId'` 전환 + DTO optional 필드 | `unavailable('not-linked')` "대상 연결 정보 미제공(서버 미지원)" |
+| C 선행 | 랙 소비 전력, 팬 속도·센서 목록, 랙 집합 요약 집계, 노드 수집 시각 | 백엔드 신규 필드/endpoint | `unavailable('not-provided')` "서버 미제공" / 집계는 레이아웃 파생값만 |
+
+- Tier B 활성화는 **코드 1줄(상수) + DTO 필드 추가 + 실측 기록** 이며 UI·훅·매핑은 미리 완성한다. 스텁 검증(S31·S32)으로 UI 는 검증하되 "실데이터 검증" 으로 보고하지 않는다.
+
+## N-5. 조회 전략
+
+1. **지연 조회**: `selectedTarget` 이 바뀔 때만 해당 대상의 섹션 쿼리 `enabled`. none 단계는 네트워크 호출 0(레이아웃 캐시 파생).
+2. **랙 단계 상태 집계**: 그 랙 `devices.filter(bmcEndpointId !== null)` 만 `useQueries`(`rackLayoutKeys.hardware`), 동시 4(큐 선례), `staleTime 60s`. 미연동 장비는 호출 없이 `bmc-not-linked`. 진행 `n/N`.
+3. **none 단계 상태 건수**: 캐시(`queryClient.getQueriesData(['rack-layout','hardware'])`)에 있는 랙만 합산 + "n/N 랙 조회됨" — 선제 호출 없음(DIFF-036).
+4. **장비 단계**: hardware 1건 + (Tier B 활성 시) node 1건 + alarms 1건. 서로 독립 쿼리.
+5. **격리**: 섹션 훅은 각자 `SectionResult` 반환, 실패는 `error`+이전 값 유지. `layouts`·Canvas 는 섹션 결과를 구독하지 않는다(FR-061).
+6. **자동 갱신**: `RackLayoutPage` effect — `activeTab==='3d' && selectedTarget.kind!=='none'` 일 때 `setInterval(60s)`, 틱마다 `document.visibilityState==='hidden'` 스킵, 선택 대상 키만 `invalidateQueries`. 탭 복귀(`visibilitychange`→visible 또는 2D→3D)시 즉시 1회. 레이아웃·집계 키는 제외(FR-066).
+7. **경과 시간**: 패널 전용 60s 틱 state(`now`) 로 `elapsedLabel` 재계산 — 네트워크 없음.
+
+## N-6. 컴포넌트·모듈 설계
+
+```text
+RackLayoutPage                                   # selectedTarget 승격, 60s 갱신 effect, onOpenHardware
+└── Rack3dPanel (lazy, hidden 토글 유지)
+    ├── useWebGLSupport / useQualityTier (불변)
+    └── <div class="flex" style={{height: available}}>          # useAvailableHeight 를 행에 적용
+        ├── Rack3dWorkspace (flex-1, min-w-0)
+        │   ├── Rack3dToolbar (복원 — 전체 보기·시점 초기화·품질·도움말 + 패널 접기)
+        │   ├── Rack3dCanvas  (기존 <Canvas> + Rack3dScene 조립 분리 — 형상 코드 무수정)
+        │   │     Rack3dScene onFocusRack → select(rack) / onSelectDevice → select(device)
+        │   └── Rack3dSelectionOverlay (선택 대상 한 줄 + 해제 — DOM 오버레이)
+        └── RackOperationsPanel (w-[360px], overflow-y-auto, 접힘 시 미렌더)
+            ├── OpsPanelHeader (단계 제목·뒤로·하드웨어 상세·마지막 갱신·새로고침)
+            └── MultiAccordion
+                ├── AggregateOverview   (none)   ← CapacitySummary + 구성 + HealthSummary(캐시 합산)
+                ├── RackOverview        (rack)   ← 위치 6필드
+                ├── DeviceOverview      (device) ← 이름·유형·U·BMC 연동
+                ├── CapacitySummary              ← RackCapacitySummary
+                ├── HealthSummary                ← HealthCounts + Progress(n/N) | 장비: Badge+원문+전원+FreshnessLine
+                ├── PowerSummary                 ← 용량(kW/W)·소비(W) 분리 라벨
+                ├── SensorReadingList            ← SensorReading[] | unavailable
+                └── ActiveAlarmList              ← ActiveAlarmSummary | unavailable, "알람 화면에서 보기"
+            공통: SectionFrame(status→Skeleton/alert+재시도/unavailable 한 줄), FreshnessLine, HealthBadge, UnavailableNotice
+```
+
+**모듈(React·three 무의존)**
+- `types/rackOperations.ts` — §22~28 타입.
+- `model/rackOperationsPresentation.ts` — `HEALTH_BY_REDFISH`, 배지 색·라벨 맵, 사유 문구 맵.
+- `model/rackOperationsSummary.ts` — `summarizeRackCapacity`·`aggregateCapacity`·`summarizeComposition`·`countHealth`·`toDeviceHealthReading`·`elapsedLabel`·`isActiveAlarm`·`toActiveAlarmSummary`.
+- `model/operationalLink.ts` — `OPERATIONAL_LINK_SOURCE`·`resolveNodeId`(Tier B 잠금).
+- `model/rackOperationsSelection.ts` — `selectRack/selectDevice/stepUp/reconcileSelection(selected, visibleRacks)` 순수 전이.
+- `api/rackOperationsApi.ts` — `fetchNodeSnapshot(nodeId)`(Tier B), DTO `NodeSnapshotResponse`(사용 필드만 optional). 알람은 `features/alarm/api/alarmApi.fetchHistories` 직접 사용.
+- `api/rackOperationsMapper.ts` — `mapNodeSnapshot`→`SensorReading[]`+전력, `mapActiveAlarms`(alarm 뷰모델 → `ActiveAlarmSummary`).
+- `api/rackOperationsQueries.ts` — `rackOperationsKeys`, 재시도 규약 재사용.
+- `hooks/useRackOperations.ts` — `useRackHealthAggregate(rackId)`, `useDeviceOperations(target)`, `useAggregateFromCache(racks)`, `useElapsedNow()`; 각 섹션 `SectionResult`.
+- 기존 수정: `api/rackLayoutApi.ts`(`RackLayoutResponse.powerCapacityKw?`), `rackLayoutMapper.ts`·`types/rackLayout.ts`(§27 보존 필드), `rack3dHelpContent.ts`(패널 섹션), `Rack3dPanel.tsx`(분할), `RackLayoutPage.tsx`(선택·갱신), `features/alarm/api/alarmMapper.ts`+`types/alarm.ts`(`status`·`inhibited`), `pages/observability/AlarmPage.tsx`·`AlarmHistoryPanel.tsx`(URL 초기 필터, DIFF-039).
+
+**경계**: `features/rack-layout → features/alarm`(api·components·model/labels) 단방향 import 허용(resource-explorer 선례). 역방향·`shared/` 승격 없음. three import 경계(`components/three/**`)는 그대로 — 패널 컴포넌트는 `components/operations/**` 에 두고 three 를 import 하지 않는다(grep 게이트 T108 확장).
+
+## N-7. 선택 모델 통합
+
+- `focusedRackId` state 제거 → `selectedTarget.kind!=='none' ? rackId : null` 파생. 포커스 애니메이션·dim·"전체 보기" 는 기존 `Rack3dScene` 코드 그대로 입력만 바뀐다.
+- `DeviceInstances.onSelect` 는 페이지 `handleSelectTarget(device)` 로 연결(3D), 2D 의 `handleSelectDevice`(Modal) 는 유지. 패널 "하드웨어 상세" → `setSelectedUnit`.
+- `reconcileSelection` 을 `filteredRacks` 변경 시 적용 → 이탈 시 none + 안내(`role="status"` 1회).
+
+## N-8. 검증 계획 (quickstart S27~S33)
+
+| 시나리오 | 검증 |
+|---|---|
+| S27 단계 전이 | 20회 전이·포커스 일치·≤0.5s, 필터 이탈 처리(SC-028) |
+| S28 용량 | 슬롯 집계 = 2D, 서버 불일치 표기, totalUnits 0(SC-029) |
+| S29 상태·신선도 | 6종 스텁 배지·사유·호출 0건(미연동)·경과 시간 갱신(SC-033) |
+| S30 격리 | 섹션별 실패 주입, fps·카메라·layout 불변(SC-032) |
+| S31 센서·전력 *(Tier B 검증 빌드)* | 온도·전력 W, 수집 시각 미제공, 팬 없음, 기본 빌드 unavailable |
+| S32 알람 *(Tier B 검증 빌드)* | 활성 판정·확인됨·403 표면화·알람 화면 이동 URL·010 불변(SC-038·039) |
+| S33 갱신·레이아웃·회귀 | 60s 3회/0회/복귀 1회, 캔버스 ≥700px·카메라 불변, p95, diff 0, 금지 문구 0(SC-034~037·030) |
+
+정적 게이트: `npx tsc --noEmit -p tsconfig.app.json` → `npm run lint` → `npx vite build`(2D 번들 불변, 3D 청크에 패널 포함) → three import grep(`components/operations/**` 0건).
+
+## N-9. 위험·완화
+
+| 위험 | 완화 |
+|---|---|
+| 연결 키(R-27-1)가 영구히 안 옴 → 센서·알람이 항상 "미제공" | Tier 분리로 A 만으로 가치(용량·상태·신선도) 성립. 백엔드 요청 6건 DIFF 말미에 기록 |
+| `health` 값이 표준 3값이 아님 | `unknown`+원문 안전 경로, 매핑 표만 갱신 |
+| 랙 장비 42건 hardware 조회가 BMC 지연으로 느림 | 동시 4·진행 n/N·섹션 격리, BMC 미연동 장비 호출 생략. 60s 갱신은 선택 장비만 |
+| 알람 403(09-15) | `fetch-failed` 표면화, 권한 실측 전 Tier B 잠금 |
+| 툴바 복원이 기존 레이아웃·높이 계산에 영향 | S26 재수행(캔버스 높이·카메라 유지) |
+| alarm mapper 변경이 010 화면 회귀 | 가산 필드만, 010 quickstart 알람 목록 시나리오 재수행 |
+| `MultiAccordion` 내부 스크롤·접근성 | 설치 d.ts 로 props 확인 완료, 키보드 탐색 S27 포함 |
+
+## N-10. 단계 (태스크 분해는 `/speckit-tasks`, T117~)
+
+1. **기반** — 타입·프레젠테이션·요약 순수 함수·선택 전이·연결 키 잠금(모델 계층, 테스트 가능)
+2. **Tier A 데이터** — mapper 보존 필드, `useRackHealthAggregate`·`useAggregateFromCache`·`useDeviceOperations`(A 부분), 60s 갱신 effect
+3. **패널 UI** — SectionFrame·FreshnessLine·HealthBadge·UnavailableNotice → 8개 섹션 컴포넌트 → `RackOperationsPanel`
+4. **워크스페이스 통합** — `Rack3dPanel` 분할(Workspace/Canvas/Overlay), 툴바 복원+접기, 높이 행 적용, 선택 모델 승격·Modal 연계
+5. **Tier B 어댑터(잠금)** — `fetchNodeSnapshot`·`mapNodeSnapshot`·alarm mapper 2필드·`mapActiveAlarms`·알람 URL 초기 필터(010)·도움말 섹션
+6. **검증** — S27~S33, 2D·형상 회귀, 문서 갱신(DIFF 주석 반영, R-27 실측 결과 기록 — 실측 가능 시)

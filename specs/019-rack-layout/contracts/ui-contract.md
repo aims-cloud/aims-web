@@ -160,7 +160,7 @@
 
 ### 11.4 상호작용
 - hover: 장비 하이라이트(emissive/outline) + 툴팁(`assetName` · `assetType` · `U{start}~U{end}` · 대체 모델이면 "대체 표현"). 랙 프레임·빈 U 는 hover 대상 아님.
-- click: 장비 → `onSelectDevice(rack, device)` → 기존 `RackUnitHardwareModal`(§10.4 와 동일 3분기).
+- click: 장비 → ~~`onSelectDevice(rack, device)` → 기존 `RackUnitHardwareModal`~~ **[2026-11-19 Phase 3 개정 — §12.6]** `selectedTarget=device`(패널 장비 단계). Modal 은 패널 "하드웨어 상세" 로만(§10.4 3분기 동일). 2D 슬롯 클릭 → Modal 은 불변.
 - 카메라: 궤도 **360°** 회전·확대·이동. `minDistance/maxDistance`·`maxPolarAngle`(바닥 아래 금지)·타깃 범위 제한. 초기 시점 = 전체 랙이 보이는 정면 3/4 뷰. "시점 초기화" 버튼.
 - 포커스 모드(clarify Q2): 랙 프레임·헤더 클릭 → 카메라가 해당 랙 정면으로 ≤1초 이동·확대, 다른 랙 불투명도 감소. "전체 보기" 버튼·Esc 로 복귀. 포커스 중 장비 hover/클릭 유지.
 - 후면(clarify Q3): 범용 모델 후면(팬 그릴·PSU 슬롯·포트 패널 자리) 표시. 케이블·커넥터·후면 실장 장비 없음.
@@ -181,7 +181,7 @@
 - [ ] 3D 탭 클릭 → 패널 전환, 상태 유지, 2D 복귀 시 스크롤 유지
 - [ ] 랙 수·장비 U 범위 2D 와 일치(SC-012)
 - [ ] PBR·그림자·톤매핑 관찰, 단색 박스 없음(SC-013)
-- [ ] hover 툴팁·click Modal 동작, 빈 U 비대화형
+- [ ] hover 툴팁·click → 패널 장비 단계(Phase 3 개정) · 패널 "하드웨어 상세" → Modal 동작, 빈 U 비대화형
 - [ ] 카메라 범위 제한, 시점 초기화
 - [ ] WebGL2 미지원 폴백(SC-018)
 - [ ] 도움말 Modal 4섹션 문구·"재현" 문구 0건(SC-016), 닫힘 후 툴바 1줄(SC-027)
@@ -193,3 +193,61 @@
 - [ ] 클로즈업: 포스트·레일·U 홀·받침 식별, 전면 베이·이어·통풍구·이음새 식별, 로고·LED 0건(SC-019·020)
 - [ ] 재질 3종 구분·단색 머티리얼 0개·접촉 그림자·HDRI 반사(SC-022)
 - [ ] High p95 ≤16.7ms / Standard ≤33ms, 첫 프레임 ≤3초(SC-014), 품질 토글 상태 유지(SC-024)
+
+
+## 12. 3D 운영 정보 패널 (2026-11-19 — Phase 3, FR-051~068)
+
+### 12.1 레이아웃 (Rack3dPanel 개편)
+- `Rack3dPanel` = **`Rack3dWorkspace`(좌, flex-1) + `RackOperationsPanel`(우, 폭 360px, 접힘 시 0 + 펼침 버튼 40px)** 가로 배치. 워크스페이스 행에 `useAvailableHeight` 적용(FR-049 규칙 동일), 패널은 같은 높이에서 **내부 세로 스크롤**(`overflow-y:auto`), 페이지 중첩 스크롤 없음(SC-034).
+- `Rack3dWorkspace` = 기존 `Rack3dToolbar`(**주석 해제·복원** — R-26) + 캔버스 호스트(`Rack3dCanvas` = 기존 `<Canvas>`·`Rack3dScene` 조립, 파일 분리만) + `Rack3dSelectionOverlay`(캔버스 위 `Html`/DOM 오버레이: 선택 대상 이름·U 범위·"선택 해제" — 복잡한 정보는 두지 않음, 기존 `RackOverlays` 로딩/오류 유지).
+- 패널 접기/펼치기: 툴바 우측 `IconButton`(아이콘은 설치 목록에서 plan 단계 확정, tooltip "운영 정보 패널"). 접힘 상태는 지역 state, 리사이즈 시 카메라 불변(FR-049·SC-034).
+- 패널은 **페이지 테마**(흰 배경) — 씬 차콜과 무관(FR-065). R3F 트리 밖의 일반 React.
+
+### 12.2 패널 단계 (RackOperationsPanel)
+- 헤더: 단계 제목 — "전체 요약 (랙 N개)" / "{랙 이름}" / "{장비명} · U{start}~U{end}". 랙·장비 단계에 **뒤로(한 단계 위)** `Button`(size small)과 "하드웨어 상세"(장비 단계만, `aria-haspopup="dialog"`) 배치.
+- 본문: innogrid `MultiAccordion components=[{label, component}]` 로 섹션 묶음(`defaultValue` 전부 열림). 섹션 라벨 우측에 상태 요약(건수·"갱신 실패" 배지).
+
+| 단계 | 섹션 순서 | 컴포넌트 |
+|---|---|---|
+| none | `AggregateOverview`(랙 수·U 합계·점유율·장비 수·유형 분포·상태 건수 "n/N 랙 조회됨"·전력 용량 합계) | `CapacitySummary`·`HealthSummary` 재사용 |
+| rack | `RackOverview`(이름·위치 6필드) → `CapacitySummary` → 구성(장비 수·유형 분포) → `HealthSummary`(4단계 건수 + 조회 n/N `Progress`) → 전력(용량·소비) → `SensorReadingList`(랙: 미제공 고정) → `ActiveAlarmList`(연결 시 합산) | |
+| device | `DeviceOverview`(장비명·유형·U·BMC 연동 여부) → 상태(`Badge` 4단계 + 원문 + 전원 상태 + 신선도 줄) → 전력(소비·용량 W) → `SensorReadingList` → `ActiveAlarmList` | |
+
+### 12.3 공통 표시 규칙
+- **값 셀**: 숫자+단위(`42 U`, `12.5 kW`, `63 °C`), `null` → "미제공", 수치 오류 → "값 오류(원문)". `RackKeyValueTable` 재사용.
+- **신선도 줄**(상태·전력·센서 섹션 공통): `fresh` "실시간 · 수집 {YYYY-MM-DD HH:mm:ss}" / `stale` `Badge neutral` "실시간 아님" + "마지막 수집: {시각} ({n}분 전)" / `unknown` "수집 시각 미제공" / `unavailable` 사유 문구(§12.4). 경과 시간은 60s 틱 갱신, 임계 배지 없음(clarify Q6).
+- **상태 배지**: `Badge` `normal`=정상(파랑)·`warning`=경고·`error`=장애·`neutral`=미수집. 라벨 텍스트 항상 표시. `unknown` 은 "미수집" 라벨 + 부제 사유.
+- **섹션 상태**: `loading` → `Skeleton`(섹션 높이 유지) / `error` → 이전 값 유지 + 상단 `role="alert"` 한 줄 "{사유} · 재시도" `Button`(이전 값 없으면 값 자리 "조회 실패") / `unavailable` → 회색 "미제공 — {사유}" 한 줄, 값·단위·배지 없음. 어떤 섹션 상태도 캔버스·다른 섹션을 바꾸지 않는다(FR-061).
+- **갱신**: 패널 헤더 우측 "마지막 갱신 HH:mm" + 새로고침 `IconButton`(선택 대상 키만). 자동 60s 는 3D 탭 표시 + 문서 visible 일 때만(FR-066). 갱신 실패 시 "마지막 갱신 HH:mm · 갱신 실패" 배지(StaleBadge 문구 선례).
+- **금지 문구**: "예상"·"추정"·"약" 수식어 수치 0건(SC-030). 임계·정상 판정 UI 생성 금지.
+
+### 12.4 미수집·미제공 사유 문구 (FR-055·063, contract §2.4)
+`bmc-not-linked` "BMC 미연동 장비" · `fetch-failed` "조회 실패" · `contract-error` "응답 형식 오류" · `not-linked` "대상 연결 정보 미제공(서버 미지원)" · `not-provided` "서버 미제공". "센서 미지원"·"수집 전" 문구는 사용하지 않는다.
+
+### 12.5 활성 알람 섹션
+- 항목: `AlarmLevelBadge`(features/alarm 재사용) · 발생 시각 · 정책명 · 기준 → 관측값 · `ACKNOWLEDGED` 면 `Badge neutral` "확인됨". 레벨별 건수 헤더. 100건 초과 "외 n건".
+- "알람 화면에서 보기" `Button` → DIFF-039 URL. 항목 클릭도 동일 이동(패널 내 상세 펼침 없음 — clarify Q9).
+- 연결 키 없음(현재 기본) → 섹션 `unavailable('not-linked')`. 상태 누락 행 → "상태 미제공 n건" 별도 줄.
+
+### 12.6 하드웨어 Modal 연계 (FR-052a·068)
+- 3D 장비 클릭 → `selectedTarget=device` + 포커스(랙). Modal 은 패널 "하드웨어 상세" 로만. Modal 열림/닫힘에 선택·카메라 불변. 2D 슬롯 클릭 → Modal 은 기존 그대로(§10.4).
+- Modal 과 패널 중복 허용 항목: 전원 상태·health 원문·수집 시각 3개.
+
+### 12.7 키보드·접근성
+- 패널 `role="complementary" aria-label="운영 정보"`; 섹션은 Accordion 의 헤더 버튼으로 탭 이동. 재시도·뒤로·하드웨어 상세·알람 이동은 `Button`. Esc 는 씬 포커스 해제(한 단계 위)와 동일(도움말/Modal 열림 중 비활성).
+
+### 12.8 도움말 추가 섹션 (FR-050·066)
+- 「운영 정보 패널」: 단계 3종, 값의 출처(서버 값 그대로·추정 없음), 신선도 표기 의미, "60초 자동 갱신은 화면 조회 주기이며 서버 수집 주기와 다를 수 있음", 미제공 사유 목록.
+
+### 12.9 검증 항목
+- [ ] none/rack/device 전이 20회 — 패널·포커스 일치, 0.5초 내 반영(SC-028)
+- [ ] 랙별 사용 U·가용 U·점유율 = 2D 점유 슬롯 집계(SC-029), 서버 값 불일치 스텁 시 불일치 표기
+- [ ] 텍스트 전수: "예상/추정/약" 0건, 서버 응답에 없는 수치 0건, 미제공 라벨(SC-030)
+- [ ] BMC 미연동 장비: 미수집 + 사유, 값 0건·호출 0건(SC-033)
+- [ ] 스냅샷 장비: "실시간 아님"+마지막 수집+경과 / live: "실시간"(SC-033)
+- [ ] 섹션 실패 주입(hardware 500·node 404·alarms 403): 해당 섹션만 오류·재시도, 캔버스 fps·카메라·다른 섹션 불변(SC-032)
+- [ ] 패널 펼침 1920×1080 캔버스 ≥700px, 접기/펼치기 후 카메라 동일(SC-034)
+- [ ] 60s 갱신: 3분 대기 3회(±1), 2D/숨김 0회, 복귀 즉시 1회(SC-037)
+- [ ] 알람 이동 URL·초기 필터 적용, 쿼리 없는 진입 불변(SC-038)
+- [ ] 활성 집계 RESOLVED·inhibited 0건, 확인됨 배지, 전력 라벨 분리, 랙 단일 상태 0건(SC-039)
+- [ ] 2D 회귀·3D 형상 무변경(SC-036), High p95 ≤16.7ms 패널 열림 상태(SC-035)

@@ -348,3 +348,104 @@ CC-BY 자산 없음 → 범례 attribution 비어 있음. 유료 자산 구매·
 - 높이: 1920×855 뷰포트에서 캔버스 418 → 504~560px(툴바 28px). 상위 컨테이너 위 220px 삽입 시 호스트 506→360(최소값), 캔버스 504→358, aspect 3.12→4.39 갱신, 카메라 위치·타깃 불변, 제거 시 복원. 창 자체 리사이즈는 최대화 창이라 도구로 바꿀 수 없어 이 방식으로 대체(작은 창 실기기 확인은 남음).
 
 **남은 품질 제약**(2차 후): 파라메트릭 형상이라 실제 제품 수준의 곡면·각인·라벨은 없다(의도적 — FR-048). 노멀 맵은 표면 재질용이며 트레이·포트의 미세 챔퍼는 형상 폴리곤으로만 표현된다. 기준 장면 삼각형 수는 1차 521k → 8.75M 으로 크게 늘었다(소형 파트 rbox segments 1·나사 8각 적용 후 재측정 **5.03M**, 139 call, p95 16.8ms 유지). 내장 GPU 에서는 Standard 티어(LOD 6m·dpr≤1)로 자동 전환되며, 필요 시 LOD 거리를 더 줄이는 것이 다음 조정 지점이다. 바닥·상판 등 수평면이 여전히 수직면보다 밝다(HDRI 상부 광원 특성) — 정면 필로 보완했으나 전면 베젤 대비는 실물보다 낮다.
+
+
+# Phase 3 조사 — 3D 운영 정보 패널 (2026-11-19)
+
+**방법**: `/v3/api-docs` 전문 다운로드(2026-11-19, 579KB) + 컴포넌트 스키마 전수 검색 + `src/` 코드 조사. **실측 없음** — 모든 endpoint 가 Bearer 필수(미인증 403)이며 이 세션에 계정이 없다. 아래 "문서" 는 OpenAPI 기재, "실측(09-17)" 은 2026-09-17 ADMIN 토큰 실측을 인용한 것이다. 실측이 필요한 항목은 R-27 에 모았다.
+
+## R-20. 랙 API 3종 재확인 (조사 1·4·5)
+
+| endpoint | 2026-09-17 계약 대비 | Phase 3 에서 쓰는 필드 |
+|---|---|---|
+| `GET /racks` | 스키마 동일(`Rack` 12필드) | `powerCapacityKw`(랙 전력 **용량**), `totalUnits`, 위치 6필드 |
+| `GET /racks/{id}/layout` | `ApiResponseMapStringObject` 무형식 — 실측 형태(`usedUnits`·`freeUnits`·`powerCapacityKw`·`units[]`) 유지 가정 | `units[].occupied/unitId/assetType/bmcEndpointId`, `usedUnits`·`freeUnits`(대조용) |
+| `GET /racks/{id}/units/{unitId}/hardware` | `UnitHardware{live, collectedAt, hardware: RedfishSystem}` 동일 | `live`, `collectedAt`, `hardware.health`, `hardware.powerState`, `hardware.hostName`, `hardware.endpointId` |
+
+- **powerCapacityKw 의미(조사 4)**: 이름·단위(kW)·실측값 `0.0`·`Rack` 스키마상 정적 속성(createdAt 과 동급) → **정격 용량**. 소비 전력 필드는 `Rack`·layout 어디에도 없다. 0.0 은 "미입력" 일 가능성이 높지만 서버가 0 을 돌려주므로 **0 으로 표시 + "서버 값"** (FR-056).
+- **사용 U·가용 U 파생(조사 5)**: layout `units[]` 의 `occupied=true` 개수 = 사용 U(슬롯 집계). 실측(09-17) 랙 1건: 점유 9 U, `usedUnits`·`freeUnits` 와 일치 여부는 당시 기록에 없음(DIFF-012 가 미사용 처리). 가용 U = `totalUnits − 사용 U`. 결정: **슬롯 집계를 권위값**, 서버 `usedUnits/freeUnits` 는 대조 후 불일치 시 표기(FR-053). 장비 수 = DIFF-010 병합 후 `devices.length`(`excludedUnitCount` 는 별도 경고 유지).
+- **health/powerState 값 집합**: 실측(09-17) `health:"OK"`, `powerState:"On"` 1건뿐. Redfish 표준 `Health` enum 은 `OK|Warning|Critical`, `PowerState` 는 `On|Off|PoweringOn|PoweringOff` 이나 **이 서버가 표준값을 그대로 전달하는지 미확인** → 매핑 표는 표준 3값만 두고 그 외는 `unknown`(원문 병기).
+
+## R-21. 센서 최근값 — 랙/장비 단위 API 부재 (조사 2·7)
+
+| 후보 | 문서 | 판정 |
+|---|---|---|
+| `GET /monitoring/physical/{serverId}` (태그 물리 자산 모니터링) | summary·description **공백**, 응답 `ApiResponseObject`(무형식), `serverId: string` 의미 미기재 | **형태·키 미상** — 실측 전 사용 불가(R-27-2) |
+| `GET /monitoring/physical/temperature/trend`, `/power/trend` | `mdcId?`·`from*`·`to*`, 응답 무형식 | MDC 단위 **추세**. 랙/장비 식별자 없음 → 최근값 용도 부적합 |
+| `GET /scheduler/nodes/{nodeId}` (태그 스케줄러) | `NodeResponse`: `powerWatts`·`powerCapacityWatts`·`temperatureCelsius`·`gpuTemperatureCelsius`·`gpuPowerWatts`·`thermalState`·`powerSource`(string) 등 27필드. **수집 시각 필드 없음**, 단위는 필드명(W·°C)으로만 | **노드 단위 최근값 1건 후보**. `nodeId` 와 랙 `unitId` 연결은 R-22 |
+| `GET /monitoring/resource-explorer/node/{nodeId}/gpu/devices/{gpuId}/summary` | `fanSpeedPercent`·`temperatureCelsius`·`powerWatts` | **GPU 장치** 단위. 서버 팬 속도 아님 |
+| `GET /monitoring/resource-explorer/node/{nodeId}/system/info` | `hostname`·`collectStatus`·`lastCollectedAt` | 센서 아님. **hostname ↔ Redfish hostName 대조 후보**(R-22) |
+
+결론: **"온도·팬 속도 등 센서 목록" 을 제공하는 랙/장비 API 는 없다.** 가능한 최대치는 노드 연결이 확정될 때 `NodeResponse` 의 온도 1종·전력 2종(수집 시각 없음)이다. 팬 속도는 서버에 대해 **미제공** 확정.
+
+## R-22. 센서·알람 ↔ 랙/장비 연결 식별자 (조사 3, spec B-1)
+
+| 측 | 식별자 | 비고 |
+|---|---|---|
+| 랙 layout | `rackId`(int64), `unitId`(int64), `bmcEndpointId`(string, 실측 `"aio01"`) | |
+| Redfish hardware | `endpointId`(실측 `"aio01"`), `hostName`(실측 `"XCC-7D76-J90205WB"`), `serialNumber` | |
+| 자산 | `assetId`(int64) — layout 과 조인 키 없음(DIFF-010·028), 실측 `/assets` 빈 배열 | 제외 |
+| 스케줄러 노드 | `nodeId`(string) | 형식 미기재 |
+| 자원 탐색기 노드 | `nodeId`(string), `name`, `alias`, `ipAddresses[]` (`/resource-explorer/mdc/nodes`) | 008 실측에서 nodeId = 호스트명 형식이었는지 008 문서 확인 필요 |
+| 알람 이력 | `resourceType: node\|vm\|gpu`, `resourceId`(string, "트리 resourceId") | 알람 feature 실측(09-15) `resourceId` 필터 200 |
+
+- **어느 문서에도 `unitId`/`bmcEndpointId` → `nodeId` 대응이 없다.** 후보 가설: ① `bmcEndpointId`(`aio01`) ≈ 노드 이름(`aio-01`, layout `assetName`) ② Redfish `hostName` ≈ `system/info.hostname`. 둘 다 **가설** — 프론트가 문자열 정규화로 매칭하면 FR-060 "임의 매칭 금지" 위반.
+- 결정: 연결은 **서버가 명시적 키를 제공할 때만** 활성화한다. 백엔드 요청(R-27-1): layout `units[]` 에 `nodeId`(또는 `resourceId`) 추가. 제공 전 센서·소비 전력·알람 섹션은 `unavailable`("대상 연결 정보 미제공").
+- **알람 추가 제약**: alarm feature 헤더 주석(ALARM DIFF-031)대로 2026-09 실측에서 알람 endpoint 가 ADMIN 토큰으로도 403 이었다. 연결 키가 생겨도 권한 문제가 남는다(R-27-3).
+
+## R-23. 전체 랙 운영 요약 집계 API (조사 6, spec B-3)
+
+- 랙 집합 단위 용량·상태·전력 집계 endpoint 없음. 유사 집계는 `physical-root/summary`(MDC·호스트 수·Running/Error 카운트, 역할 기준)·`mdc/summary` 뿐이며 **랙과 무관**(노드 상태 `RUNNING|PENDING|STOP|ERROR` 는 health 가 아님).
+- 결정(사용자 설계 원칙 "요약 API 없으면 모든 랙 상세 호출 금지"): **선택 없음 단계는 레이아웃 파생값만**(랙 수·U 합계·장비 수·유형 분포 — 3D 탭은 이미 `loadAll` 로 전체 layout 을 가진다). **상태 4단계 집계는 랙 선택 단계에서만** 그 랙 장비에 대해 조회하고, 선택 없음 단계는 이미 캐시된 랙의 집계만 합산해 "n/N 랙 조회됨" 으로 표시한다. spec FR-062·US10-1 과의 차이는 DIFF-036 에 기록하고 spec 에 개정 주석을 단다.
+
+## R-24. 수집 시각·단위·상태 enum (조사 7)
+
+| 원천 | 수집 시각 | 단위 | 상태 enum |
+|---|---|---|---|
+| hardware | `collectedAt`(date-time) + `live`(boolean) | — | `health`·`powerState` 자유 string |
+| `scheduler/nodes/{id}` | **없음** | 필드명 내재(W·°C·%·Bps) | `thermalState`·`powerSource` 자유 string |
+| alarm histories | `occurredAt`(date-time) | — | `level INFO\|WARNING\|CRITICAL`, `status OPEN\|ACKNOWLEDGED\|RESOLVED`, `source POLICY\|SYSTEM\|EXTERNAL\|EVENT`, `inhibited boolean` |
+| `node/{id}/system/info` | `lastCollectedAt`, `collectStatus`(NOT_CONFIGURED/UNAVAILABLE 문서) | — | — |
+
+- 데이터 신선도 모델: `fresh`(live=true) / `stale`(live=false + collectedAt) / `unavailable`(data 없음·미연동·미제공) 에 **`unknown`(값은 있으나 수집 시각 미제공 — scheduler 노드)** 을 추가한다. 권장 3값만으로는 수집 시각 없는 값을 `fresh` 로 꾸미게 되어 FR-063 위반(data-model §24).
+
+## R-25. 재사용 가능한 기존 자산 (조사 8)
+
+| 필요 | 재사용 | 위치 |
+|---|---|---|
+| 알람 조회·DTO·파라미터 | `fetchHistories(HistoryListParams)`, `AlarmScopeParams{resourceType, resourceId}` | `features/alarm/api/alarmApi.ts` L232~L275 |
+| 알람 레벨 라벨·배지 | `AlarmLevelBadge`(Badge error/warning/important), `LEVEL_LABELS` | `features/alarm/components/AlarmLevelBadge.tsx`, `model/labels.ts` |
+| 알람 뷰모델 | `AlarmHistoryItemViewModel` — **`status`·`inhibited` 미매핑** → 알람 mapper 에 2필드 추가(가산적 변경) | `features/alarm/api/alarmMapper.ts` L233 |
+| feature 간 import 선례 | resource-explorer → `features/alarm/components/AlarmHistoryPanel` 직접 import | `NodeOverview.tsx` L5 |
+| 알람 화면 scope | `AlarmHistoryPanel scope={{roleName, resourceType:'node', resourceId}}` + `initialHistoryQuery(today, policyId, scope)` | `AlarmHistoryPanel.tsx` L67 |
+| 60초 자동 갱신 | 페이지 `setInterval` + `document.visibilityState==='hidden'` 스킵, `AUTO_REFRESH_INTERVAL_MS=60_000` | `ResourceExplorerPage.tsx` L159~182 |
+| 갱신 실패 시 이전 값 유지 | `useWidgetQuery`·`deriveWidgetStatus`·`isStale`, `StaleBadge` 문구 "마지막 갱신 HH:mm · 갱신 실패" | `shared/hooks/useWidgetQuery.ts`, `shared/model/widgetStatus.ts` |
+| 날짜 포맷 | `formatHistoryDateTime`(`YYYY-MM-DD HH:mm:ss`) | `shared/api/historyMapper.ts` L79 |
+| 경과 시간("n분 전") | **없음** → rack-layout `model/` 순수 함수 신설(Date 주입, 현재 시각 생성은 훅에서) | — |
+| 상태 배지 규약 | `Record<Enum, BadgeProps['color']>` + labels 맵을 `model/` 에 | `diagnostics-scheduler/.../SchedulerStatusBadge` 선례 |
+| 키-값 표 | `RackKeyValueTable`(Modal 에서 사용 중) | `features/rack-layout/components/RackKeyValueTable.tsx` |
+| 하드웨어 조회 | `useUnitHardwareQuery` → `{status:'live'\|'snapshot'\|'not-connected', detail}` | `hooks/useRackLayoutQueries.ts` L213 |
+| innogrid 컴포넌트(설치 0.0.54 d.ts) | `Badge color 7종`, `MultiAccordion{components:[{label,component}]}`, `Progress{value,color}`, `Skeleton`, `Tooltip`, `Button`, `IconButton`, `Modal` | `node_modules/@innogrid/ui/dist/components/*` |
+
+- **경계 결정**: 알람 **조회·타입·배지** 는 `features/alarm` 에서 import(선례), **활성 판정·대상 매핑** 은 rack-layout `model/` 순수 함수. 공통 `shared/` 로 옮기지 않는다(두 feature 만 쓰며 CLAUDE.md "도메인 전용 코드는 shared 금지").
+
+## R-26. 기존 3D 코드 상태 — Phase 3 가 손대는 지점
+
+- `RackLayoutPage` 가 `selectedUnit`(Modal)·`activeTab`·`layouts(loadAll when 3d)` 를 소유. `Rack3dPanel` 이 `focusedRackId` 를 지역 소유 → Phase 3 는 **선택 모델을 페이지로 승격**(`selectedTarget`)하고 `focusedRackId` 를 그 파생으로 바꾼다.
+- `DeviceInstances` 클릭 → `onSelect` → 페이지 `handleSelectDevice` → Modal. FR-052a 에 따라 3D 경로만 **패널 전환**으로 바꾸고 2D 경로는 유지.
+- **기존 결함**: `Rack3dPanel.tsx` L123~135 `Rack3dToolbar` 렌더가 주석 처리되어 도움말·품질 토글·전체 보기가 UI 에 없다(`Rack3dHelpModal` 은 렌더되나 opener 없음). Phase 3 의 패널 접기·"전체 보기" 는 툴바에 들어가므로 **툴바 복원이 선행 과제**(T117 후보).
+- `useAvailableHeight` 는 캔버스 호스트에 적용 → Phase 3 는 **워크스페이스 행(캔버스+패널)** 에 적용하고 패널은 같은 높이에서 내부 스크롤.
+- `hidden` 토글 유지(언마운트 금지) — 패널 조회 결과도 2D 전환 시 보존(US10-10).
+
+## R-27. 실측·백엔드 확인 필요 (plan 착수 조건 — 구현 차단 항목은 ★)
+
+| # | 항목 | 차단 범위 |
+|---|---|---|
+| R-27-1 ★ | layout `units[]` ↔ 노드/알람 `resourceId` 연결 키(백엔드 선행: `nodeId` 필드 추가 또는 대응표 API) | 센서·소비 전력·알람 섹션 — 제공 전 `unavailable` 로 구현 |
+| R-27-2 | `GET /monitoring/physical/{serverId}` 응답 형태·`serverId` 의미 실측 | 센서 섹션 대체 원천 후보 |
+| R-27-3 | 알람 endpoint 권한(09-15 ADMIN 403) 재확인 | 알람 섹션 |
+| R-27-4 | `health`·`powerState` 실제 값 집합(장비 다수) | 매핑 표 — 미확인 값은 `unknown` 으로 안전 |
+| R-27-5 | layout `usedUnits/freeUnits` 와 슬롯 집계 일치 여부 | 불일치 표기 동작 확인만 |
+| R-27-6 | `scheduler/nodes/{id}` 수집 시각 부재 → 백엔드에 `collectedAt` 추가 요청 | freshness `unknown` 표시 |
+
+비차단 항목(2·4·5)은 기본 구현 후 실측 시 매핑 표만 갱신한다.

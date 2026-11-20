@@ -392,7 +392,7 @@ export interface Rack3dScene {
 | 상태 | 타입 | 규칙 |
 |---|---|---|
 | `hoveredUnitId` | `number \| null` | 장비 hover 하이라이트·툴팁. 저장 안 함 |
-| `selectedUnit` | 기존 `SelectedRackUnit` | **2D 와 공유**(페이지 state) — 클릭 시 동일 `onSelectDevice` → `RackUnitHardwareModal` |
+| `selectedUnit` | 기존 `SelectedRackUnit` | **2D 와 공유**(페이지 state) — 2D 슬롯 클릭 → `RackUnitHardwareModal`. **[Phase 3 개정 §22]** 3D 장비 클릭은 `selectedTarget` 을 바꾸고, Modal 은 패널 "하드웨어 상세" 가 `setSelectedUnit` 호출 |
 | `cameraState` | 라이브러리 컨트롤 내부 | 탭 전환 시 유지(언마운트하지 않고 `display` 전환 또는 상태 보존 — plan 결정) |
 | `renderSupport` | `'checking' \| 'ok' \| 'unsupported' \| 'error'` | WebGL2 검사·Canvas 오류 경계(SC-018) |
 | `focusedRackId` | `number \| null` | 포커스 모드 대상 랙(clarify Q2). null = 전체 보기. 카메라 타깃·다른 랙 불투명도 파생 |
@@ -412,3 +412,132 @@ interface Asset3dManifestEntry {
 ```
 
 - research R-12 표와 1:1. `SC-017`("표에 없는 자산 0개") 검증 기준. 실제 파일은 구현 단계에서 추가한다.
+
+
+# 운영 정보 모델 (2026-11-19 — Phase 3, 구현 전)
+
+3D 장면 모델(§16~21)과 **분리**된 계층이다. `types/rackOperations.ts`·`model/rackOperations*.ts` 에 두며 three/R3F 를 import 하지 않는다. 원천·Tier 는 `contracts/operational-data-contract.md`.
+
+## 22. 선택 모델 — `SelectedTarget` (페이지 state, 2D/3D 공유 X — 3D 전용)
+
+```ts
+export type SelectedTarget =
+  | { kind: 'none' }
+  | { kind: 'rack'; rackId: number }
+  | { kind: 'device'; rackId: number; unitId: number }
+```
+
+- `focusedRackId`(§20) 는 `selectedTarget.kind !== 'none' ? selectedTarget.rackId : null` 로 **파생**(독립 state 폐지). 카메라 포커스 동작(FR-035)은 그대로.
+- 전이: 랙 클릭 → `rack`; 장비 클릭 → `device`(랙 포함); Esc/빈 공간/전체 보기 → 한 단계 위(`device→rack→none`); 필터 결과에서 대상 이탈 → `none` + 안내 1회(FR-052). 탭 전환·품질 전환·리사이즈는 불변.
+- 기존 `selectedUnit`(Modal) 은 유지 — 3D 에서는 패널 "하드웨어 상세" 버튼이 `setSelectedUnit` 을 호출하고, 2D 슬롯 클릭 경로는 변경 없음(FR-052a·068).
+
+## 23. 상태·신선도 enum
+
+```ts
+export type HealthLevel = 'normal' | 'warning' | 'critical' | 'unknown'
+export type DataFreshness = 'fresh' | 'stale' | 'unavailable' | 'unknown'
+//  fresh       live=true
+//  stale       live=false (서버 스냅샷) — collectedAt 필수
+//  unavailable 값 없음(미연동·실패·미제공)
+//  unknown     값은 있으나 수집 시각을 서버가 주지 않음(scheduler 노드) — 권장 3값에 추가(R-24)
+export type UnavailableReason =
+  | 'bmc-not-linked' | 'fetch-failed' | 'contract-error' | 'not-linked' | 'not-provided'
+export type SectionStatus = 'idle' | 'loading' | 'success' | 'error' | 'unavailable'
+```
+
+- `HEALTH_BY_REDFISH: Record<string, HealthLevel>` = `{ OK: 'normal', Warning: 'warning', Critical: 'critical' }` 단일 상수(`model/rackOperationsPresentation.ts`). 미등록 → `unknown` + `rawHealth` 병기. 정상 간주 금지(FR-055).
+- 라벨·배지 색(설치 Badge 7색): `normal→'normal'(파랑)`, `warning→'warning'`, `critical→'error'`, `unknown→'neutral'`. 라벨 "정상/경고/장애/미수집". 텍스트 라벨 항상 병기(FR-065).
+
+## 24. 장비 상태 판독 — `DeviceHealthReading`
+
+```ts
+export interface DeviceHealthReading {
+  rackId: number; unitId: number
+  health: HealthLevel
+  rawHealth: string | null        // 서버 원문(unknown 시 표시)
+  powerState: string | null       // 원문 그대로
+  freshness: DataFreshness
+  collectedAt: string | null      // ISO. stale 이면 필수, fresh 면 있으면 표시
+  unavailableReason: UnavailableReason | null
+}
+```
+
+- 파생 함수 `toDeviceHealthReading(device: RackDevice, result: UnitHardwareResult | 'error', errorKind?)` — 순수. `device.bmcEndpointId === null` 이면 **조회 없이** `unavailable/bmc-not-linked`.
+- 경과 시간 `elapsedLabel(collectedAt, now: Date): string` 순수 함수("n분 전"/"n시간 전"/"n일 전"); `now` 는 훅에서 60s 틱으로 공급. 임계 판정 없음(clarify Q6).
+
+## 25. 용량·구성 요약 — `RackCapacitySummary` · `RackCompositionSummary`
+
+```ts
+export interface RackCapacitySummary {
+  totalUnits: number
+  usedUnits: number                 // 슬롯 집계(권위)
+  freeUnits: number
+  occupancyPercent: number | null   // totalUnits 0 → null("—")
+  serverUsedUnits: number | null    // layout usedUnits(대조용)
+  serverFreeUnits: number | null
+  capacityMismatch: boolean
+  powerCapacityKw: number | null    // Rack.powerCapacityKw, 0 유지
+  powerCapacityInvalid: boolean     // 음수·NaN
+}
+export interface RackCompositionSummary {
+  deviceCount: number
+  byType: Array<{ type: string; label: string; colorKey: RackDeviceColorKey; count: number }>  // type 없음 → '유형 미지정'
+  excludedUnitCount: number
+}
+export interface HealthCounts { normal: number; warning: number; critical: number; unknown: number; pending: number }
+```
+
+- `summarizeRackCapacity(layout: RackLayout, raw: { usedUnits?: number; freeUnits?: number }, rack: RackSummary & { powerCapacityKw: number | null })` — mapper 에서 `usedUnits/freeUnits/powerCapacityKw` 를 `RackLayout` 에 **추가 보존**해야 한다(§27 참조).
+- `aggregateCapacity(summaries[])` — 선택 없음 단계 합계. 점유율 = Σused / Σtotal. 전력 용량 합계는 `null` 포함 시 "일부 미제공" 플래그.
+- `countHealth(readings[])` — `pending` 은 로딩 중 건수(집계 제외·별도 표기).
+
+## 26. 센서·전력·알람 (Tier B — 연결 키 있을 때만 값 존재)
+
+```ts
+export interface SensorReading {
+  key: 'temperature' | 'gpuTemperature' | 'powerWatts' | 'gpuPowerWatts' | 'powerCapacityWatts'
+  label: string; value: number | null; unit: '°C' | 'W'
+  status: HealthLevel                // 항상 'unknown'(서버 센서 상태 enum 없음 — FR-058) + rawStatus
+  rawStatus: string | null           // thermalState 등 원문
+  freshness: DataFreshness           // 'unknown'(수집 시각 없음) | 'unavailable'
+  collectedAt: string | null         // 현재 원천은 항상 null
+}
+export interface ActiveAlarmItem {                       // features/alarm 뷰모델에서 파생
+  id: string; level: AlarmLevel; occurredAtText: string
+  policyName: string; criterion: string; observedValue: string
+  status: 'OPEN' | 'ACKNOWLEDGED'; acknowledged: boolean
+}
+export interface ActiveAlarmSummary {
+  items: ActiveAlarmItem[]; totalActive: number           // 서버 totalElements 기반(100건 초과 표기)
+  byLevel: Record<AlarmLevel, number>
+  excludedUnknownStatus: number                           // status 누락 행 수(활성 아님, 별도 표기)
+}
+```
+
+- `isActiveAlarm(dto): boolean` = `status∈{OPEN,ACKNOWLEDGED} && inhibited!==true` — rack-layout `model/` 순수 함수(clarify Q4). 알람 feature 의 `mapHistoryItem` 에는 `status`·`inhibited` 필드를 **추가**(가산 변경, 010 영향 기록).
+- `nodeId` 해석: `resolveNodeId(device)`(contract §3.1). `null` → 섹션 `unavailable('not-linked')`, 쿼리 `enabled:false`.
+
+## 27. 기존 타입 개정
+
+| 타입 | 변경 | 사유 |
+|---|---|---|
+| `RackLayout` | `serverUsedUnits: number \| null`, `serverFreeUnits: number \| null`, `powerCapacityKw: number \| null` 추가(mapper 보존, DIFF-012 개정) | 용량 대조·전력 용량 표시 |
+| `RackLayoutResponse`(DTO) | `powerCapacityKw?: number` 추가(실측 09-17 에 존재) | 동일 |
+| `RackDevice` | 변경 없음. 연결 키가 생기면 `nodeId: string \| null` 추가 예정(Tier B 활성 시) | FR-060 |
+| `AlarmHistoryItemViewModel`(features/alarm) | `status: 'OPEN'\|'ACKNOWLEDGED'\|'RESOLVED'\|null`, `inhibited: boolean \| null` 추가 | 활성 판정 |
+| §20 `focusedRackId` | 독립 state → `selectedTarget` 파생 | §22 |
+
+## 28. 섹션 상태 모델 (훅 반환)
+
+```ts
+export interface SectionResult<T> {
+  status: SectionStatus
+  data: T | null                 // error 시 이전 성공값 유지(useWidgetQuery 선례)
+  errorMessage: string | null
+  unavailableReason: UnavailableReason | null
+  lastSuccessAt: Date | null     // "마지막 갱신 HH:mm · 갱신 실패" 표기용
+  retry: () => void
+}
+```
+
+- 섹션 6종(capacity·composition·health·power·sensor·alarm)이 각자 `SectionResult` 를 가진다. 어느 섹션의 `error` 도 다른 섹션·`layouts`·Canvas 상태에 영향이 없다(FR-061).

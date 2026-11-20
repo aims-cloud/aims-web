@@ -103,3 +103,25 @@ Figma 13:128593(전체 화면)·13:148416(개별 랙)과 백엔드 OpenAPI(`http
 | RACK-LAYOUT-API-UI-DIFF-030 | 3D 탭 활성(FR-002 개정) — DIFF-021 결론 갱신 | (동일) | DIFF-021 의 "3D 제외 유지" 를 **폐기**하고 DIFF-026~029 의 대체 규칙으로 3D 를 구현한다. 기하 정보 부재 사실 기록은 유지 | 사용자 범위 변경(2026-09-22) | `RackLayoutTabs`(disabled 제거), 3D 패널 신설 |
 
 **백엔드 요청 후보(구현 비차단)**: layout `units[]` 에 `assetId`(→ `Asset.unitSize/manufacturer/model` 조인), `Rack` 에 `widthMm/depthMm/heightMm`·`orientation`, 랙 좌표(`x/y/rotation`). 추가되면 DIFF-026~028 의 기본값·범용 모델을 데이터 값으로 교체한다.
+
+
+---
+
+# Phase 3 (2026-11-19) — 3D 운영 정보 패널
+
+`/v3/api-docs` 전문 재조회(2026-11-19). **실측 없음**(계정 부재) — "문서" 는 OpenAPI 기재, "실측(09-17)" 은 기존 실측 인용. 상세 원천·Tier 는 `contracts/operational-data-contract.md`.
+
+| ID | 화면 요구 | API 계약 | 결정 | 근거 | 영향 범위 |
+|---|---|---|---|---|---|
+| RACK-LAYOUT-API-UI-DIFF-031 | 랙 총/사용/가용 U·점유율(FR-053) | layout `usedUnits`·`freeUnits`(실측 09-17 존재, 무형식 응답) + `units[].occupied` | **슬롯 집계를 권위값**으로 표시, 서버 `usedUnits/freeUnits` 는 보존해 대조·불일치 표기. DIFF-012 의 "미사용" 중 이 두 필드는 **개정** | 2D 슬롯과 1:1 일치가 SC-029. 서버 값을 조용히 신뢰하지 않음 | `RackLayout` 타입·mapper(보존), `summarizeRackCapacity` |
+| RACK-LAYOUT-API-UI-DIFF-032 | 전력 용량·소비 전력 분리 표시(FR-056) | `Rack.powerCapacityKw`(double, 실측 0.0) 만 존재. 소비 전력 필드 없음(`Rack`·layout·물리 모니터링 전부). `/physical/power/trend` 는 MDC 단위 추세 | 전력 용량 = "전력 용량(서버 값)" 라벨, 0 그대로. **소비 전력(랙) = Tier C 미제공**. 장비 소비 전력은 DIFF-034 | spec B-2. 용량→소비 추정 금지 | `RackCapacitySummary.powerCapacityKw`, 전력 섹션 |
+| RACK-LAYOUT-API-UI-DIFF-033 | 센서·알람을 장비에 연결(FR-057·060, spec B-1) | layout `unitId`·`bmcEndpointId`, Redfish `endpointId`·`hostName`, 스케줄러/탐색기/알람 `nodeId`·`resourceId` — **대응 관계 어떤 문서에도 없음**. 자산 `assetId` 는 조인 키 없음(DIFF-010·028) | 연결 키 원천 상수 `OPERATIONAL_LINK_SOURCE='none'`. **서버가 layout 에 `nodeId`/`resourceId` 를 주기 전까지 센서·소비 전력·알람 섹션은 `unavailable('not-linked')`**. 문자열 유사 매칭 금지 | FR-060·063, 사용자 지시 "확정 안 된 서버 데이터를 프론트가 추정하지 않음" | `model/operationalLink.ts`, 백엔드 요청 R-27-1 |
+| RACK-LAYOUT-API-UI-DIFF-034 | 장비 온도·소비 전력 최근값(FR-057) | `GET /scheduler/nodes/{nodeId}` `NodeResponse.temperatureCelsius/powerWatts/powerCapacityWatts/gpu*`(문서). **수집 시각 없음**, `thermalState` 자유 문자열 | Tier B: 어댑터·섹션 구현, DIFF-033 연결 시 활성. freshness `unknown`("수집 시각 미제공"), 센서 상태 `unknown`+원문. 임계 판정 없음 | FR-058·059, R-24 | `api/rackOperationsApi.fetchNodeSnapshot`, `SensorReading` |
+| RACK-LAYOUT-API-UI-DIFF-035 | 팬 속도 등 센서 목록(FR-057) | 서버 팬 속도 endpoint 없음. `fanSpeedPercent` 는 GPU 장치(`node/{id}/gpu/devices/{gpuId}/summary`) 전용. `/monitoring/physical/{serverId}` 는 설명·형태 공백 | Tier C **미제공**. 고정 센서 목록을 만들어 빈 항목을 채우지 않음(FR-057). `/physical/{serverId}` 는 실측 후 재판정(R-27-2) | FR-063 | 센서 섹션 "미제공" 상태 |
+| RACK-LAYOUT-API-UI-DIFF-036 | 선택 없음 단계 상태 집계(US10-1·FR-055·062) | 랙 집합 요약 API 없음(R-23). 상태는 장비별 hardware 조회뿐 | **spec 개정**: 선택 없음 = 레이아웃 파생값(랙 수·U·장비 수·유형)만 즉시 표시, 상태 건수는 **캐시된 랙의 결과만 합산 + "n/N 랙 조회됨"**. 상태 집계 조회는 **랙 선택 단계에서만** 수행. 모든 랙 상세를 선제 호출하지 않음 | 사용자 설계 원칙(요약 API 없으면 전체 상세 호출 금지) > spec FR-062 | spec US10-1·FR-062 주석 개정, `useRackHealthAggregate(rackId)` |
+| RACK-LAYOUT-API-UI-DIFF-037 | 상태 4단계·미수집 사유(FR-055, B-4) | hardware 3분기(실측 09-17): 200+data 없음 / 200+live / 404. `health`·`powerState` 자유 string(실측 `OK`·`On` 1건) | `HEALTH_BY_REDFISH {OK,Warning,Critical}` 단일 상수, 그 외 `unknown`+원문. `bmcEndpointId===null` 장비는 **호출 없이** `bmc-not-linked`. "센서 미지원"·"수집 전" 사유는 사용하지 않음 | 정상 간주 금지. 호출 절감 | `toDeviceHealthReading`, 배지 맵 |
+| RACK-LAYOUT-API-UI-DIFF-038 | 활성 알람(FR-060) | `alarms/histories` `resourceType node\|vm\|gpu`·`resourceId`, 응답 `status OPEN\|ACKNOWLEDGED\|RESOLVED`·`inhibited`. 서버 `status` 필터 없음. 알람 feature 실측(09-15) ADMIN 403 | Tier B: `fetchHistories` 재사용, 클라이언트 활성 판정 `OPEN\|ACKNOWLEDGED && !inhibited`. 알람 mapper 에 `status`·`inhibited` 가산. 403 은 `fetch-failed` 로 표면화 | clarify Q4, R-25 | `features/alarm/api/alarmMapper.ts`(+2필드), `isActiveAlarm` |
+| RACK-LAYOUT-API-UI-DIFF-039 | 알람 화면 이동 필터(FR-067) | 알람 화면은 URL 쿼리 미수용(010 in-page state) | 010 최소 확장: `?tab=history&resourceType&resourceId` 또는 `&searchField=RESOURCE_NAME&keyword` 를 **초기값으로만** 읽음. 쿼리 없으면 불변 | clarify Q9 | `AlarmPage`·`AlarmHistoryPanel` 초기화 1곳, 010 spec 영향 기록 |
+| RACK-LAYOUT-API-UI-DIFF-040 | 자동 갱신 60초(FR-066) | 서버 수집 주기 미기재. hardware 는 호출 시 BMC 실시간 시도(문서) | 페이지 `setInterval` 60s + `visibilityState` 게이트 + 3D 탭 + 선택 대상 키만 invalidate(ResourceExplorerPage 선례). 집계·layout 은 제외. 도움말에 "화면 조회 주기" 명시 | spec B-5 | `RackLayoutPage` 갱신 effect, 도움말 섹션 추가 |
+
+**백엔드 요청(구현 비차단 — Tier C/B 활성 조건)**: ① layout `units[]` 에 `nodeId`(또는 알람 `resourceId`) ② `Rack` 또는 랙 요약 endpoint 에 소비 전력 + `collectedAt` ③ 장비 센서 목록 endpoint(`{name,value,unit,status,collectedAt}[]`) ④ `NodeResponse` 에 `collectedAt` ⑤ `/monitoring/physical/{serverId}` 스키마 문서화 ⑥ 알람·스케줄러 태그 권한 확인.

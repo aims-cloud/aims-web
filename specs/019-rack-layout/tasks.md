@@ -423,3 +423,80 @@ T103 ∥ T104 (T102 후) ; T106 ∥ T107 (T105 후)
 - **2D 무수정**: 3D 는 `components/three/**`·`model/rack3d*`·`hooks/useWebGLSupport|useQualityTier`·`types/rack3d.ts` 와 페이지·탭 배선 2곳만 건드린다. `api/`·2D 컴포넌트 diff 0 이 Phase 21 조건.
 - **three import 경계**: `three`/`@react-three/*` import 는 `components/three/**`·`assets.ts`·`useWebGLSupport.ts`·`useQualityTier.ts` 로 한정(FR-038, T108 grep).
 - **T070 메모(형상 템플릿 vs 실제 높이)** 는 구현 전 data-model §18 에 반영한다 — 데이터가 준 `unitSize` 가 항상 우선(FR-047).
+
+
+---
+
+# Phase 3 — 3D 운영 정보 패널 (2026-11-19) — Phase 23~28
+
+**Input**: spec.md 「2026-11-19 범위 확장 (Phase 3)」(US10, FR-051~068, SC-028~039), plan.md §N, data-model.md §22~28, contracts/operational-data-contract.md, ui-contract.md §12, quickstart.md S27~S33.
+
+**보존**: T001~T116·Phase 1~22 는 그대로. 이 절은 **T117 부터** 이어 붙인다. 모든 작업은 **US10** 에 속한다.
+
+**Tier 규칙(plan N-4)**: Tier A(랙 API 3종)만 확정 구현. Tier B(노드 최근값·알람)는 연결 키(R-27-1)·권한(R-27-3) 실측 전 **구현하지 않거나 잠금 상태**로 둔다. Tier C 는 "미제공" 표시만. 가짜 운영 데이터 금지(FR-063).
+
+**사용자 지정 순서**: 1차 = 점유율·장비 수·유형 분포·하드웨어 상태(Phase 23~26) → 2차·3차 = 계약 확인 항목만(Phase 27).
+
+## Phase 23: 모델 계층 (React·three 무의존, 테스트 가능)
+
+- [X] T117 [P] 운영 정보 타입 in `src/features/rack-layout/types/rackOperations.ts` — `SelectedTarget`, `HealthLevel`, `DataFreshness`(+unknown), `UnavailableReason`, `SectionStatus`, `DeviceHealthReading`, `RackCapacitySummary`, `RackCompositionSummary`, `HealthCounts`(data-model §22~25·28)
+- [X] T118 [P] 상태 프레젠테이션 in `src/features/rack-layout/model/rackOperationsPresentation.ts` — `HEALTH_BY_REDFISH {OK,Warning,Critical}` 단일 상수, `HEALTH_LABELS`(정상/경고/장애/미수집), `HEALTH_BADGE_COLORS`(normal/warning/error/neutral), `UNAVAILABLE_REASON_LABELS`(DIFF-037, contract §2.4). .tsx 금지(030 선례)
+- [X] T119 [P] 선택 전이 순수 함수 in `src/features/rack-layout/model/rackOperationsSelection.ts` — `selectRack`, `selectDevice`, `stepUp`, `reconcileSelection(selected, visibleRackIds)`, `focusedRackIdOf`(FR-052, data-model §22)
+- [X] T120 연결 키 잠금 in `src/features/rack-layout/model/operationalLink.ts` — `OPERATIONAL_LINK_SOURCE='none'`, `resolveNodeId(): null`. 문자열 매칭 금지 주석(DIFF-033) (의존: T117)
+- [X] T121 요약·판독 순수 함수 in `src/features/rack-layout/model/rackOperationsSummary.ts` — `summarizeRackCapacity`(슬롯 집계 권위·불일치·점유율 null), `aggregateCapacity`, `summarizeComposition`, `countHealth`, `toDeviceHealthReading`(BMC 미연동→호출 없이 unavailable), `elapsedLabel(iso, now)`(FR-053~055·059, DIFF-031·037) (의존: T117·T118)
+- [X] T122 단위 테스트 in `tests/rack-layout/rackOperations.test.ts` — 용량(불일치·총 0)·health 매핑(미등록→unknown)·미수집 사유 분기·선택 전이·elapsedLabel. `npm test` 통과 (의존: T119·T121)
+
+**Checkpoint**: `npx tsc --noEmit -p tsconfig.app.json` + `npm test`
+
+## Phase 24: Tier A 데이터 계층
+
+- [X] T123 레이아웃 보존 필드 in `src/features/rack-layout/api/rackLayoutApi.ts`·`rackLayoutMapper.ts`·`types/rackLayout.ts` — `RackLayoutResponse.powerCapacityKw?`, `RackLayout.serverUsedUnits/serverFreeUnits/powerCapacityKw(null 보존)`, `RackSummary.powerCapacityKw: number|null`(DIFF-012 개정·DIFF-031·032). 0 유지, 변환 없음
+- [X] T124 운영 조회 훅 in `src/features/rack-layout/hooks/useRackOperations.ts` — `useRackHealthReadings(layout, enabled)`(BMC 연동 장비만 `useQueries`·기존 `rackLayoutKeys.hardware` 재사용·staleTime 60s), `useCachedHealthAggregate(racks, layoutByRackId)`(enabled:false 관찰만 — 선제 호출 0, DIFF-036), `useDeviceHealthReading(target)`, `useElapsedNow()`(60s 틱). 실패는 섹션 결과로만(FR-061) (의존: T121·T123)
+
+**Checkpoint**: tsc 통과
+
+## Phase 25: 패널 UI (R3F 밖, `components/operations/**`, three import 0)
+
+- [X] T125 [P] 공통 조각 in `src/features/rack-layout/components/operations/OpsSectionFrame.tsx`·`HealthBadge.tsx`·`FreshnessLine.tsx`·`UnavailableNotice.tsx` — innogrid Badge(텍스트 라벨 병기)·Button(재시도)·Skeleton. 섹션 상태 loading/error(이전 값 유지)/unavailable(ui-contract §12.3·12.4) (의존: T118)
+- [X] T126 [P] 섹션 컴포넌트 in `components/operations/CapacitySummary.tsx`·`CompositionSummary.tsx`·`HealthSummary.tsx`·`PowerSummary.tsx`·`SensorReadingList.tsx`·`ActiveAlarmList.tsx` — `RackKeyValueTable` 재사용. 소비 전력·센서·알람은 Tier B/C 상태(`not-linked`/`not-provided`)만 표시(FR-056~060) (의존: T125)
+- [X] T127 단계 뷰 in `components/operations/AggregateOverview.tsx`·`RackOverview.tsx`·`DeviceOverview.tsx` + `RackOperationsPanel.tsx`(헤더: 단계 제목·뒤로·하드웨어 상세·마지막 갱신·새로고침, `role="complementary"`) (의존: T124·T126)
+
+**Checkpoint**: tsc·lint 통과
+
+## Phase 26: 워크스페이스 통합·선택 모델·검증 (1차 범위 완료)
+
+- [X] T128 3D 패널 분할 in `components/three/Rack3dPanel.tsx`·`Rack3dWorkspace.tsx`·`Rack3dSelectionOverlay.tsx` — `Rack3dToolbar` 렌더 **복원**(R-26) + 패널 접기 버튼, 캔버스+패널 가로 행에 `useAvailableHeight`, 선택 장비 색 강조(`DeviceInstances selectedUnitId`)·DOM 선택 라벨만(캔버스 내 복잡 UI 금지) (의존: T127)
+- [X] T129 페이지 선택 승격 in `src/pages/asset/RackLayoutPage.tsx` — `selectedTarget` state, `focusedRackId` 파생, 3D 장비 클릭 → 패널(2D → Modal 유지, FR-052a), `reconcileSelection`·안내 1회, 60s 자동 갱신 effect(3D 탭 + visible + 선택 대상 키만, FR-066) (의존: T128)
+- [X] T130 도움말 섹션 추가 in `model/rack3dHelpContent.ts` — 「운영 정보 패널」(단계·출처·신선도·60s 주기 의미·미제공 사유), "장비를 클릭하면 ... Modal" 문구 개정(FR-050·066)
+- [X] T131 정적 게이트 — `npx tsc --noEmit -p tsconfig.app.json`·`npm run lint`·`npm test`·`npx vite build`(2D 번들 불변, 3D 청크에 패널 포함), `components/operations/**` three import grep 0
+- [X] T132 브라우저 검증 S27~S30·S33 — 스텁 레시피(quickstart Phase 3) 로 단계 전이·용량 일치·상태 6종·섹션 격리·60s·레이아웃·2D 회귀 → quickstart 「검증 결과 기록 — Phase 3」 기록
+
+**Checkpoint 🎯 1차 범위**: SC-028·029·030·032·033·034·036·037 판정
+
+## Phase 27: 2차·3차 — 계약 확인 항목만 (Tier B/C)
+
+- [X] T133 [P] 알람 활성 판정 in `src/features/alarm/api/alarmMapper.ts`·`types/alarm.ts`(`status`·`inhibited` 가산 — Swagger enum 확인됨) + `src/features/rack-layout/model/rackOperationsAlarms.ts` `isActiveAlarm`·`toActiveAlarmSummary` + `tests/rack-layout/rackOperationsAlarms.test.ts`(clarify Q4, DIFF-038). 010 회귀: `tests/alarm` 통과
+- [ ] T134 **[차단 — R-27-1·R-27-3]** 노드 최근값·알람 조회 어댑터(`api/rackOperationsApi.ts`·`rackOperationsQueries.ts`, `fetchNodeSnapshot`·alarm `fetchHistories` 연동) — layout `nodeId` 연결 키·권한 실측 후 착수. 착수 전 섹션은 `not-linked`
+- [ ] T135 **[차단 — T134 선행]** 알람 화면 URL 초기 필터(010 `AlarmPage`·`AlarmHistoryPanel`, DIFF-039) + 010 spec 영향 기록 — 연결 키 없는 동안 keyword 전달만 가능해 T134 와 함께 결정
+- [ ] T136 **[백엔드 선행 — Tier C]** 랙 소비 전력·센서 목록·요약 집계·노드 수집 시각 — endpoint 제공 후 DIFF 갱신·섹션 활성
+
+## Phase 28: 문서 동기화
+
+- [ ] T137 DIFF-031~040 ID 를 해당 코드 주석에 반영, research R-27 실측 결과(가능 시)·api-ui-differences 갱신, tasks 체크·quickstart 기록 정리
+
+## Dependencies (Phase 3)
+
+```text
+Phase 23: T117 → T118·T119[P] → T120 → T121 → T122
+Phase 24: T123 → T124
+Phase 25: T125 → T126 → T127 (T124 후)
+Phase 26: T128 → T129 → T130 → T131 → T132
+Phase 27: T133[P] ; T134 → T135 (차단) ; T136 (백엔드)
+Phase 28: T137
+```
+
+## 구현 기록 (2026-11-19)
+
+- T117~T132 완료(1차 범위). T133 완료(알람 status·inhibited 가산 + 활성 판정 순수 함수 + 테스트, UI 연동은 T134 차단으로 미연결). T134·T135 차단(연결 키·권한 미확인), T136 백엔드 선행, T137 일부(코드 주석에 DIFF-031~038·040 반영 완료, R-27 실측은 계정 부재로 미수행).
+- 설치 `MultiAccordion` 은 항목 value 계약 미문서화(navigation R-010 동일 판정)로 쓰지 않고 항상 펼친 `<section aria-labelledby>` 로 구성 — 헌장 I 부재 판정 기록. 패널 접기는 `IconButton` 아이콘 집합에 대응 아이콘이 없어 텍스트 `Button`.
+- 선택 이탈(FR-052)은 effect 가 아닌 **파생**(`reconcileSelection`)으로 구현(react-hooks/set-state-in-effect 회피). 랙이 필터 결과에 다시 나타나면 이전 선택이 복원되는 차이가 있다 — quickstart S27 기록.

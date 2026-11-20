@@ -246,3 +246,51 @@ npm run build          # dist/assets 에 3D 전용 청크(three·fiber·drei 포
 5. Sketchfab 다운로드는 로그인 필요 → 사용자 결정(Q3=A)으로 외부 모델 파일 없이 **파라메트릭 형상**(`components/three/geometry/*`)으로 랙·장비 7종을 코드 생성.
 
 **미검증·미수행**: SC-013 검토자 3인 정성 판정, S17 20회 반복, S18 100Mbps 스로틀 첫 프레임, S20 WebGL 비활성 실행, 실 백엔드 계정으로의 실데이터 연결(R-2/R-6 성격).
+
+
+---
+
+# Phase 3 검증 — 3D 운영 정보 패널 (2026-11-19)
+
+**전제**: 백엔드 계정이 없으면 2026-09-22 와 같은 **브라우저 fetch 스텁**(랙 3종 실측 형태) + 아래 추가 스텁으로 검증한다. 스텁은 `src/` 에 두지 않는다. 연결 키(DIFF-033) 가 `'none'` 인 기본 상태에서는 센서·소비 전력·알람 섹션이 `unavailable` 인 것이 **정상**이며, Tier B 시나리오(S31·S32)는 `OPERATIONAL_LINK_SOURCE` 를 검증용으로 전환한 빌드에서만 수행한다.
+
+**추가 스텁 레시피**: ① `GET …/units/{u}/hardware` — u 별로 `{live:true, health:'OK'}` / `{live:false, collectedAt: 10분 전, health:'Warning'}` / `{health:'Critical'}` / `{health:'Degraded'}`(미등록 값) / `{success:true}`(data 없음) / 404 / 500 ② layout `usedUnits` 를 점유 수와 다르게(불일치) ③ `GET /scheduler/nodes/{id}` `{temperatureCelsius:63, powerWatts:412, powerCapacityWatts:800, thermalState:'NORMAL'}` 와 404 ④ `GET /alarms/histories` 항목 status OPEN/ACKNOWLEDGED/RESOLVED + inhibited true 혼합, 403 응답.
+
+### S27 단계 전이 (SC-028·FR-051·052)
+- 3D 탭 → 패널 "전체 요약 (랙 N개)". 랙 클릭 → 포커스 + "{랙 이름}" 단계. 장비 클릭 → "{장비명} · U…" 단계, Modal **열리지 않음**. "뒤로"/Esc → 한 단계 위. 20회 반복 기록(전이 지연 ≤0.5s). 필터로 선택 랙 제거 → none + 안내 1회.
+
+### S28 용량 정확성 (SC-029·FR-053)
+- 랙별 패널 사용 U = 2D 점유 슬롯 수, 가용 = 총 − 사용, 점유율 소수 1자리. 스텁 ② 적용 랙에 "서버 값과 불일치(서버 사용 U n)" 표기, 표시값은 슬롯 집계. `totalUnits` 0 스텁 → 점유율 "—".
+
+### S29 상태·신선도·사유 (SC-033·FR-055·059)
+- 스텁 ① 장비 6종 선택: 정상/경고/장애 배지, `Degraded` → "미수집(알 수 없음 · 원문 Degraded)" 가 아니라 **unknown 배지 + 원문**, data 없음 → "미수집 · BMC 미연동"(Network 탭 호출 0건), 404/500 → "조회 실패 · 재시도". 스냅샷 → "실시간 아님" + "마지막 수집 … (10분 전)", 1분 후 "(11분 전)" 갱신. 랙 단계 건수 = 장비 합, 조회 중 "n/N".
+
+### S30 섹션 격리 (SC-032·FR-061)
+- 장비 선택 후 hardware 500·node 404·alarms 403 각각 주입 → 해당 섹션만 오류+재시도, 이전 값 유지. Performance 10초 궤도 회전 p95 변화 ≤10%, 카메라·선택·layout 상태 불변, 2D 탭 정상. 재시도 성공 시 해당 섹션만 갱신.
+
+### S31 센서·전력 (Tier B — FR-056~058, DIFF-034) *연결 키 검증 빌드*
+- 노드 스텁 ③: 온도 63 °C·전력 412 W·용량 800 W, 신선도 "수집 시각 미제공", 센서 상태 `unknown`+원문 `NORMAL`, 임계 배지 없음. 팬 속도 항목 **없음**. 404 → 섹션 조회 실패. 기본 빌드(`'none'`)에서는 "대상 연결 정보 미제공".
+
+### S32 활성 알람 (Tier B — FR-060·067, DIFF-038·039) *연결 키 검증 빌드*
+- 스텁 ④: OPEN+ACKNOWLEDGED 만 집계, RESOLVED·inhibited 0건, ACKNOWLEDGED "확인됨" 배지, 레벨별 건수. 403 → "조회 실패". "알람 화면에서 보기" → `/observability/alarm?tab=history&…` 로 이동, 발생 이력 탭 초기 필터 적용; 쿼리 없이 `/observability/alarm` 진입 시 기존 동작(SC-038·039).
+
+### S33 자동 갱신·레이아웃·회귀 (SC-034·035·036·037)
+- 장비 선택 후 3분: Network 에 해당 키 재조회 3회(±1). 2D 전환·탭 숨김 3분: 0회. 복귀 직후 1회. 패널 헤더 "마지막 갱신 HH:mm", 실패 주입 시 "· 갱신 실패".
+- 1920×1080 패널 펼침: 캔버스 ≥700px, 페이지 스크롤 0. 접기/펼치기 전후 `camera.position`·target 동일.
+- 20랙·400장비 High 패널 열림 p95 ≤16.7ms. `git diff --stat`: 2D 컴포넌트·`RackFrames3d`·`DeviceInstances`·`geometry/**`·`materials.ts` 변경 0(형상 무회귀). 텍스트 전수 "예상/추정/약" 0건(SC-030).
+
+### 검증 결과 기록 — Phase 3 (2026-11-19, 1차 범위)
+
+**환경**: Windows 11, Chrome(MCP 탭), Vite dev(기존 실행 중인 5173), 뷰포트 1568×744(innerHeight 911). 백엔드 계정 없음 → `window.fetch` 스텁(랙 3·layout 3·hardware 분기 7종: OK live / Warning 스냅샷 10분 전 / Critical live / `Degraded`(미등록) / BMC null / 500 / 404) + `useAuthStore.setState` + `pushState`. 그 외 `/api/*` 는 404. 스텁은 `src/` 에 없다. 캡처 `screenshots/ops/2026-11-19_01_device-stage.jpg`.
+
+| # | 결과 | 실측 |
+|---|---|---|
+| S27 단계 전이 | ✅ | 3D 진입 → "전체 요약 (랙 3개)". 랙 클릭 → "2F-27-04" + 포커스 + 툴바 "전체 보기" + 캔버스 하단 라벨. 장비 클릭 → "nas-01 · U34", **Modal 열리지 않음**. Esc → 랙 → 전체(한 단계씩). 2D↔3D 왕복 후 선택 유지. 검색어 `sw-01` 로 선택 랙 제외 → "선택한 랙이 현재 필터 결과에 없어 선택을 해제했습니다" + 전체 요약(랙 1개). 검색어 해제 시 이전 선택 복원(파생 구현 차이 — tasks 기록). 20회 반복은 미수행 |
+| S28 용량 | ✅ | 랙 1: 총 42·사용 7·가용 35·점유율 16.7%(슬롯 집계). 랙 2(`usedUnits:9`, 실제 3U) → 전체 요약에 "불일치 랙 1" 배지. 합계 126/10/116/7.9%. `totalUnits` 0 은 단위 테스트로 검증 |
+| S29 상태·신선도·사유 | ✅ | 랙 1 집계: 장애 1(Critical)·경고 1(Warning 스냅샷)·정상 1(OK)·미수집 4(`Degraded` 원문·500·404·BMC null), "조회 6/6", "조회 실패 2대 + 실패 재시도". BMC null 장비(U36)는 **hardware 호출 0건**(스텁 로그). 장비 단계(nas-01): 장애 배지 + 전원 On + "실시간 · 수집 … (4분 전)". 스냅샷 장비의 "실시간 아님 + 마지막 수집 (10분 전)" 과 11분 후 갱신은 단위 테스트(`elapsedLabel`)로 검증, 화면 반복 클릭은 미수행 |
+| S30 격리 | ✅(부분) | 500·404 장비가 포함된 랙 선택에서 캔버스·카메라·레이아웃 상태 불변, 섹션 안에서만 "조회 실패". fps p95 전후 비교는 미측정(MCP 탭 rAF 스로틀로 품질이 Standard 로 자동 폴백됨 — 기존 메모와 동일) |
+| S31·S32 Tier B | ⏸ 차단 | 연결 키(DIFF-033)·알람 권한 미확인 → 전력(장비)·센서·알람 섹션 "미제공 — 대상 연결 정보 미제공(서버 미지원)" 표시 확인. 검증 빌드 미작성 |
+| S33 갱신·레이아웃·회귀 | ✅ | 랙 선택 후 71초 대기: 선택 랙 BMC 장비 6건만 재조회(+500 재시도 1), layout·목록 재조회 0. 패널 접기 → 캔버스 1208→1580px, 펼치기 → 1208px 복원, 선택 유지. 행 높이 574px(innerHeight 911), 페이지 스크롤 0. 2D 슬롯 클릭 → Modal(기존 동작), 닫기 후 3D 선택 유지. `git diff --stat`: `geometry/**`·`materials.ts`·`RackFrames3d`·2D 컴포넌트 변경 0(`DeviceInstances`·`Rack3dScene` 는 선택 강조 prop 추가만). 3분·3회 반복과 2D 탭 숨김 0회는 미수행(1회 주기만 확인) |
+| 정적 게이트 | ✅ | `npx tsc --noEmit -p tsconfig.app.json` 0 오류, `npm run lint` 0, `npm test` 192/192, `npm run build` 통과. 번들: index 3,384.23 → 3,392.06 kB(+7.8 kB — 페이지의 선택 모델·갱신 훅), 3D 청크 1,042 → 1,063 kB(패널 포함). `components/operations/**` three import 0 |
+
+**발견·조치**: ① 하드웨어 Modal 열림 중 Esc 가 선택 단계를 올리던 문제 → `modalOpen` prop 으로 워크스페이스 Esc 핸들러 차단(FR-068). ② 360px 패널에서 2열 Key-Value 가 잘려 1열로 변경. ③ dev StrictMode 에서 hardware 요청이 2회씩 보이는 것은 React 이중 마운트(abort 후 재요청)이며 prod 에는 없다.
