@@ -164,7 +164,7 @@ export default function Rack3dWorkspace({
           </Suspense>
         </Canvas>
         <AssetLoadingOverlay />
-        <Rack3dSelectionOverlay selected={selected} rack={selectedRack} device={selectedDevice} onStepUp={onStepUp} />
+        <Rack3dSelectionOverlay selected={selected} rack={selectedRack} device={selectedDevice} />
       </div>
       <Rack3dHelpModal isOpen={helpOpen} onClose={() => setHelpOpen(false)} />
     </div>
