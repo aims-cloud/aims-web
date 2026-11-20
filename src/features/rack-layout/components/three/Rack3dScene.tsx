@@ -17,6 +17,8 @@ interface Rack3dSceneProps {
   scene: SceneModel
   tier: QualityTier
   focusedRackId: number | null
+  /** 패널 선택 장비(Phase 3) — 색 강조만 */
+  selectedUnitId: number | null
   /** 증가할 때마다 초기 시점으로 복귀 */
   resetToken: number
   stateByRackId: ReadonlyMap<number, RackLayoutState>
@@ -38,7 +40,7 @@ const FAR_LOD: Record<QualityTier, number> = { high: 12, standard: 6 }
  * 실행한다. 이후 캔버스 리사이즈는 R3F 가 종횡비만 갱신하고 사용자 시점은 유지한다.
  */
 export default function Rack3dScene({
-  scene, tier, focusedRackId, resetToken, stateByRackId, errorMessageByRackId,
+  scene, tier, focusedRackId, selectedUnitId, resetToken, stateByRackId, errorMessageByRackId,
   onRetry, onFocusRack, onSelectDevice, onPerformanceFallback,
 }: Rack3dSceneProps) {
   const materials = useRackMaterials()
@@ -115,6 +117,7 @@ export default function Rack3dScene({
           materials={materials}
           focusedRackId={focusedRackId}
           hoveredUnitId={hovered?.placement.unitId ?? null}
+          selectedUnitId={selectedUnitId}
           showDetail={showDetail}
           onHover={setHovered}
           onSelect={onSelectDevice}

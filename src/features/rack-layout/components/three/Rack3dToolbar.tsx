@@ -21,6 +21,9 @@ interface Rack3dToolbarProps {
   fallbackCount: number
   /** CC-BY 자산 저작자 표기(FR-041) — CC0 만 쓰면 빈 배열 */
   attributions: string[]
+  /** 운영 정보 패널 접기/펼치기(Phase 3, ui-contract §12.1) */
+  panelOpen: boolean
+  onTogglePanel: () => void
 }
 
 const KINDS: DeviceModelKind[] = ['server', 'switch', 'storage', 'blank']
@@ -38,7 +41,7 @@ const KIND_SWATCH: Record<DeviceModelKind, string> = {
  * innogrid Button·Tooltip 사용. 도움말 버튼은 이름이 명확한 텍스트 버튼(IconButton 아이콘 union 에 help/info 가 없다).
  */
 export default function Rack3dToolbar({
-  tier, detected, manual, onChangeTier, focused, onResetView, onClearFocus, onBackTo2d, onOpenHelp, fallbackCount, attributions,
+  tier, detected, manual, onChangeTier, focused, onResetView, onClearFocus, onBackTo2d, onOpenHelp, fallbackCount, attributions, panelOpen, onTogglePanel,
 }: Rack3dToolbarProps) {
   return (
     <div role="toolbar" aria-label="3D 보기 도구" className="flex flex-wrap items-center gap-2 text-[12px] text-gray-600">
@@ -83,6 +86,9 @@ export default function Rack3dToolbar({
         <Tooltip content={RACK_3D_HELP_BUTTON_TIP} side="bottom">
           <Button size="small" color="tertiary" onClick={onOpenHelp} aria-haspopup="dialog">도움말</Button>
         </Tooltip>
+        <Button size="small" color="tertiary" onClick={onTogglePanel} aria-pressed={panelOpen} aria-controls="rack-operations-panel">
+          {panelOpen ? '운영 정보 접기' : '운영 정보 펼치기'}
+        </Button>
       </span>
     </div>
   )
